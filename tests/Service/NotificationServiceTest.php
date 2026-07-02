@@ -9,6 +9,7 @@ use App\Entity\NotificationTemplate;
 use App\Repository\InboxNotificationRepository;
 use App\Repository\NotificationTemplateRepository;
 use App\Service\NotificationService;
+use App\Service\NotificationTransportService;
 use App\Service\RequestAccessTemplateUpdater;
 use App\Service\TemplateSerialization\EmailTemplateChannelSerializer;
 use App\Service\TemplateSerialization\InboxTemplateChannelSerializer;
@@ -23,12 +24,17 @@ class NotificationServiceTest extends TestCase
 {
     private NotificationTemplateRepository&MockObject $templateRepository;
     private InboxNotificationRepository&MockObject $inboxRepository;
+    private NotificationTransportService&MockObject $notificationTransport;
     private NotificationService $service;
 
     protected function setUp(): void
     {
         $this->templateRepository = $this->createMock(NotificationTemplateRepository::class);
         $this->inboxRepository = $this->createMock(InboxNotificationRepository::class);
+        $this->notificationTransport = $this->createMock(NotificationTransportService::class);
+
+        $this->notificationTransport->method('sendEmail')->willReturn(true);
+        $this->notificationTransport->method('sendPush')->willReturn(true);
 
         $this->service = new NotificationService(
             $this->templateRepository,
@@ -45,6 +51,8 @@ class NotificationServiceTest extends TestCase
                 new EmailTemplateChannelSerializer(),
                 new PushTemplateChannelSerializer(),
             ],
+            $this->notificationTransport,
+
         );
     }
 
@@ -127,6 +135,54 @@ class NotificationServiceTest extends TestCase
         );
 
         $this->assertSame(2, $created);
+    }
+
+    public function testCreateUserInvitedNotificationRendersInviteLink(): void
+    {
+        // findByKey returns null so the service builds the template from defaults,
+        // which include the {{inviteLink}} placeholder.
+        $this->templateRepository->method('findByKey')->willReturn(null);
+
+        $this->inboxRepository->expects($this->once())
+            ->method('save')
+            ->with(
+                $this->callback(function (InboxNotification $notification): bool {
+                    $payload = $notification->getPayload();
+
+                    return str_contains($notification->getBody(), 'http://app.example.test/set-password/abc123')
+                        && $notification->getType() === 'user-invited'
+                        && is_array($payload)
+                        && ($payload['inviteLink'] ?? null) === 'http://app.example.test/set-password/abc123'
+                        && ($payload['inviteReference'] ?? null) === 'ref-123';
+                }),
+                true,
+            );
+
+        $result = $this->service->createUserInvitedNotification([
+            'recipientUserId' => 'user-1',
+            'recipientEmail' => 'invitee@example.com',
+            'invitedUserEmail' => 'invitee@example.com',
+            'inviteLink' => 'http://app.example.test/set-password/abc123',
+            'inviteReference' => 'ref-123',
+            'invitedBy' => [
+                'userId' => 'admin-1',
+                'email' => 'admin@example.com',
+                'firstName' => 'Ad',
+                'lastName' => 'Min',
+            ],
+        ]);
+
+        $this->assertTrue($result);
+    }
+
+    public function testCreateUserInvitedNotificationReturnsFalseWhenRecipientMissing(): void
+    {
+        $this->inboxRepository->expects($this->never())->method('save');
+
+        $this->assertFalse($this->service->createUserInvitedNotification([
+            'recipientUserId' => '',
+            'recipientEmail' => '',
+        ]));
     }
 
     public function testMarkAsReadSetsFlagAndPersists(): void
