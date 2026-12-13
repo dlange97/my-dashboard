@@ -1,0 +1,26 @@
+# .gitignore for my-dashboard-docker
+.env.dev
+.env.*.dev
+.env.local
+.env.*.local
+*.log
+*.tmp
+*.bak
+mysql/*.sql
+mysql/data/
+nginx/logs/
+.DS_Store
+.idea/
+Thumbs.db
+build/
+dist/
+cache/
+
+# Secret environment file — never commit
+.env
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env*.example
