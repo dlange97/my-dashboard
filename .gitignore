@@ -1,0 +1,7 @@
+# Lokalne sekrety (generowane przez dev.ps1 / dev.sh)
+.env
+.env.local
+# Raporty z backend/helper-scripts/run-all-checks.sh
+test-output/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Tworzy bazy wszystkich serwisów (+ warianty _test) i nadaje uprawnienia użytkownikowi aplikacji.
+# Uruchamiany automatycznie przez obraz mysql przy pierwszym starcie (pusty wolumen).
+set -euo pipefail
+
+DATABASES="auth dashboard events notifications translations"
+
+SQL=""
+for db in $DATABASES; do
+  for name in "$db" "${db}_test"; do
+    SQL+="CREATE DATABASE IF NOT EXISTS \`${name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+    SQL+="GRANT ALL PRIVILEGES ON \`${name}\`.* TO '${MYSQL_USER}'@'%';"
+  done
+done
+SQL+="FLUSH PRIVILEGES;"
+
+mysql --protocol=socket -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "$SQL"
+echo "[init] Databases created: $DATABASES (+ _test)"

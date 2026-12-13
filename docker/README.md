@@ -1,22 +1,9 @@
-# my-dashboard-docker
+# docker/
 
-This folder contains Docker Compose configuration and supporting files for the project infrastructure.
+Pliki pomocnicze dla `docker-compose.yml` z katalogu głównego repo.
 
-## Contents
+- `nginx/default.conf`: API gateway, który kieruje `/auth`, `/dashboard`, `/events`, `/notification` i `/translation` do serwisów PHP-FPM, a resztę do frontendu.
+- `mysql/init.sh`: tworzy bazy wszystkich serwisów przy pierwszym starcie MySQL.
+- `mysql/my.cnf`: konfiguracja MySQL.
 
-- docker-compose.yml: Main orchestration file
-- mysql/: Database initialization scripts
-- nginx/: Web server configuration
-
-## Usage
-
-Run the stack:
-
-```sh
-docker-compose up -d
-```
-
-## Notes
-
-- Environment variables are managed via .env files
-- Logs and temporary files are ignored via .gitignore
+Uruchamianie opisuje `README.md` w katalogu głównym (`dev.cmd` / `dev.sh`).

@@ -1,4 +1,4 @@
-# my-dashboard-docker/mysql
+# docker/mysql
 
 ## Overview
 
@@ -6,8 +6,8 @@ MySQL setup for local development.
 
 ## Contents
 
-- `init.sql` — database initialization script for all required service databases.
+- `init.sh` — creates all service databases (and `_test` variants) and grants them to `MYSQL_USER`.
 
 ## Behavior
 
-`init.sql` is mounted by Docker Compose into `/docker-entrypoint-initdb.d/` and executed automatically on the first MySQL container startup.
+`init.sh` is mounted by Docker Compose into `/docker-entrypoint-initdb.d/` and executed automatically on the first MySQL container startup.
