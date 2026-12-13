@@ -3,7 +3,7 @@ set -euo pipefail
 
 BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_ROOT="$(cd "$BACKEND_DIR/.." && pwd)"
-COMPOSE=(docker compose -f "$PROJECT_ROOT/my-dashboard-docker/docker-compose.yml")
+COMPOSE=(docker compose -f "$PROJECT_ROOT/docker-compose.yml")
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Load .env files if present, but allow fallback to defaults
@@ -370,11 +370,11 @@ for attempt in 1 2 3; do
 done
 
 SERVICES=(auth-php notification-php dashboard-php events-php nginx)
-if grep -qE '^\s*translation-php:' "$PROJECT_ROOT/my-dashboard-docker/docker-compose.yml" \
-  && [[ -d "$PROJECT_ROOT/my-dashboard-backend/translation-service" ]]; then
+if grep -qE '^\s*translation-php:' "$PROJECT_ROOT/docker-compose.yml" \
+  && [[ -d "$PROJECT_ROOT/backend/translation-service" ]]; then
   SERVICES+=(translation-php)
-elif grep -qE '^\s*translation-php:' "$PROJECT_ROOT/my-dashboard-docker/docker-compose.yml"; then
-  echo "⚠️  translation-php is defined in compose, but translation-service source is missing at $PROJECT_ROOT/my-dashboard-backend/translation-service. Skipping translation-php startup." >&2
+elif grep -qE '^\s*translation-php:' "$PROJECT_ROOT/docker-compose.yml"; then
+  echo "⚠️  translation-php is defined in compose, but translation-service source is missing at $PROJECT_ROOT/backend/translation-service. Skipping translation-php startup." >&2
 fi
 "${COMPOSE[@]}" up -d "${SERVICES[@]}" >/dev/null
 "${COMPOSE[@]}" up -d --force-recreate nginx >/dev/null

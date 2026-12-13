@@ -20,7 +20,7 @@ set -euo pipefail
 # ── Paths ──────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DOCKER_DIR="$PROJECT_ROOT/my-dashboard-docker"
+DOCKER_DIR="$PROJECT_ROOT"
 
 # ── Config ─────────────────────────────────────────────────────────────────
 BASE_URL="${BASE_URL:-http://localhost}"

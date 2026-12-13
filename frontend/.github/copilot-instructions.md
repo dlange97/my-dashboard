@@ -69,6 +69,6 @@ You are an expert Frontend Architect specializing in React 18+, TypeScript, and 
   - `npm run build`
   - `npm run test`
 - If test scope is large during iterative work, `npm run test:watch` is acceptable, but final verification must include `npm run test`.
-- For any frontend change that touches API integration, auth flow, routes, or user-visible backend data, Copilot must also run cross-repo smoke tests from `my-dashboard-backend`:
+- For any frontend change that touches API integration, auth flow, routes, or user-visible backend data, Copilot must also run cross-repo smoke tests from `backend`:
   - `bash ./helper-scripts/smoke.sh`
 - Do not mark work as completed when any of the commands above fails.

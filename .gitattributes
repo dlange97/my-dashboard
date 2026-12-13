@@ -1,0 +1,14 @@
+# Wymuszamy LF dla plików tekstowych: skrypty .sh i configi są wykonywane w kontenerach Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.jar binary
+*.keystore binary

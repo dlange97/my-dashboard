@@ -56,7 +56,7 @@ You are an expert Backend Architect specializing in PHP 8.3+, Symfony 7+, and Di
   - `composer run lint:phpstan`
   - `composer run test`
 - If available and relevant for the changed scope, prefer `composer run quality` as the consolidated check.
-- For every backend-related change, Copilot must also run cross-repo smoke tests from `my-dashboard-backend`:
+- For every backend-related change, Copilot must also run cross-repo smoke tests from `backend`:
   - `bash ./helper-scripts/smoke.sh`
 - Do not mark work as completed when any of the commands above fails.
 

@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_ROOT="$(cd "${BACKEND_DIR}/.." && pwd)"
-FRONTEND_DIR="${PROJECT_ROOT}/my-dashboard-frontend"
+FRONTEND_DIR="${PROJECT_ROOT}/frontend"
 VERIFY_ENDPOINTS_SCRIPT="${SCRIPT_DIR}/verify-missing-endpoints.py"
 
 if ! command -v python3 >/dev/null 2>&1; then

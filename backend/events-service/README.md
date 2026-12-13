@@ -13,20 +13,20 @@ Events and map-routes microservice.
 ## Run (in stack)
 
 ```bash
-docker compose -f ../../my-dashboard-docker/docker-compose.yml up -d events-php
+docker compose -f ../../docker-compose.yml up -d events-php
 ```
 
 ## Common Operations
 
 ```bash
 # Migrations
-docker compose -f ../../my-dashboard-docker/docker-compose.yml exec -T events-php php bin/console doctrine:migrations:migrate --no-interaction
+docker compose -f ../../docker-compose.yml exec -T events-php php bin/console doctrine:migrations:migrate --no-interaction
 
 # Tests
-docker compose -f ../../my-dashboard-docker/docker-compose.yml exec -T events-php php bin/phpunit
+docker compose -f ../../docker-compose.yml exec -T events-php php bin/phpunit
 
 # Quality checks + coverage gate
-docker compose -f ../../my-dashboard-docker/docker-compose.yml exec -T events-php composer run quality
+docker compose -f ../../docker-compose.yml exec -T events-php composer run quality
 ```
 
 Run quality checks after every code change in this service.

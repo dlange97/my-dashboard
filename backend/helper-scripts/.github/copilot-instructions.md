@@ -54,7 +54,7 @@ You are an expert Backend Architect specializing in PHP 8.3+, Symfony 7+, and Di
 - Run from this repository:
   - `bash ./quality.sh`
   - `bash ./smoke.sh`
-- If the change affects scripts used by global orchestration, run from `my-dashboard-backend`:
+- If the change affects scripts used by global orchestration, run from `backend`:
   - `bash ./helper-scripts/run-all-checks.sh`
 - Do not mark work as completed when any of the commands above fails.
 
@@ -63,7 +63,7 @@ You are an expert Backend Architect specializing in PHP 8.3+, Symfony 7+, and Di
 **Always run smoke tests before pushing any code.** This is a hard gate, not optional:
 
 ```bash
-bash my-dashboard-backend/helper-scripts/smoke.sh
+bash backend/helper-scripts/smoke.sh
 ```
 
 - `push-all.sh` enforces this automatically — it runs smoke and aborts if any test fails.

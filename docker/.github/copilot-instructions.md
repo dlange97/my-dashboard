@@ -49,6 +49,6 @@ You are an expert DevOps Engineer specializing in Docker, Docker Compose, and Co
 - Run from this repository:
   - `docker compose config`
   - `docker compose up -d`
-- For every infrastructure change that can impact backend API flow, Copilot must also run cross-repo smoke tests from `my-dashboard-backend`:
+- For every infrastructure change that can impact backend API flow, Copilot must also run cross-repo smoke tests from `backend`:
   - `bash ./helper-scripts/smoke.sh`
 - Do not mark work as completed when any of the commands above fails.

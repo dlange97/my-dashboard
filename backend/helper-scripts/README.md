@@ -1,4 +1,4 @@
-# my-dashboard-backend/helper-scripts
+# backend/helper-scripts
 
 ## Overview
 
@@ -16,7 +16,7 @@ Validation scripts for API behavior and key business flows.
 
 ## Run
 
-From `my-dashboard-backend`:
+From `backend/`:
 
 ```bash
 bash ./helper-scripts/smoke.sh

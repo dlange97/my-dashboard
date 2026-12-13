@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-COMPOSE_FILE="${BACKEND_DIR}/../my-dashboard-docker/docker-compose.yml"
+COMPOSE_FILE="${BACKEND_DIR}/../docker-compose.yml"
 MIN_COVERAGE="${MIN_COVERAGE:-70}"
 DASHBOARD_MIN_COVERAGE="${DASHBOARD_MIN_COVERAGE:-25}"
 EVENTS_MIN_COVERAGE="${EVENTS_MIN_COVERAGE:-35}"
