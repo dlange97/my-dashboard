@@ -1,0 +1,29 @@
+# Python artifacts
+*.pyc
+__pycache__/
+
+# Local env overrides (secrets, never commit)
+.env.dev
+.env.local
+.env.*.local
+
+# Test outputs
+test-output/
+
+# IDE / Editor
+.DS_Store
+.idea/
+*.swp
+*.swo
+*.bak
+Thumbs.db
+
+# Logs / temp
+*.log
+*.tmp
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env*.example
