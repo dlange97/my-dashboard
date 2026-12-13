@@ -61,6 +61,8 @@ cmd_up() {
     info "Tworzę konto administratora $email"
     docker compose exec -T auth-php php bin/console app:create-test-user \
       --email="$email" --password="$pass" --firstName=Admin --lastName=Dev --upsert >/dev/null
+    { printf "SET @email = '%s';\n" "$email"; cat docker/dev/seed-admin-instance.sql; } \
+      | docker compose exec -T -e MYSQL_PWD="$(env_get MYSQL_ROOT_PASSWORD)" mysql mysql -uroot auth 2>/dev/null
   fi
   cat <<EOF
 

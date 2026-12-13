@@ -44,6 +44,11 @@ services:
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
     networks:
       - mydashboard
 
@@ -217,6 +222,13 @@ services:
       - ./backend/shared-bundle:/shared-bundle
       - notification_vendor:/app/vendor
       - jwt_keys:/app/config/jwt:ro
+    # php-fpm startuje dopiero po entrypoincie (composer, migracje, cache), więc to sygnał gotowości.
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep php-fpm >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
     networks:
       - mydashboard
 
@@ -230,9 +242,9 @@ services:
       mysql:
         condition: service_healthy
       rabbitmq:
-        condition: service_started
+        condition: service_healthy
       notification-php:
-        condition: service_started
+        condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-dev}
       APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required}
@@ -256,6 +268,9 @@ services:
       XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
       XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=notification-service}
+    # Composer i migracje robi notification-php, więc worker pomija entrypoint.
+    # Ma własny var/ (wolumen), żeby nie generować cache Symfony równolegle z notification-php.
+    entrypoint: []
     command:
       [
         "php",
@@ -270,6 +285,7 @@ services:
       - ./backend/notification-service:/app
       - ./backend/shared-bundle:/shared-bundle
       - notification_vendor:/app/vendor
+      - notification_worker_var:/app/var
       - jwt_keys:/app/config/jwt:ro
     networks:
       - mydashboard
@@ -290,6 +306,7 @@ services:
       APP_ENV: ${APP_ENV:-dev}
       APP_SECRET: ${TRANSLATION_APP_SECRET:?TRANSLATION_APP_SECRET is required — copy .env.example to .env and set a strong value}
       DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/translations?serverVersion=8.4&charset=utf8mb4"
+      DEFAULT_URI: "${APP_PUBLIC_URL:-http://localhost}"
       JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
       JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
@@ -353,6 +370,7 @@ volumes:
   jwt_keys:
   frontend_node_modules:
   notification_vendor:
+  notification_worker_var:
   translation_vendor:
 
 networks:

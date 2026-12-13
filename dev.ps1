@@ -71,8 +71,13 @@ function Invoke-Up {
     $email = Get-EnvValue 'DEV_ADMIN_EMAIL'; $pass = Get-EnvValue 'DEV_ADMIN_PASSWORD'
     if ($email -and $pass) {
         Write-Info "Tworzę konto administratora $email"
+        # Ostrzeżenia na stderr (np. Xdebug, mysql) nie mogą przerwać skryptu.
+        $ErrorActionPreference = 'Continue'
         docker compose exec -T auth-php php bin/console app:create-test-user `
             "--email=$email" "--password=$pass" --firstName=Admin --lastName=Dev --upsert | Out-Null
+        $sql = "SET @email = '$email';`n" + (Get-Content docker\dev\seed-admin-instance.sql -Raw -Encoding UTF8)
+        $sql | docker compose exec -T -e "MYSQL_PWD=$(Get-EnvValue 'MYSQL_ROOT_PASSWORD')" mysql mysql -uroot auth 2>$null
+        $ErrorActionPreference = 'Stop'
     }
 
     Write-Host ''
