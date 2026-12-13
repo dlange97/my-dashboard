@@ -1,0 +1,55 @@
+# Dependencies & build output
+/vendor/
+/var/
+/public/bundles/
+
+# Symfony secrets
+/config/secrets/prod/prod.decrypt.private.php
+
+# Environment files
+/.env.dev
+/.env.test
+/.env.local
+/.env.local.php
+/.env.*.local
+
+# JWT keys
+/config/jwt/*.pem
+
+# IDE / Editor
+/.idea/
+/.vscode/
+*.swp
+*.swo
+*.bak
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Docker local overrides
+compose.override.yaml
+/docker/php/xdebug.local.ini
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###
+
+# Test output
+/test-output/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env*.example
+
+# Local Symfony config overrides
+/config/services.local.yaml
+/config/services.local.yml
+/config/packages/**/*.local.yaml
+/config/packages/**/*.local.yml
