@@ -1,0 +1,25 @@
+# .gitignore for my-dashboard-frontend
+/dist
+/node_modules
+/.env.dev
+/.env.test
+/.env.*.dev
+/.env.local
+/.env.*.local
+/.DS_Store
+/.idea
+/coverage
+*.swp
+*.swo
+*.bak
+/test-output
+*.log
+*.tmp
+*.map
+Thumbs.db
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env*.example

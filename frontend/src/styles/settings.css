@@ -1,0 +1,777 @@
+/* ─── Settings Page ─────────────────────────────────────────────────────── */
+.settings-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 0 40px;
+}
+
+.settings-page > h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 24px;
+}
+
+/* ─── Accordion Sections ─────────────────────────────────────────────────── */
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-section {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+
+.settings-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 16px 20px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e293b;
+  transition: background 0.15s;
+  text-align: left;
+}
+
+.settings-section-header:hover {
+  background: #f8fafc;
+}
+
+.settings-section.open .settings-section-header {
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.settings-section-arrow {
+  font-size: 0.75rem;
+  color: #64748b;
+  transition: transform 0.2s;
+}
+
+.settings-section.open .settings-section-arrow {
+  transform: rotate(180deg);
+}
+
+.notification-template-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.notification-template-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.notification-template-arrow {
+  color: #64748b;
+  font-size: 0.95rem;
+  transition: transform 0.2s ease;
+}
+
+.notification-template-section.open .notification-template-arrow {
+  transform: rotate(180deg);
+}
+
+.settings-section-body {
+  padding: 0;
+  animation: settingsFadeIn 0.15s ease;
+}
+
+@keyframes settingsFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ─── Role Cards ────────────────────────────────────────────────────────── */
+.access-settings-inner {
+  padding: 20px;
+}
+
+.access-settings-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.access-settings-header h3 {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+}
+
+.access-settings-header .btn-add-role {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  background: #6366f1;
+  color: #fff;
+  transition: background 0.15s;
+}
+
+.access-settings-header .btn-add-role:hover {
+  background: #4f46e5;
+}
+
+.roles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.role-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.role-card.system {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.role-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.role-card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.role-card-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-card-slug {
+  font-size: 0.72rem;
+  color: #64748b;
+  font-family: monospace;
+  margin-top: 2px;
+}
+
+.role-badge-system {
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  background: #e2e8f0;
+  color: #475569;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.role-badge-custom {
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.role-actions-menu-wrap {
+  position: relative;
+}
+
+.role-actions-dots {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  border-radius: 8px;
+  height: 30px;
+  min-width: 30px;
+  line-height: 1;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.role-actions-dots:hover {
+  background: #f8fafc;
+}
+
+.role-actions-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 140px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.14);
+  padding: 0.3rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.role-actions-menu button {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0.46rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  color: #1e293b;
+}
+
+.role-actions-menu button:hover {
+  background: #f1f5f9;
+}
+
+.role-actions-menu button.is-danger {
+  color: #b91c1c;
+}
+
+.role-actions-menu button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.role-meta-line {
+  margin-top: 2px;
+  font-size: 0.76rem;
+  color: #475569;
+}
+
+.role-permissions-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.perm-tag {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 500;
+}
+
+.perm-tag.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+/* ─── Role Modal ─────────────────────────────────────────────────────────── */
+.role-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.role-modal {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  padding: 28px;
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.role-modal h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 20px;
+}
+
+.role-modal label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 5px;
+}
+
+.role-modal input[type="text"] {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+  box-sizing: border-box;
+}
+
+.role-modal input[type="text"]:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.perm-checkboxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+  margin-bottom: 20px;
+}
+
+.perm-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  color: #374151;
+  cursor: pointer;
+}
+
+.perm-checkbox-item input[type="checkbox"] {
+  accent-color: #6366f1;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.role-modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.role-modal-actions .btn-primary {
+  padding: 9px 20px;
+  background: #6366f1;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ─── JWT Session Settings ─────────────────────────────────────────────── */
+.jwt-session-settings {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jwt-session-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #1e293b;
+}
+
+.jwt-session-header p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.jwt-session-error {
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  background: #fef2f2;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
+.jwt-session-create {
+  display: grid;
+  grid-template-columns: 1fr 140px auto;
+  gap: 10px;
+}
+
+.jwt-session-create input,
+.jwt-session-table input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.86rem;
+}
+
+.jwt-session-create button,
+.jwt-session-actions button {
+  border: 1px solid #6366f1;
+  background: #6366f1;
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.jwt-session-actions button.danger {
+  border-color: #ef4444;
+  background: #ef4444;
+}
+
+.jwt-session-table-wrap {
+  overflow-x: auto;
+}
+
+.jwt-session-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.jwt-session-table th,
+.jwt-session-table td {
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  padding: 8px;
+  font-size: 0.84rem;
+}
+
+.jwt-session-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.jwt-session-empty {
+  color: #64748b;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .jwt-session-create {
+    grid-template-columns: 1fr;
+  }
+
+  .jwt-session-actions {
+    flex-direction: column;
+  }
+}
+
+.role-modal-actions .btn-primary:hover {
+  background: #4f46e5;
+}
+
+.role-modal-actions .btn-secondary {
+  padding: 9px 20px;
+  background: transparent;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.role-modal-actions .btn-secondary:hover {
+  background: #f8fafc;
+}
+
+.role-modal-error {
+  color: #dc2626;
+  font-size: 0.82rem;
+  margin-bottom: 12px;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+/* ─── Notification Settings Inner ───────────────────────────────────────── */
+.notification-settings-inner {
+  padding: 20px;
+}
+
+.notification-template-section {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 14px;
+  background: #ffffff;
+}
+
+.notification-template-grid {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.notification-template-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ── Mobile Adjustments ────────────────────────────────────── */
+@media (max-width: 600px) {
+  .settings-page {
+    padding: 0 0.5rem 24px;
+  }
+
+  .settings-page > h1 {
+    font-size: 1.2rem;
+    margin-bottom: 16px;
+  }
+
+  .settings-section {
+    border-radius: 10px;
+  }
+
+  .notification-settings-inner {
+    padding: 12px;
+  }
+
+  .notification-template-section {
+    padding: 10px;
+  }
+}
+
+/* ── Security Log Settings ──────────────────────────────────── */
+.security-log-settings {
+  padding: 4px 0;
+}
+
+.security-log-description {
+  color: var(--text-secondary, #6b7280);
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+
+.security-log-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.security-log-service-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.security-log-tab {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #d1d5db);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.82rem;
+  text-transform: capitalize;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.security-log-tab.active {
+  background: var(--accent, #3b82f6);
+  color: #fff;
+  border-color: var(--accent, #3b82f6);
+}
+
+.security-log-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-danger {
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid #ef4444;
+  background: #ef4444;
+  color: #fff;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.btn-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.security-log-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.85rem;
+  color: var(--text-secondary, #6b7280);
+  margin-bottom: 12px;
+}
+
+.security-log-summary span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #dbe3ef;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.security-log-empty {
+  color: var(--text-secondary, #6b7280);
+  font-style: italic;
+}
+
+.security-log-table-wrapper {
+  overflow-x: auto;
+}
+
+.security-log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.security-log-table th,
+.security-log-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--border, #e5e7eb);
+  text-align: left;
+  vertical-align: top;
+}
+
+.security-log-table th {
+  background: var(--surface-secondary, #f3f4f6);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.security-log-table tr.row-sensitive td {
+  background: #fff7ed;
+}
+
+.cell-mono {
+  font-family: monospace;
+  font-size: 0.78rem;
+}
+
+.cell-path {
+  word-break: break-all;
+  max-width: 260px;
+}
+
+.cell-center {
+  text-align: center;
+}
+
+.cell-nowrap {
+  white-space: nowrap;
+}
+
+.method-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.security-log-tab {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  cursor: pointer;
+  font-size: 0.82rem;
+  text-transform: capitalize;
+  transition: border-color 0.15s;
+}
+
+.security-log-tab:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.method-get {
+  background: #10b981;
+}
+.method-post {
+  background: #3b82f6;
+}
+.method-put {
+  background: #f59e0b;
+}
+.method-patch {
+  background: #8b5cf6;
+}
+.method-delete {
+  background: #ef4444;
+}
+
+.security-log-pagination {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 0.875rem;
+}
+
+.security-log-pagination button {
+  padding: 4px 10px;
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.security-log-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
