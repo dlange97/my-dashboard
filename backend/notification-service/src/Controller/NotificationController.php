@@ -85,16 +85,6 @@ class NotificationController extends AbstractController
         return $this->json(null, Response::HTTP_NO_CONTENT);
     }
 
-    #[Route('/settings/template/request-access', name: 'request_access_template_get', methods: ['GET'])]
-    #[OA\Get(summary: 'The request-access template (legacy path)', description: 'Requires `settings.view`. Same as GET /notification/settings/templates/request-access.', tags: ['Templates'])]
-    #[OA\Response(response: 200, description: 'Template.', content: new OA\JsonContent(ref: new Model(type: TemplateView::class)))]
-    public function getRequestAccessTemplate(): JsonResponse
-    {
-        $template = $this->notificationService->getOrCreateRequestAccessTemplate();
-
-        return $this->json($this->notificationService->serializeTemplate($template));
-    }
-
     #[Route('/settings/templates', name: 'templates_list', methods: ['GET'])]
     #[OA\Get(summary: 'All notification templates', description: 'Requires `settings.view`. Templates are global (system catalogue).', tags: ['Templates'])]
     #[OA\Response(response: 200, description: 'Templates.', content: new OA\JsonContent(
@@ -115,18 +105,6 @@ class NotificationController extends AbstractController
     public function getTemplate(string $templateKey): JsonResponse
     {
         $template = $this->notificationService->getTemplate($templateKey);
-
-        return $this->json($this->notificationService->serializeTemplate($template));
-    }
-
-    #[Route('/settings/template/request-access', name: 'request_access_template_update', methods: ['PUT'])]
-    #[OA\Put(summary: 'Update the request-access template (legacy path)', description: 'Requires `platform.manage` (global resource, SEC-02).', tags: ['Templates'])]
-    #[OA\Response(response: 200, description: 'Updated.', content: new OA\JsonContent(ref: new Model(type: TemplateView::class)))]
-    #[ProblemResponse(400)]
-    #[ProblemResponse(422)]
-    public function updateRequestAccessTemplate(#[MapRequestPayload] TemplateUpdateInput $input = new TemplateUpdateInput()): JsonResponse
-    {
-        $template = $this->notificationService->updateRequestAccessTemplate($input->toArray());
 
         return $this->json($this->notificationService->serializeTemplate($template));
     }
@@ -155,9 +133,9 @@ class NotificationController extends AbstractController
         $notification = $this->notificationService->createInboxNotification([
             'recipientUserId' => $this->getOwnerId(),
             'recipientEmail' => $data['recipientEmail'] ?? 'user@example.com',
-            'type' => $data['type'] ?? 'request-access',
-            'title' => $data['title'] ?? 'Request access',
-            'body' => $data['body'] ?? 'User requested access.',
+            'type' => $data['type'] ?? 'system',
+            'title' => $data['title'] ?? 'Notification',
+            'body' => $data['body'] ?? 'Test notification.',
             'payload' => $data['payload'] ?? null,
         ]);
 

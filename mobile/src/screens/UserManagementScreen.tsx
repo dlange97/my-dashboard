@@ -236,7 +236,6 @@ export default function UserManagementScreen() {
   const [grantable, setGrantable] = useState<string[]>(['ROLE_USER']);
   const [statusFilter, setStatusFilter] = useState<'' | UserStatus>('');
   const [roleFilter, setRoleFilter] = useState('');
-  const [pendingRequests, setPendingRequests] = useState(0);
   const [resendingId, setResendingId] = useState<string | null>(null);
 
   const [createVisible, setCreateVisible] = useState(false);
@@ -304,19 +303,6 @@ export default function UserManagementScreen() {
       }).catch(() => {});
     }
   }, [canEdit, user?.permissions]);
-
-  // Access requests are handled in the web app; the counter only tells that some wait.
-  useEffect(() => {
-    if (!canCreate && !canEdit) return undefined;
-    const load = () => {
-      api
-        .getAccessRequestCount()
-        .then((d) => setPendingRequests(Number(d?.pending) || 0))
-        .catch(() => {});
-    };
-    load();
-    return subscribeLive([LIVE.users], load);
-  }, [canCreate, canEdit]);
 
   async function handleResend(user: User) {
     setResendingId(user.id);
@@ -422,12 +408,6 @@ export default function UserManagementScreen() {
         )}
       </View>
 
-      {pendingRequests > 0 && (
-        <Text style={styles.requestsBanner} accessibilityRole="summary">
-          {t('users.pendingRequests', 'Pending access requests: {count}').replace('{count}', String(pendingRequests))}
-        </Text>
-      )}
-
       {/* Search */}
       <View style={styles.searchRow}>
         <TextInput
@@ -532,11 +512,6 @@ const styles = StyleSheet.create({
   userRole: { fontSize: fontSize.xs, color: colors.textMuted, marginTop: 4 },
   userActions: { flexDirection: 'row', marginTop: spacing.sm, gap: spacing.md },
   actionBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
-  requestsBanner: {
-    marginHorizontal: spacing.md, marginTop: spacing.sm, padding: spacing.md,
-    borderRadius: borderRadius.md, backgroundColor: '#eff6ff', color: colors.primary,
-    fontSize: fontSize.sm, fontWeight: '600', overflow: 'hidden',
-  },
   filterRow: { flexGrow: 0 },
   filterContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, alignItems: 'center' },
   filterChip: {

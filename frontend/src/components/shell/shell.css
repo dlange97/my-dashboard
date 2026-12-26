@@ -258,7 +258,6 @@
 .instance-switcher {
   position: relative;
 }
-.instance-switcher--static,
 .instance-switcher__button {
   display: flex;
   align-items: center;
@@ -278,11 +277,6 @@
 }
 .instance-switcher__button:hover {
   background: var(--nav-item-hover-bg);
-}
-.instance-switcher--static {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
 }
 .instance-switcher__text {
   display: flex;

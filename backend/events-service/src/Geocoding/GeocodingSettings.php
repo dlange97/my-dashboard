@@ -13,7 +13,7 @@ use App\Geocoding\Exception\GeocodingConfigurationException;
 final readonly class GeocodingSettings
 {
     public const CACHE_KEY_SECRET_MIN = 32;
-    public const ALLOWED_PORTS = [2322];
+    public const ALLOWED_PORTS = [443, 8080];
     public const ATTRIBUTION = 'Dane © OpenStreetMap contributors, ODbL';
     public const ATTRIBUTION_URL = 'https://www.openstreetmap.org/copyright';
     private const USER_AGENT = 'MyDashboard-events/1.0';
@@ -27,7 +27,6 @@ final readonly class GeocodingSettings
         public bool $enabled,
         private string $url,
         array|string $allowedHosts,
-        private string $datasetVersion,
         private string $operatorContact,
         private string $cacheKeySecret,
         private string $appSecret,
@@ -39,17 +38,6 @@ final readonly class GeocodingSettings
     public function endpoint(): GeocodingEndpoint
     {
         return GeocodingEndpoint::fromUrl($this->url, $this->allowedHosts, self::ALLOWED_PORTS);
-    }
-
-    /** Version of the served data set (dataset.lock): part of every cache key, so a data switch is a cache miss. */
-    public function datasetVersion(): string
-    {
-        $version = trim($this->datasetVersion);
-        if (preg_match('/^[A-Za-z0-9._-]{1,64}$/', $version) !== 1) {
-            throw new GeocodingConfigurationException('GEOCODING_DATASET_VERSION must match [A-Za-z0-9._-]{1,64}.');
-        }
-
-        return $version;
     }
 
     /** Fixed product token plus the operator contact from .env (K26) when it is a plain URL or e-mail. */

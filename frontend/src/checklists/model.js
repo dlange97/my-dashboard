@@ -276,11 +276,24 @@ export function lastRunOf(state, templateId) {
 const newId = () => uuidv7(Date.now(), globalThis.crypto);
 
 export const ops = {
-  createTemplate({ title, description, lines }) {
+  /**
+   * `lines` (plain texts) or `items` ({ text, note?, required?, sectionKey? }) with `sections` ({ key, title }).
+   * Items without a section come first, as in the snapshot the server builds for a run.
+   */
+  createTemplate({ title, description, lines = [], sections = [], items: entries }) {
     const id = newId();
-    const positions = ranksAfter(null, lines.length);
-    const items = lines.map((text, i) => ({ id: newId(), text, required: true, position: positions[i] }));
+    const sectionPositions = ranksAfter(null, sections.length);
+    const sectionIds = new Map(sections.map((s) => [s.key, newId()]));
+    const source = entries ?? lines.map((text) => ({ text }));
+    const positions = ranksAfter(null, source.length);
+    const items = source.map((entry, i) => {
+      const item = { id: newId(), text: entry.text, required: entry.required !== false, position: positions[i] };
+      if (entry.note) item.note = entry.note;
+      if (sectionIds.has(entry.sectionKey)) item.sectionId = sectionIds.get(entry.sectionKey);
+      return item;
+    });
     const payload = { title, items };
+    if (sections.length) payload.sections = sections.map((s, i) => ({ id: sectionIds.get(s.key), title: s.title, position: sectionPositions[i] }));
     if (description) payload.description = description;
     return { id, input: { type: "template.create", entityId: id, payload, rootId: id } };
   },
@@ -297,6 +310,9 @@ export const ops = {
   },
   renameSection(section, title) {
     return { type: "section.update", entityId: section.id, payload: { title }, expected: { title: section.title }, rootId: section.templateId };
+  },
+  moveSection(section, position) {
+    return { type: "section.move", entityId: section.id, payload: { position }, rootId: section.templateId };
   },
   deleteSection(section) {
     return { type: "section.delete", entityId: section.id, payload: {}, rootId: section.templateId };
@@ -324,7 +340,8 @@ export const ops = {
   startRun(state, template, title) {
     const id = newId();
     const { groups, loose } = groupedItems(state, template.id);
-    const ordered = [...groups.flatMap((g) => g.items.map((item) => ({ item, section: g.section }))), ...loose.map((item) => ({ item, section: null }))];
+    // same order as the server's snapshot: items without a section first, then the sections
+    const ordered = [...loose.map((item) => ({ item, section: null })), ...groups.flatMap((g) => g.items.map((item) => ({ item, section: g.section })))];
     const positions = ranksAfter(null, ordered.length);
     const items = ordered.map(({ item, section }, i) => {
       const entry = { id: newId(), sourceItemId: item.id, text: item.text, required: item.required !== false, position: positions[i] };
@@ -368,7 +385,7 @@ export const ops = {
 
 // ── input rules (C0 2.8; the server checks again) ───────────────────
 
-export const LIMITS = Object.freeze({ title: 200, description: 2000, sectionTitle: 100, itemText: 500, itemNote: 1000, items: 500, adHoc: 100 });
+export const LIMITS = Object.freeze({ title: 200, description: 2000, sectionTitle: 100, itemText: 500, itemNote: 1000, items: 500, sections: 30, adHoc: 100 });
 
 /** Plain text, one item per non-empty line (paste / "New checklist"). */
 export function splitLines(text) {

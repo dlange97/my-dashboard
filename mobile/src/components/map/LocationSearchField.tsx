@@ -51,9 +51,9 @@ function statusText(status: GeocodeStatus, retryIn: number | null, empty: boolea
 }
 
 /**
- * Location name with address suggestions from our geocoding proxy (G3). The
- * list appears only after the user types (not for a loaded event) and the
- * coordinates change only when a suggestion is picked (GEO-P13). Names are
+ * Location name with address search through our geocoding proxy (G3). A search
+ * is sent only from the keyboard "search" key or the button, never while typing.
+ * The coordinates change only when a suggestion is picked (GEO-P13). Names are
  * rendered as plain <Text> (GEO-27). Every failure falls back to manual entry.
  */
 export default function LocationSearchField({
@@ -67,12 +67,16 @@ export default function LocationSearchField({
   placeholder,
   t,
 }: Props) {
-  const [userEdited, setUserEdited] = useState(false);
-  const { places, attribution, status, retryInSeconds } = useGeocodeSuggestions(value, {
-    enabled: canGeocode && userEdited,
+  // The submitted text ("" after typing or picking) and a counter to send it again.
+  const [search, setSearch] = useState({ text: "", attempt: 0 });
+  const { places, attribution, status, retryInSeconds } = useGeocodeSuggestions(search.text, {
+    enabled: canGeocode,
     lang,
     bias,
+    attempt: search.attempt,
   });
+  const submit = () => setSearch((previous) => ({ text: value, attempt: previous.attempt + 1 }));
+  const clear = () => setSearch((previous) => ({ ...previous, text: "" }));
   const message = statusText(status, retryInSeconds, places.length === 0, t);
   const showList = status === "ready" && places.length > 0;
 
@@ -83,9 +87,11 @@ export default function LocationSearchField({
         style={styles.input}
         value={value}
         onChangeText={(text) => {
-          setUserEdited(true);
+          clear();
           onChangeText(text);
         }}
+        onSubmitEditing={canGeocode ? submit : undefined}
+        returnKeyType={canGeocode ? "search" : "done"}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         accessibilityLabel={label}
@@ -94,6 +100,18 @@ export default function LocationSearchField({
         maxLength={255}
         testID="location-search-input"
       />
+      {canGeocode && status !== "forbidden" && status !== "disabled" ? (
+        <Pressable
+          style={({ pressed }) => [styles.searchButton, pressed && styles.itemPressed]}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !value.trim() || status === "loading" }}
+          disabled={!value.trim() || status === "loading"}
+          onPress={submit}
+          testID="location-search-button"
+        >
+          <Text style={styles.searchButtonText}>{t("events.geocode.search", "Search address")}</Text>
+        </Pressable>
+      ) : null}
       {canGeocode && status !== "forbidden" ? (
         <Text style={styles.hint}>{t("events.geocode.hint", "Type an address or place, without personal data.")}</Text>
       ) : null}
@@ -114,7 +132,7 @@ export default function LocationSearchField({
               accessibilityRole="button"
               accessibilityLabel={place.displayName}
               onPress={() => {
-                setUserEdited(false);
+                clear();
                 onPick(place);
               }}
             >
@@ -156,6 +174,17 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     color: colors.text,
   },
+  searchButton: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+  },
+  searchButtonText: { fontSize: fontSize.sm, fontWeight: "600", color: colors.primary },
   hint: { fontSize: fontSize.xs, color: colors.textSecondary, marginTop: spacing.xs },
   statusRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, marginTop: spacing.xs },
   status: { fontSize: fontSize.xs, color: colors.textSecondary, flexShrink: 1 },

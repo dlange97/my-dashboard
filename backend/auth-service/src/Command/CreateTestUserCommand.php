@@ -20,8 +20,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * SEC-19: development helper. Registered only in dev and test (never in prod images), with no
- * default credentials: `--email` and `--password` are required. In prod accounts come from the
- * checkout / invitations and the platform role from `app:platform:grant`.
+ * default credentials: `--email` and `--password` are required. In prod accounts come from
+ * `app:create-instance` (first administrator) and invitations and the platform role from `app:platform:grant`.
  */
 #[AsCommand(
     name: 'app:create-test-user',

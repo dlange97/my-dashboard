@@ -29,10 +29,6 @@ security:
       pattern: ^/auth/logout$
       security: false
 
-    checkout:
-      pattern: ^/auth/checkout/
-      security: false
-
     invite:
       pattern: ^/auth/invite/
       security: false
@@ -70,8 +66,6 @@ security:
     - { path: ^/auth/login, roles: PUBLIC_ACCESS }
     - { path: ^/auth/logout, roles: PUBLIC_ACCESS }
     - { path: ^/auth/token/refresh, roles: PUBLIC_ACCESS }
-    - { path: ^/auth/request-access, roles: PUBLIC_ACCESS }
-    - { path: ^/auth/checkout, roles: PUBLIC_ACCESS }
     - { path: ^/auth/invite, roles: PUBLIC_ACCESS }
     - { path: ^/auth/instances/resolve, roles: PUBLIC_ACCESS }
     - { path: ^/auth/, roles: ROLE_USER }

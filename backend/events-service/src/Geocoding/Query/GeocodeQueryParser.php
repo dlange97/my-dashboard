@@ -20,7 +20,7 @@ final class GeocodeQueryParser
     public const DEFAULT_LANGUAGE = 'pl';
     public const QUERY_MIN = 3;
     /**
-     * G1-S01: Photon's cost grows with the length and the number of terms (a 200-character query took 1.2 s), so
+     * G1-S01: bounded input for a shared public service; an address rarely exceeds these, so
      * the proxy caps both: an address in Poland rarely exceeds 80 characters or 10 words. G1-R01: measured worst
      * shape (repeated rare words with diacritics, warm index) 12 words up to 1.08 s, 10 words up to 0.86 s, so 10.
      */

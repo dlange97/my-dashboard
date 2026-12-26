@@ -15,7 +15,6 @@ describe("live/invalidate: push change → query keys (no transport)", () => {
     ["mapPoint", [["map-points", 7]]],
     ["aiIntegration", [["ai-integrations", 7]]],
     ["user", [["users", 7]]],
-    ["accessRequest", [["access-requests-count", 7]]],
   ])("%s → %j", (entityType, keys) => {
     expect(queryKeysForChange({ entityType, id: 12, instanceId: 7 }, 7)).toEqual(keys);
     expect(queryKeysForChange({ entityType, id: "a1-b2", instanceId: 7 }, 7)).toEqual(keys);

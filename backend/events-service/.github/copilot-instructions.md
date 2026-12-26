@@ -95,8 +95,8 @@ They must **not** contain business logic, SQL, data transformation, or validatio
 public function complete(string $hash, Request $request): JsonResponse
 {
     try {
-        $invite = $this->checkoutService->findValidInvite($hash);
-        $result = $this->checkoutService->completeCheckout($invite, json_decode($request->getContent(), true) ?? []);
+        $invite = $this->inviteService->findValidInvite($hash);
+        $result = $this->inviteService->acceptInvite($invite, json_decode($request->getContent(), true) ?? []);
     } catch (BadRequestHttpException $e) {
         return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
     }

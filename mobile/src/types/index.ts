@@ -39,16 +39,6 @@ export interface LoginResponse {
   instanceId?: string | null;
 }
 
-/** POST /auth/checkout/{hash} */
-export interface CheckoutResponse {
-  message: string;
-  instanceId: string;
-  subdomain: string;
-  token: string;
-  refresh_token?: string;
-  user?: Partial<User>;
-}
-
 /** POST /auth/users, PATCH /auth/users/{id} */
 export interface UserMutationResponse {
   message: string;
@@ -126,8 +116,9 @@ export interface Note {
 // ── Events ──────────────────────────────────────────────────────────────
 
 export interface EventLocation {
-  lat: number;
-  lon: number;
+  /** null: a place typed by name only. */
+  lat: number | null;
+  lon: number | null;
   display_name?: string;
 }
 
@@ -205,35 +196,6 @@ export interface JwtSessionSettingPayload {
   name?: string;
   ttlSeconds?: number;
   ttlDays?: number;
-}
-
-export interface NotificationChannelConfig {
-  enabled: boolean;
-  title: string;
-  body: string;
-}
-
-export interface NotificationTemplate {
-  key: string;
-  channels: {
-    inbox: NotificationChannelConfig;
-    email: NotificationChannelConfig;
-    push: NotificationChannelConfig;
-  };
-  updatedAt?: string | null;
-}
-
-/** Flat body of PUT /notification/settings/template(s)/... */
-export interface NotificationTemplateUpdatePayload {
-  inboxEnabled: boolean;
-  inboxTitle: string;
-  inboxBody: string;
-  emailEnabled: boolean;
-  emailTitle: string;
-  emailBody: string;
-  pushEnabled: boolean;
-  pushTitle: string;
-  pushBody: string;
 }
 
 // ── Translations ────────────────────────────────────────────────────────

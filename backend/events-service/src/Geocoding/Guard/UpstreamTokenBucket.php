@@ -9,7 +9,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Lock\LockFactory;
 
 /**
- * Global token bucket for calls to Photon (GEO-P18): `ratePerSecond` tokens per second, burst of the same size,
+ * Global token bucket for calls to the geocoder (GEO-P18): `ratePerSecond` tokens per second, burst of the same size,
  * cache misses only. No waiting in PHP-FPM: an empty bucket is a 503 with Retry-After: 1.
  */
 final readonly class UpstreamTokenBucket

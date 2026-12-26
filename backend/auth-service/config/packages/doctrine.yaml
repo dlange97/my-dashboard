@@ -2,8 +2,9 @@ doctrine:
   dbal:
     url: "%env(resolve:DATABASE_URL)%"
     # rate_limit_log is written by the shared RateLimitSubscriber via DBAL and has no entity:
-    # keep it out of schema diff/validate instead of letting Doctrine drop it.
-    schema_filter: ~^(?!rate_limit_log$)~
+    # keep it out of schema diff/validate instead of letting Doctrine drop it. access_request and
+    # checkout_invite belong to removed features: the tables and their rows stay, Doctrine ignores them.
+    schema_filter: ~^(?!(rate_limit_log|access_request|checkout_invite)$)~
     charset: utf8mb4
     default_table_options:
       charset: utf8mb4

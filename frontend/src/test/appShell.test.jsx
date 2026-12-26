@@ -136,10 +136,12 @@ describe("AppShell layout route", () => {
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBe(sidebar);
   });
 
-  it("renders a single instance as a static label", async () => {
+  it("shows no instance switcher for a single instance", async () => {
     renderApp("/todos", { ...baseUser, permissions: ["todos.view"] });
-    await screen.findByText("Rodzina");
+    await screen.findByRole("navigation", { name: "Main navigation" });
+    await waitFor(() => expect(apiMock.getMyInstances).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /Switch instance/ })).toBeNull();
+    expect(document.querySelector(".instance-switcher")).toBeNull();
   });
 
   it("switches instances without signing out", async () => {

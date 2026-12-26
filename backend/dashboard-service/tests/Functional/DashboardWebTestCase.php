@@ -23,7 +23,7 @@ abstract class DashboardWebTestCase extends WebTestCase
     protected const INSTANCE_B = '22222222-2222-4222-8222-222222222222';
     protected const ALL_PERMISSIONS = [
         'dashboard.view', 'todos.view', 'todos.manage', 'shopping.view', 'shopping.manage',
-        'notes.view', 'notes.manage', 'wish.view', 'checklists.view', 'checklists.manage',
+        'notes.view', 'notes.manage', 'checklists.view', 'checklists.manage',
     ];
 
     private const DATA_TABLES = [

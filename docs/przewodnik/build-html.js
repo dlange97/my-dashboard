@@ -45,7 +45,7 @@ page("Architektura", "Klienci rozmawiają z jedną bramą (nginx). Za nią pię�
     line("M230 471H250", "#d97706") + line("M130 502V530H570V504", "#d97706") +
     box(470, 570, 200, 62, "Mercure", "hub SSE", "#f0fdf4", "#16a34a") +
     line("M570 530V568", "#16a34a") + line("M670 601H690V136H672", "#16a34a", "6 4") + label(660, 660, "strumień zmian do klientów (przez nginx)", "end") +
-    box(30, 570, 260, 62, "Photon (opcjonalny)", "lokalne wyszukiwanie adresów", "#f8fafc", "#475569") +
+    box(30, 570, 260, 62, "Nominatim (OSM)", "publiczne wyszukiwanie adresów", "#f8fafc", "#475569") +
     label(30, 660, "Dostępny tylko dla serwisu events; domyślnie wyłączony w dev.", "start") +
     label(30, 710, "Wspólny kod serwisów: backend/shared-bundle. Całość uruchamia Docker Compose.", "start") +
     label(30, 732, "Kafle mapy pochodzą z zewnętrznych serwerów (OpenStreetMap i inne).", "start")));

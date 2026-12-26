@@ -28,8 +28,8 @@ export function LanguageSwitch() {
 }
 
 /**
- * Layout for public screens (login, request access, instance picker,
- * set password, checkout): calm background, surface card, logo above it and
+ * Layout for public screens (login, instance picker,
+ * set password): calm background, surface card, logo above it and
  * a language switch in the top-right corner.
  */
 export default function AuthLayout({ title, subtitle, wide = false, children, footer }) {

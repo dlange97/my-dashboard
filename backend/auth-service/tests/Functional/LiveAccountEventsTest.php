@@ -131,20 +131,6 @@ final class LiveAccountEventsTest extends AuthApiTestCase
         self::assertSame($expected, $directories);
     }
 
-    public function testAccessRequestReachesOnlyThePermissionTopic(): void
-    {
-        $this->live();
-        $response = $this->postJson('/auth/request-access', ['email' => 'new@x.test', 'subdomain' => 'alpha']);
-        self::assertSame(202, $response->getStatusCode());
-
-        $sent = $this->live();
-        self::assertCount(1, $sent);
-        self::assertSame(['/i/' . $this->instanceId() . '/perm/access-requests'], $sent[0]->topics);
-        self::assertSame('access-requests', $sent[0]->envelope['resourceType']);
-        self::assertNull($sent[0]->envelope['resourceId']);
-        self::assertStringNotContainsString('new@x.test', (string) json_encode($sent[0]->envelope));
-    }
-
     /**
      * @param list<LiveChange> $changes
      *

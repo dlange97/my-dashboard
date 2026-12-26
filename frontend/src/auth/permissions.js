@@ -32,7 +32,6 @@ export const INTEGRATIONS_MANAGE = "integrations.manage";
 /** K7: dedicated module permissions (granted to all system roles in W2). */
 export const NOTES_VIEW = "notes.view";
 export const NOTES_MANAGE = "notes.manage";
-export const WISH_VIEW = "wish.view";
 
 function permissionsOf(user) {
   return Array.isArray(user?.permissions) ? user.permissions : [];

@@ -4,7 +4,6 @@ import { useAuth } from "../context/AuthContext";
 import { useSessionScope } from "../context/sessionScope";
 
 import LoginScreen from "../screens/LoginScreen";
-import CheckoutScreen from "../screens/CheckoutScreen";
 import SetPasswordScreen from "../screens/SetPasswordScreen";
 import InstancePickerScreen from "../screens/InstancePickerScreen";
 import MainTabNavigator from "./MainTabNavigator";
@@ -18,7 +17,6 @@ function AuthNavigator() {
   return (
     <AuthStack.Navigator screenOptions={{ headerShown: false }}>
       <AuthStack.Screen name="Login" component={LoginScreen} />
-      <AuthStack.Screen name="Checkout" component={CheckoutScreen} />
       <AuthStack.Screen name="SetPassword" component={SetPasswordScreen} />
     </AuthStack.Navigator>
   );

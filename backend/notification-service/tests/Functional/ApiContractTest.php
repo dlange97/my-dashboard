@@ -17,19 +17,19 @@ final class ApiContractTest extends NotificationWebTestCase
     {
         $token = $this->token();
 
-        $channels = $this->api('PUT', '/notification/settings/templates/request-access', $token, [
-            'channels' => ['inbox' => ['title' => 'New request from {{email}}'], 'push' => ['enabled' => false]],
+        $channels = $this->api('PUT', '/notification/settings/templates/resource-shared-note', $token, [
+            'channels' => ['inbox' => ['title' => 'Shared: {{resourceName}}'], 'push' => ['enabled' => false]],
         ]);
         self::assertSame(200, $channels->getStatusCode(), (string) $channels->getContent());
         $body = $this->json($channels);
-        self::assertSame('New request from {{email}}', $body['channels']['inbox']['title']);
+        self::assertSame('Shared: {{resourceName}}', $body['channels']['inbox']['title']);
         self::assertFalse($body['channels']['push']['enabled']);
 
-        $legacy = $this->json($this->api('PUT', '/notification/settings/templates/request-access', $token, ['emailTitle' => 'Legacy']));
+        $legacy = $this->json($this->api('PUT', '/notification/settings/templates/resource-shared-note', $token, ['emailTitle' => 'Legacy']));
         self::assertSame('Legacy', $legacy['channels']['email']['title']);
-        self::assertSame('New request from {{email}}', $legacy['channels']['inbox']['title']);
+        self::assertSame('Shared: {{resourceName}}', $legacy['channels']['inbox']['title']);
 
-        $wrongType = $this->api('PUT', '/notification/settings/templates/request-access', $token, ['channels' => ['inbox' => ['enabled' => 'maybe']]]);
+        $wrongType = $this->api('PUT', '/notification/settings/templates/resource-shared-note', $token, ['channels' => ['inbox' => ['enabled' => 'maybe']]]);
         self::assertSame(422, $wrongType->getStatusCode());
         self::assertSame('channels.inbox.enabled', $this->json($wrongType)['violations'][0]['propertyPath']);
 
@@ -76,6 +76,6 @@ final class ApiContractTest extends NotificationWebTestCase
 
         $token = $this->token();
         self::assertMatchesSchema($spec, 'InboxNotificationView', $this->json($this->api('POST', '/notification/inbox', $token, [])));
-        self::assertMatchesSchema($spec, 'TemplateView', $this->json($this->api('GET', '/notification/settings/templates/request-access', $token)));
+        self::assertMatchesSchema($spec, 'TemplateView', $this->json($this->api('GET', '/notification/settings/templates/resource-shared-note', $token)));
     }
 }

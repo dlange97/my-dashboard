@@ -89,7 +89,12 @@ export default function ShoppingDetailScreen() {
   const formCategory: ShoppingCategoryKey | null = manualCategory ? manualCategory.value : suggestion;
 
 
+  // What the name field holds now (a failed save must not overwrite the next product).
+  const typedName = useRef('');
+  typedName.current = productName;
+
   const resetForm = () => {
+    typedName.current = '';
     setProductName('');
     setProductQty('');
     setManualCategory(null);
@@ -123,19 +128,27 @@ export default function ShoppingDetailScreen() {
   const addProduct = async () => {
     if (!productName.trim() || !list) return;
     const qty = Number.parseInt(productQty, 10);
+    const draft = { productName, productQty, manualCategory };
+    // Emptied before the answer, so that the answer cannot wipe what is typed in the meantime.
+    resetForm();
     try {
       const created = await api.addProduct(list.id, {
-        name: productName.trim(),
+        name: draft.productName.trim(),
         ...(Number.isFinite(qty) && qty > 0 ? { qty } : {}),
         // The server never fills the category in: send the key or an explicit null.
         category: categoryToWrite(formCategory),
       });
       setList((prev) => (prev ? { ...prev, products: [...prev.products, created] } : prev));
-      resetForm();
     } catch (err: unknown) {
+      if (!typedName.current.trim()) {
+        setProductName(draft.productName);
+        setProductQty(draft.productQty);
+        setManualCategory(draft.manualCategory);
+        setShowForm(true);
+      }
       Alert.alert(
         t('common.error', 'Error'),
-        apiErrorMessage(err, t('shopping.product.addError', "Couldn't add the product.")),
+        `${draft.productName.trim()}: ${apiErrorMessage(err, t('shopping.product.addError', "Couldn't add the product."))}`,
       );
     }
   };

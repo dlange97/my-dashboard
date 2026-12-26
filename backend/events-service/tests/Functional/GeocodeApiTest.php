@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Geocoding\GeocodeCache;
-use App\Tests\Support\PhotonFake;
+use App\Tests\Support\NominatimFake;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\LogRecord;
@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Lock\LockFactory;
 
 /**
- * G1: geocoding proxy GET /events/geocode/search|reverse (model GEO-xx + addendum GEO-P..), against PhotonFake.
+ * G1: geocoding proxy GET /events/geocode/search|reverse (model GEO-xx + addendum GEO-P..), against NominatimFake.
  */
 final class GeocodeApiTest extends EventsWebTestCase
 {
@@ -30,7 +30,7 @@ final class GeocodeApiTest extends EventsWebTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        PhotonFake::reset();
+        NominatimFake::reset();
         $this->em()->getConnection()->executeStatement('DELETE FROM ' . GeocodeCache::TABLE);
         $pool = static::getContainer()->get('cache.geocoding_state');
         self::assertInstanceOf(CacheItemPoolInterface::class, $pool);
@@ -59,7 +59,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         $this->client->request('GET', '/events/geocode/search?q=Krakow');
 
         self::assertSame(401, $this->client->getResponse()->getStatusCode());
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
     }
 
     public function testEventsViewWithoutManageIsForbidden(): void
@@ -70,7 +70,7 @@ final class GeocodeApiTest extends EventsWebTestCase
             self::assertSame(403, $this->api($method, '/events/geocode/search?q=Krakow', $token)->getStatusCode(), $method);
             self::assertSame(403, $this->api($method, '/events/geocode/reverse?lat=50.06&lon=19.94', $token)->getStatusCode(), $method);
         }
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
     }
 
     public function testForeignInstanceIsForbidden(): void
@@ -78,7 +78,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         $response = $this->api('GET', '/events/geocode/search?q=Krakow', $this->token(), instanceId: self::INSTANCE_B);
 
         self::assertSame(403, $response->getStatusCode());
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
     }
 
     public function testOnlyGetIsRouted(): void
@@ -94,10 +94,9 @@ final class GeocodeApiTest extends EventsWebTestCase
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         $body = $this->json($response);
-        self::assertSame(['items', 'attribution', 'attributionUrl', 'datasetVersion'], array_keys($body));
+        self::assertSame(['items', 'attribution', 'attributionUrl'], array_keys($body));
         self::assertSame('Dane © OpenStreetMap contributors, ODbL', $body['attribution']);
         self::assertSame('https://www.openstreetmap.org/copyright', $body['attributionUrl']);
-        self::assertSame('release-test', $body['datasetVersion']);
         self::assertSame(
             [['lat' => 50.0614, 'lon' => 19.9366, 'displayName' => 'Kraków, województwo małopolskie', 'type' => 'city']],
             $body['items'],
@@ -110,20 +109,20 @@ final class GeocodeApiTest extends EventsWebTestCase
         $found = $this->api('GET', '/events/geocode/reverse?lat=50.061412&lon=19.936601', $this->token());
         self::assertSame(200, $found->getStatusCode(), (string) $found->getContent());
         $body = $this->json($found);
-        self::assertSame(['item', 'attribution', 'attributionUrl', 'datasetVersion'], array_keys($body));
+        self::assertSame(['item', 'attribution', 'attributionUrl'], array_keys($body));
         self::assertSame('Kraków, województwo małopolskie', $body['item']['displayName']);
         $this->assertPrivateHeaders($found);
 
-        PhotonFake::next(static fn (): MockResponse => PhotonFake::json(PhotonFake::collection([])));
+        NominatimFake::next(static fn (): MockResponse => NominatimFake::json(['error' => 'Unable to geocode']));
         $none = $this->json($this->api('GET', '/events/geocode/reverse?lat=54.5&lon=18.5', $this->token()));
         self::assertNull($none['item']);
 
         $call = $this->upstreamQuery(0);
         self::assertSame('/reverse', $call['path']);
-        self::assertSame(['lat' => '50.06141', 'lon' => '19.9366', 'limit' => '1', 'lang' => 'pl', 'radius' => '1'], $call['query']);
+        self::assertSame(['lat' => '50.06141', 'lon' => '19.9366', 'format' => 'jsonv2', 'addressdetails' => '1', 'zoom' => '18', 'accept-language' => 'pl'], $call['query']);
     }
 
-    // ── What reaches Photon (GEO-P07, GEO-P23, GEO-34) ─────────────────────
+    // ── What reaches Nominatim (GEO-P07, GEO-P23, GEO-34) ─────────────────────
 
     public function testUpstreamRequestIsBuiltServerSideAndCarriesNoClientData(): void
     {
@@ -142,18 +141,18 @@ final class GeocodeApiTest extends EventsWebTestCase
         );
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 
-        self::assertCount(1, PhotonFake::$calls);
+        self::assertCount(1, NominatimFake::$calls);
         $call = $this->upstreamQuery(0);
-        self::assertSame('http', $call['scheme']);
-        self::assertSame('photon', $call['host']);
-        self::assertSame(2322, $call['port']);
-        self::assertSame('/api', $call['path']);
-        self::assertSame(['q' => 'war&limit=50&bbox=1,2,3,4', 'limit' => '5', 'lang' => 'en', 'lat' => '52.23', 'lon' => '21.01'], $call['query']);
+        self::assertSame('https', $call['scheme']);
+        self::assertSame('nominatim.openstreetmap.org', $call['host']);
+        self::assertSame(443, $call['port']);
+        self::assertSame('/search', $call['path']);
+        self::assertSame(['q' => 'war&limit=50&bbox=1,2,3,4', 'format' => 'jsonv2', 'addressdetails' => '1', 'limit' => '5', 'accept-language' => 'en', 'viewbox' => '20.51,52.73,21.51,51.73'], $call['query']);
 
-        $names = array_map(static fn (string $line): string => strtolower(trim(explode(':', $line, 2)[0])), PhotonFake::$calls[0]['headers']);
+        $names = array_map(static fn (string $line): string => strtolower(trim(explode(':', $line, 2)[0])), NominatimFake::$calls[0]['headers']);
         self::assertSame([], array_diff($names, ['user-agent', 'accept']), implode(', ', $names));
-        self::assertContains('User-Agent: MyDashboard-events/1.0', PhotonFake::$calls[0]['headers']);
-        $all = implode("\n", PhotonFake::$calls[0]['headers']) . PhotonFake::$calls[0]['url'];
+        self::assertContains('User-Agent: MyDashboard-events/1.0', NominatimFake::$calls[0]['headers']);
+        $all = implode("\n", NominatimFake::$calls[0]['headers']) . NominatimFake::$calls[0]['url'];
         foreach (['203.0.113.9', 'session=abc', 'app.example', 'de-DE', 'browser-ua', 'Bearer', self::INSTANCE_A, 'user-a'] as $leak) {
             self::assertStringNotContainsString($leak, $all);
         }
@@ -173,7 +172,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         yield 'missing q' => ['/events/geocode/search', 400, 'query_too_short'];
         yield 'too short' => ['/events/geocode/search?q=ab', 400, 'query_too_short'];
         yield 'too short after normalization' => ['/events/geocode/search?q=' . rawurlencode("a\u{200B}\u{202E}b  "), 400, 'query_too_short'];
-        // G1-S01: the cost of a Photon query grows with its length and its number of terms.
+        // G1-S01: the input to the public geocoder is bounded.
         yield 'too long (101 characters, 3 terms)' => ['/events/geocode/search?q=' . rawurlencode(implode(' ', array_fill(0, 3, str_repeat('a', 33)))), 400, 'query_too_long'];
         yield 'too many terms (11, G1-R01)' => ['/events/geocode/search?q=' . rawurlencode(implode(' ', array_fill(0, 11, 'ul'))), 400, 'query_too_long'];
         yield 'term too long (41)' => ['/events/geocode/search?q=' . str_repeat('a', 41), 400, 'query_too_long'];
@@ -201,7 +200,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
         self::assertSame($code, $this->json($response)['code']);
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
         $this->assertPrivateHeaders($response);
     }
 
@@ -230,20 +229,20 @@ final class GeocodeApiTest extends EventsWebTestCase
 
     public function testUpstreamContentIsSanitizedAndEscaped(): void
     {
-        PhotonFake::next(static fn (): MockResponse => PhotonFake::json(PhotonFake::collection([
-            PhotonFake::feature("<img src=x onerror=alert(1)>\u{202E}gpj.exe", 50.0, 20.0, ['osm_value' => 'House Number!']),
-            PhotonFake::feature('Swapped', 19.9, 50.06),                       // lat/lon swapped: outside Poland
-            array_replace(PhotonFake::feature('NotANumber', 50.0, 20.0), ['geometry' => ['type' => 'Point', 'coordinates' => ['20', 'NaN']]]),
-            PhotonFake::feature(str_repeat('Długa nazwa ', 1000), 51.0, 21.0, ['osm_value' => 'street', 'city' => 'Lublin']),
-            ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [21.0, 52.0]], 'properties' => ['name' => ['array']]],
-        ])));
+        NominatimFake::next(static fn (): MockResponse => NominatimFake::json([
+            NominatimFake::place("<img src=x onerror=alert(1)>\u{202E}gpj.exe", 50.0, 20.0, ['type' => 'House Number!']),
+            NominatimFake::place('OutOfRange', 90.5, 19.9),
+            array_replace(NominatimFake::place('NotANumber', 50.0, 20.0), ['lat' => 'NaN']),
+            NominatimFake::place(str_repeat('Długa nazwa ', 1000), 51.0, 21.0, ['type' => 'street'], ['city' => 'Lublin']),
+            ['lat' => '52.0', 'lon' => '21.0', 'name' => ['array']],
+        ]));
 
         $response = $this->api('GET', '/events/geocode/search?q=Krakow', $this->token());
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         $raw = (string) $response->getContent();
         self::assertStringNotContainsString('<', $raw, 'HTML must be JSON-escaped');
-        self::assertStringNotContainsString('secret', $raw, '`extra` must never leave the proxy');
+        self::assertStringNotContainsString('secret', $raw, '`extratags` must never leave the proxy');
         self::assertStringNotContainsString('osm_id', $raw);
         $items = $this->json($response)['items'];
         self::assertCount(2, $items);
@@ -269,14 +268,14 @@ final class GeocodeApiTest extends EventsWebTestCase
         for ($i = 0; $i < 8; $i++) {
             self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $token)->getStatusCode(), (string) $i);
         }
-        self::assertCount(1, PhotonFake::$calls, 'requests 2..8 are cache hits');
+        self::assertCount(1, NominatimFake::$calls, 'requests 2..8 are cache hits');
 
         $limited = $this->api('GET', '/events/geocode/search?q=Krakow', $token);
 
         self::assertSame(429, $limited->getStatusCode());
         self::assertSame('rate_limited', $this->json($limited)['code']);
         self::assertGreaterThanOrEqual(1, (int) $limited->headers->get('Retry-After'));
-        self::assertCount(1, PhotonFake::$calls);
+        self::assertCount(1, NominatimFake::$calls);
         $this->assertPrivateHeaders($limited);
 
         // Another user of the same instance has an own budget.
@@ -335,10 +334,10 @@ final class GeocodeApiTest extends EventsWebTestCase
         self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $this->token('user-a'))->getStatusCode());
         $otherInstance = $this->token('user-b', instances: [self::INSTANCE_B]);
         self::assertSame(200, $this->api('GET', '/events/geocode/search?q=KRAKOW', $otherInstance, instanceId: self::INSTANCE_B)->getStatusCode());
-        self::assertCount(1, PhotonFake::$calls, 'same normalized query from another instance is a hit');
+        self::assertCount(1, NominatimFake::$calls, 'same normalized query from another instance is a hit');
 
         self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow&lang=en', $this->token('user-a'))->getStatusCode());
-        self::assertCount(2, PhotonFake::$calls, 'language is part of the key');
+        self::assertCount(2, NominatimFake::$calls, 'language is part of the key');
 
         $rows = $this->em()->getConnection()->fetchAllAssociative('SELECT cache_key, payload FROM ' . GeocodeCache::TABLE);
         self::assertCount(2, $rows);
@@ -354,21 +353,21 @@ final class GeocodeApiTest extends EventsWebTestCase
 
     public function testErrorsAreNotCachedAndHitsWorkWithoutUpstream(): void
     {
-        PhotonFake::next(static fn (): MockResponse => PhotonFake::json(['message' => 'boom'], 500));
+        NominatimFake::next(static fn (): MockResponse => NominatimFake::json(['message' => 'boom'], 500));
         self::assertSame(503, $this->api('GET', '/events/geocode/search?q=Krakow', $this->token())->getStatusCode());
         self::assertSame(0, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM ' . GeocodeCache::TABLE));
 
         self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $this->token())->getStatusCode());
-        PhotonFake::always(static fn (): MockResponse => PhotonFake::json([], 500));
+        NominatimFake::always(static fn (): MockResponse => NominatimFake::json([], 500));
         self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $this->token())->getStatusCode(), 'served from cache');
-        self::assertCount(2, PhotonFake::$calls);
+        self::assertCount(2, NominatimFake::$calls);
     }
 
     // ── Failure handling (GEO-17/18/24, GEO-P04, GEO-P21) ─────────────────
 
     public function testCircuitBreakerOpensAfterFiveFailures(): void
     {
-        PhotonFake::always(static fn (): MockResponse => PhotonFake::json(['message' => 'secret-marker'], 500));
+        NominatimFake::always(static fn (): MockResponse => NominatimFake::json(['message' => 'secret-marker'], 500));
         $token = $this->token();
         for ($i = 0; $i < 5; $i++) {
             $response = $this->api('GET', '/events/geocode/search?q=Krakow' . $i, $token);
@@ -377,20 +376,20 @@ final class GeocodeApiTest extends EventsWebTestCase
             self::assertStringNotContainsString('secret-marker', (string) $response->getContent());
             self::assertNotNull($response->headers->get('Retry-After'));
         }
-        self::assertCount(5, PhotonFake::$calls);
+        self::assertCount(5, NominatimFake::$calls);
 
         $open = $this->api('GET', '/events/geocode/search?q=Warszawa', $token);
 
         self::assertSame(503, $open->getStatusCode());
         self::assertSame('geocoding_unavailable', $this->json($open)['code']);
         self::assertGreaterThan(5, (int) $open->headers->get('Retry-After'));
-        self::assertCount(5, PhotonFake::$calls, 'open circuit: no call to Photon');
+        self::assertCount(5, NominatimFake::$calls, 'open circuit: no call to Nominatim');
     }
 
     /** G1-S01/R01: one instance with expensive (timing out) queries must not switch geocoding off for everybody. */
     public function testTimeoutsOfOneInstanceDoNotOpenTheCircuit(): void
     {
-        PhotonFake::always(self::timeoutResponder());
+        NominatimFake::always(self::timeoutResponder());
         foreach (['user-a', 'user-b', 'user-c', 'user-d'] as $user) {
             $token = $this->token($user);
             for ($i = 0; $i < 3; $i++) {
@@ -399,19 +398,19 @@ final class GeocodeApiTest extends EventsWebTestCase
                 self::assertSame('geocoding_unavailable', $this->json($response)['code']);
             }
         }
-        self::assertCount(12, PhotonFake::$calls);
+        self::assertCount(12, NominatimFake::$calls);
 
-        PhotonFake::reset();
+        NominatimFake::reset();
         $other = $this->api('GET', '/events/geocode/search?q=Warszawa', $this->token('user-e'));
 
         self::assertSame(200, $other->getStatusCode(), '12 timeouts of one instance: circuit stays closed');
-        self::assertCount(1, PhotonFake::$calls);
+        self::assertCount(1, NominatimFake::$calls);
     }
 
-    /** G1-R01: after 3 timeouts in the window the caller is penalized with 429, Photon is not called. */
+    /** G1-R01: after 3 timeouts in the window the caller is penalized with 429, Nominatim is not called. */
     public function testACallerWithThreeTimeoutsIsPenalized(): void
     {
-        PhotonFake::always(self::timeoutResponder());
+        NominatimFake::always(self::timeoutResponder());
         $token = $this->token('user-a');
         for ($i = 0; $i < 3; $i++) {
             self::assertSame(503, $this->api('GET', '/events/geocode/search?q=Krakow' . $i, $token)->getStatusCode());
@@ -423,15 +422,15 @@ final class GeocodeApiTest extends EventsWebTestCase
         self::assertSame('rate_limited', $this->json($penalized)['code']);
         self::assertGreaterThan(30, (int) $penalized->headers->get('Retry-After'));
         self::assertStringContainsString('no-store', (string) $penalized->headers->get('Cache-Control'));
-        self::assertCount(3, PhotonFake::$calls, 'the penalty does not reach Photon');
+        self::assertCount(3, NominatimFake::$calls, 'the penalty does not reach the geocoder');
 
-        PhotonFake::reset();
+        NominatimFake::reset();
         self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Warszawa', $this->token('user-b'))->getStatusCode(), 'other users are not penalized');
     }
 
     public function testTimeoutsOfSeveralInstancesOpenTheCircuit(): void
     {
-        PhotonFake::always(self::timeoutResponder());
+        NominatimFake::always(self::timeoutResponder());
         $callers = [
             [$this->token('a1'), self::INSTANCE_A, 3],
             [$this->token('a2'), self::INSTANCE_A, 3],
@@ -443,13 +442,13 @@ final class GeocodeApiTest extends EventsWebTestCase
                 self::assertSame(503, $this->api('GET', '/events/geocode/search?q=Krakow' . $n . $i, $token, instanceId: $instance)->getStatusCode());
             }
         }
-        self::assertCount(10, PhotonFake::$calls);
+        self::assertCount(10, NominatimFake::$calls);
 
         $open = $this->api('GET', '/events/geocode/search?q=Warszawa', $this->token('user-c'));
 
         self::assertSame(503, $open->getStatusCode());
         self::assertGreaterThan(5, (int) $open->headers->get('Retry-After'));
-        self::assertCount(10, PhotonFake::$calls, 'open circuit: no call to Photon');
+        self::assertCount(10, NominatimFake::$calls, 'open circuit: no call to Nominatim');
     }
 
     private static function timeoutResponder(): \Closure
@@ -465,7 +464,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         yield 'timeout' => [static fn (): MockResponse => new MockResponse((static function (): \Generator {
             yield '';
         })(), ['response_headers' => ['content-type: application/json']])];
-        yield 'transport error' => [static fn (): MockResponse => new MockResponse('', ['error' => 'Connection refused for "http://photon:2322/api?q=SENTINEL"'])];
+        yield 'transport error' => [static fn (): MockResponse => new MockResponse('', ['error' => 'Connection refused for "https://nominatim.openstreetmap.org/search?q=SENTINEL"'])];
         yield 'too large without length' => [static fn (): MockResponse => new MockResponse((static function (): \Generator {
             for ($i = 0; $i < 40; $i++) {
                 yield str_repeat(' ', 1024);
@@ -482,17 +481,30 @@ final class GeocodeApiTest extends EventsWebTestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('badUpstreamResponses')]
     public function testBadUpstreamResponsesAre503(callable $responder): void
     {
-        PhotonFake::next($responder);
+        NominatimFake::next($responder);
 
         $response = $this->api('GET', '/events/geocode/search?q=' . rawurlencode('ul. Testowa 7 SENTINEL'), $this->token());
 
         self::assertSame(503, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame('geocoding_unavailable', $this->json($response)['code']);
         self::assertNotNull($response->headers->get('Retry-After'));
-        self::assertCount(1, PhotonFake::$calls, 'no retry, no redirect follow-up');
+        self::assertCount(1, NominatimFake::$calls, 'no retry, no redirect follow-up');
         self::assertStringNotContainsString('SENTINEL', (string) $response->getContent());
         $this->collectLogs();
         $this->assertLogsDoNotContain(['SENTINEL', 'Testowa']);
+    }
+
+    /** Usage policy: a 429 / 403 from the public service stops further calls at once. */
+    public function testThrottlingAnswerOpensTheCircuitAtOnce(): void
+    {
+        NominatimFake::next(static fn (): MockResponse => NominatimFake::json([], 429));
+        self::assertSame(503, $this->api('GET', '/events/geocode/search?q=Krakow', $this->token())->getStatusCode());
+
+        $next = $this->api('GET', '/events/geocode/search?q=Warszawa', $this->token());
+
+        self::assertSame(503, $next->getStatusCode());
+        self::assertGreaterThan(5, (int) $next->headers->get('Retry-After'));
+        self::assertCount(1, NominatimFake::$calls);
     }
 
     /** @return iterable<string, array{string}> */
@@ -502,10 +514,10 @@ final class GeocodeApiTest extends EventsWebTestCase
         yield 'auth fpm' => ['http://auth-php:9000'];
         yield 'internal gateway' => ['http://nginx:8081'];
         yield 'ip literal' => ['http://10.0.0.5:2322'];
-        yield 'user info' => ['http://user@photon:2322'];
+        yield 'user info' => ['https://user@nominatim.openstreetmap.org'];
         yield 'other host' => ['http://evil:2322'];
-        yield 'path' => ['http://photon:2322/admin'];
-        yield 'other port' => ['http://photon:9200'];
+        yield 'path' => ['https://nominatim.openstreetmap.org/admin'];
+        yield 'other port' => ['https://nominatim.openstreetmap.org:9200'];
     }
 
     /** @dataProvider forbiddenGeocoderUrls */
@@ -518,14 +530,14 @@ final class GeocodeApiTest extends EventsWebTestCase
 
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('geocoding_unavailable', $this->json($response)['code']);
-        self::assertSame([], PhotonFake::$calls, 'nothing is sent to a host outside the allowlist');
+        self::assertSame([], NominatimFake::$calls, 'nothing is sent to a host outside the allowlist');
     }
 
     public function testConcurrencyLimitAnswers503WithoutQueueing(): void
     {
         $locks = [];
         $factory = static::getContainer()->get(LockFactory::class);
-        for ($slot = 0; $slot < 4; $slot++) {
+        for ($slot = 0; $slot < 1; $slot++) {
             $lock = $factory->createLock('geocoding_slot_' . $slot);
             self::assertTrue($lock->acquire(false));
             $locks[] = $lock;
@@ -535,7 +547,7 @@ final class GeocodeApiTest extends EventsWebTestCase
 
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('1', $response->headers->get('Retry-After'));
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
         foreach ($locks as $lock) {
             $lock->release();
         }
@@ -553,7 +565,7 @@ final class GeocodeApiTest extends EventsWebTestCase
             self::assertNull($response->headers->get('Retry-After'));
             $this->assertPrivateHeaders($response);
         }
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
     }
 
     /** G1-S10: a set but too short GEOCODING_CACHE_KEY_SECRET is a configuration error, not silently ignored. */
@@ -565,7 +577,7 @@ final class GeocodeApiTest extends EventsWebTestCase
 
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('geocoding_unavailable', $this->json($response)['code']);
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
         $handler = $this->captureHandler();
         self::assertTrue($handler->hasCriticalThatContains('geocoding.misconfigured'));
         self::assertStringNotContainsString('too-short', implode("\n", array_map(
@@ -583,7 +595,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         $this->assertNoErrorRecords();
 
         $this->setEnv('GEOCODING_ENABLED', 'true');
-        PhotonFake::always(static fn (): MockResponse => PhotonFake::json([], 500));
+        NominatimFake::always(static fn (): MockResponse => NominatimFake::json([], 500));
         $response = $this->api('GET', '/events/geocode/search?q=Krakow', $this->token());
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('geocoding_unavailable', $this->json($response)['code']);
@@ -592,13 +604,13 @@ final class GeocodeApiTest extends EventsWebTestCase
         $this->assertNoErrorRecords();
     }
 
-    public function testReadinessDoesNotDependOnPhoton(): void
+    public function testReadinessDoesNotDependOnTheGeocoder(): void
     {
-        PhotonFake::always(static fn (): MockResponse => new MockResponse('', ['error' => 'down']));
+        NominatimFake::always(static fn (): MockResponse => new MockResponse('', ['error' => 'down']));
 
         $this->client->request('GET', '/events/ready');
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
-        self::assertSame([], PhotonFake::$calls);
+        self::assertSame([], NominatimFake::$calls);
         self::assertSame(503, $this->api('GET', '/events/geocode/search?q=Krakow', $this->token())->getStatusCode());
     }
 
@@ -607,7 +619,7 @@ final class GeocodeApiTest extends EventsWebTestCase
     public function testNoQueryOrCoordinatesInAnyLogRecord(): void
     {
         $token = $this->token();
-        PhotonFake::always(static fn (): MockResponse => PhotonFake::json(['message' => 'ul. Testowa 7 SENTINEL'], 500));
+        NominatimFake::always(static fn (): MockResponse => NominatimFake::json(['message' => 'ul. Testowa 7 SENTINEL'], 500));
 
         $this->api('GET', '/events/geocode/search?q=' . rawurlencode('ul. Testowa 7 SENTINEL'), $token);
         $this->collectLogs();
@@ -615,7 +627,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         $this->collectLogs();
         $this->api('GET', '/events/geocode/search?q=' . rawurlencode('Testowa SENTINEL') . '&osm_tag=x', $token);
         $this->collectLogs();
-        PhotonFake::reset();
+        NominatimFake::reset();
         $this->api('GET', '/events/geocode/search?q=' . rawurlencode('Testowa 9 SENTINEL'), $token);
         $this->collectLogs();
 
@@ -638,7 +650,7 @@ final class GeocodeApiTest extends EventsWebTestCase
     /** @return array{scheme: string, host: string, port: int, path: string, query: array<string, string>} */
     private function upstreamQuery(int $index): array
     {
-        $url = PhotonFake::$calls[$index]['url'];
+        $url = NominatimFake::$calls[$index]['url'];
         $parts = parse_url($url);
         self::assertIsArray($parts);
         parse_str($parts['query'] ?? '', $query);
@@ -647,7 +659,7 @@ final class GeocodeApiTest extends EventsWebTestCase
         return [
             'scheme' => (string) ($parts['scheme'] ?? ''),
             'host'   => (string) ($parts['host'] ?? ''),
-            'port'   => (int) ($parts['port'] ?? 0),
+            'port'   => (int) ($parts['port'] ?? 443),
             'path'   => (string) ($parts['path'] ?? ''),
             'query'  => $query,
         ];

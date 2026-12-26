@@ -10,21 +10,12 @@ use App\Geocoding\Query\GeocodeReverseQuery;
 use App\Geocoding\Query\GeocodeSearchQuery;
 use PHPUnit\Framework\TestCase;
 
-/** GEO-20 / GEO-P15: key = HMAC over result-relevant inputs, data set version included. */
+/** GEO-20 / GEO-P15: key = HMAC over result-relevant inputs. */
 final class GeocodeCacheKeyTest extends TestCase
 {
-    public function testDatasetVersionChangesEveryKey(): void
-    {
-        $search = new GeocodeSearchQuery('Kraków', 'pl');
-        $reverse = new GeocodeReverseQuery(50.06, 19.94, 'pl');
-
-        self::assertNotSame($this->key('release-261220')->forSearch($search, 5), $this->key('release-261227')->forSearch($search, 5));
-        self::assertNotSame($this->key('release-261220')->forReverse($reverse), $this->key('release-261227')->forReverse($reverse));
-    }
-
     public function testResultRelevantInputsChangeTheKeyAndCaseDoesNot(): void
     {
-        $key = $this->key('release-261220');
+        $key = $this->key();
         $base = $key->forSearch(new GeocodeSearchQuery('Kraków', 'pl'), 5);
 
         self::assertSame($base, $key->forSearch(new GeocodeSearchQuery('KRAKÓW', 'pl'), 5));
@@ -37,13 +28,13 @@ final class GeocodeCacheKeyTest extends TestCase
     public function testSecretChangesTheKey(): void
     {
         $query = new GeocodeSearchQuery('Kraków', 'pl');
-        $other = new GeocodeCacheKey(new GeocodingSettings(true, 'http://photon:2322', 'photon', 'release-261220', '', str_repeat('z', 40), 'x'));
+        $other = new GeocodeCacheKey(new GeocodingSettings(true, 'https://nominatim.openstreetmap.org', 'nominatim.openstreetmap.org', '', str_repeat('z', 40), 'x'));
 
-        self::assertNotSame($this->key('release-261220')->forSearch($query, 5), $other->forSearch($query, 5));
+        self::assertNotSame($this->key()->forSearch($query, 5), $other->forSearch($query, 5));
     }
 
-    private function key(string $dataset): GeocodeCacheKey
+    private function key(): GeocodeCacheKey
     {
-        return new GeocodeCacheKey(new GeocodingSettings(true, 'http://photon:2322', 'photon', $dataset, '', str_repeat('s', 40), 'x'));
+        return new GeocodeCacheKey(new GeocodingSettings(true, 'https://nominatim.openstreetmap.org', 'nominatim.openstreetmap.org', '', str_repeat('s', 40), 'x'));
     }
 }

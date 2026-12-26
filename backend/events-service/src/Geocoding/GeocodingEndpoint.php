@@ -10,7 +10,7 @@ use App\Geocoding\Exception\GeocodingConfigurationException;
  * The one geocoder host events-service may talk to (GEO-P04, GEO-P05, GEO-16). Built from GEOCODING_URL and
  * checked against an explicit host and port allowlist: no user info, path, query or fragment, no IP literal, no
  * name of another compose service. Plain http only for a compose service name (no dot); a host with a dot is on
- * another machine and must use https. The proxy only ever appends `/api` or `/reverse` (GEO-P07).
+ * another machine and must use https. The proxy only ever appends `/search` or `/reverse` (GEO-P07).
  */
 final readonly class GeocodingEndpoint
 {
@@ -82,7 +82,7 @@ final readonly class GeocodingEndpoint
         return new self($scheme, $host, $port);
     }
 
-    /** @param '/api'|'/reverse' $path */
+    /** @param '/search'|'/reverse' $path */
     public function url(string $path): string
     {
         return sprintf('%s://%s:%d%s', $this->scheme, $this->host, $this->port, $path);

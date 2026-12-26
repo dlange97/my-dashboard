@@ -36,7 +36,6 @@ framework:
     routing:
       'MyDashboard\Shared\Message\UserDeactivated': user_events
       'MyDashboard\Shared\Message\LiveChange': live
-      'MyDashboard\Shared\Message\AccessRequested': async
       'MyDashboard\Shared\Message\UserInvited': async
 
 # SEC-10: Messenger serializer. Messages travel as JSON; the allow-list holds what this service publishes.
@@ -50,7 +49,6 @@ services:
       $allowedMessages:
         - 'MyDashboard\Shared\Message\UserDeactivated'
         - 'MyDashboard\Shared\Message\LiveChange'
-        - 'MyDashboard\Shared\Message\AccessRequested'
         - 'MyDashboard\Shared\Message\UserInvited'
       $acceptLegacyPhp: "%env(bool:MESSENGER_ACCEPT_LEGACY_PHP)%"
 

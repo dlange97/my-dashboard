@@ -21,7 +21,6 @@ final class RateLimitSubscriber extends BaseRateLimitSubscriber
     protected array $bypassPaths = [
         '/auth/health',
         '/auth/ready',
-        '/auth/checkout',
     ];
 
     protected array $sensitivePaths = [
@@ -29,7 +28,6 @@ final class RateLimitSubscriber extends BaseRateLimitSubscriber
         '/auth/instances/resolve',
         '/auth/login',
         '/auth/register',
-        '/auth/request-access',
     ];
 
     /**

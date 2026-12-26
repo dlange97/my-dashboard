@@ -32,7 +32,7 @@ class InboxNotification
     private string $recipientEmail = '';
 
     #[ORM\Column(type: 'string', length: 80)]
-    private string $type = 'request-access';
+    private string $type = 'system';
 
     #[ORM\Column(type: 'string', length: 255)]
     private string $title = '';

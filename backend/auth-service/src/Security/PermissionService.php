@@ -51,7 +51,6 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
-            'wish.view',
             'users.view',
             'users.create',
             'users.assign_roles',
@@ -73,7 +72,6 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
-            'wish.view',
             'users.view',
             'users.create',
             'settings.view',
@@ -92,7 +90,6 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
-            'wish.view',
         ],
         self::ROLE_USER => [
             'dashboard.view',
@@ -108,7 +105,6 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
-            'wish.view',
         ],
     ];
 

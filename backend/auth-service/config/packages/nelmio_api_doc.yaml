@@ -3,7 +3,7 @@ nelmio_api_doc:
     info:
       title: Auth Service API
       description: |
-        Authentication (login, refresh token, logout), users, roles, instances, invitations, checkout and access requests.
+        Authentication (login, refresh token, logout), users, roles, instances, and invitations.
         Errors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`
         (deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).
         Changes are additive only; breaking changes are detected in CI (oasdiff).

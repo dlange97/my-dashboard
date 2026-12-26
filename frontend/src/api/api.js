@@ -221,8 +221,7 @@ function emitSessionExpired(code = lastRefreshFailureCode) {
 
 function shouldTryRefresh(path) {
   const pathname = path.split("?")[0];
-  // Public flows (checkout invite) never carry a session worth refreshing.
-  return !NO_REFRESH_PATHS.includes(pathname) && !pathname.startsWith("/auth/checkout/");
+  return !NO_REFRESH_PATHS.includes(pathname);
 }
 
 // ── Connectivity (UX 2.3: offline during refresh ≠ expired session) ─────
@@ -758,7 +757,6 @@ export const api = {
   logout: () => (sessionTransport ? sessionTransport.logout() : request("POST", "/auth/logout")),
   register: (email, password, firstName, lastName) =>
     request("POST", "/auth/register", { email, password, firstName, lastName }),
-  requestAccess: (payload) => request("POST", "/auth/request-access", payload),
   validateInvite: (token) =>
     request("GET", `/auth/invite/${encodeURIComponent(token)}/validate`),
   acceptInvite: (token, password) =>
@@ -809,7 +807,6 @@ export const api = {
   // 409 when the user is not "invited", 429 after 3 per hour.
   resendInvite: (userId) => request("POST", `/auth/users/${userId}/invite/resend`),
   // { pending } — needs users.create or users.assign_roles.
-  getAccessRequestCount: () => request("GET", "/auth/access-requests/count"),
   assignUserRole: (userId, role) =>
     request("PATCH", `/auth/users/${userId}/role`, { role }),
 
@@ -872,10 +869,6 @@ export const api = {
     request("PATCH", "/auth/me", { dashboardLayout }),
 
   // ── Instance management ───────────────────────────────────────────────
-  // Checkout (public invite): web returns 201 { message, instanceId, subdomain, user }
-  // and sets the session cookies — no token in the body.
-  validateCheckout: (hash) => request("GET", `/auth/checkout/${encodeURIComponent(hash)}/validate`),
-  checkout: (hash, payload) => request("POST", `/auth/checkout/${encodeURIComponent(hash)}`, payload),
   resolveInstanceBySubdomain: (subdomain) =>
     request(
       "GET",
@@ -892,10 +885,6 @@ export const api = {
   clearSecurityLogs: (service) =>
     request("DELETE", `/${service}/admin/security-log/clear`),
 
-  // ── Wish Search (AI) ──────────────────────────────────────────────────
-  getWishTopics: () => request("GET", "/dashboard/wish-search/topics"),
-  runWishSearch: (payload) =>
-    request("POST", "/dashboard/wish-search", payload),
 
   // ── AI integrations (F6, SR-15): the API key is write-only ────────────
   // `payload.apiKey` goes straight into the request body; the response never

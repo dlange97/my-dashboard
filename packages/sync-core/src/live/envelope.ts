@@ -35,7 +35,6 @@ export const LIVE_RESOURCE_TYPES = Object.freeze([
   "membership",
   "account",
   "users",
-  "access-requests",
 ] as const);
 export type LiveResourceType = (typeof LIVE_RESOURCE_TYPES)[number];
 
@@ -125,7 +124,7 @@ export function parseLiveEnvelope(data: unknown): EnvelopeCheck {
 }
 
 /** Topics a subscriber token may carry (backend `LiveTopic`, SR-L01). Anything else is never subscribed. */
-export const LIVE_TOPIC_RE = /^(?:\/u\/[A-Za-z0-9_-]{1,64}|\/i\/[A-Za-z0-9_-]{1,64}\/u\/[A-Za-z0-9_-]{1,64}|\/i\/[A-Za-z0-9_-]{1,64}\/perm\/(?:users\.view|access-requests))$/;
+export const LIVE_TOPIC_RE = /^(?:\/u\/[A-Za-z0-9_-]{1,64}|\/i\/[A-Za-z0-9_-]{1,64}\/u\/[A-Za-z0-9_-]{1,64}|\/i\/[A-Za-z0-9_-]{1,64}\/perm\/users\.view)$/;
 export const MAX_LIVE_TOPICS = 16;
 
 /** Valid, distinct topics, at most 16, in the server's order. */

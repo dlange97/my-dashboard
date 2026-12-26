@@ -128,8 +128,9 @@ export function toMapMarker(input: {
   title?: unknown;
   color: string;
 }): MapMarker | null {
-  const lat = Number(input.lat);
-  const lon = Number(input.lon);
+  // Number(null) is 0: a missing coordinate must not become a marker at 0,0.
+  const lat = input.lat == null || input.lat === "" ? NaN : Number(input.lat);
+  const lon = input.lon == null || input.lon === "" ? NaN : Number(input.lon);
   const id = mapId(input.id);
   if (id === null || !isLat(lat) || !isLon(lon)) return null;
   return { kind: input.kind, id, lat, lon, title: cleanTitle(input.title), color: safeColor(input.color, "#4f46e5") };

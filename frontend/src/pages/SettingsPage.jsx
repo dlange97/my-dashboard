@@ -6,7 +6,6 @@ import JwtSessionSettings from "../components/auth/JwtSessionSettings";
 import SecurityLogSettings from "../components/auth/SecurityLogSettings";
 import NotificationSettings from "../components/notifications/NotificationSettings";
 import TranslationSettings from "../components/translations/TranslationSettings";
-import WishSearchSettings from "../components/wishsearch/WishSearchSettings";
 import { SettingsDirtyContext } from "../components/settings/settingsKit";
 import { ConfirmDialog, PageHeader, ReadOnlyNotice } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -22,8 +21,7 @@ const ALIASES = { notifications: "email-templates", "jwt-session": "session" };
  * Sections editing global resources get readOnly={!platform.manage}; roles
  * and templates stay readable with settings.view, while session,
  * translations and the security log are hidden without platform.manage.
- * Personal preferences (Wish Search defaults, stored in localStorage) stay
- * editable for everybody. AI integrations (F6) follow integrations.manage
+ * AI integrations (F6) follow integrations.manage
  * instead of platform.manage and show their own read-only notice.
  */
 export function useSettingsSections() {
@@ -69,13 +67,6 @@ export function useSettingsSections() {
           },
         ]
       : []),
-    {
-      id: "wish-search",
-      label: t("settings.section.wishSearch", "Wish Search (AI)"),
-      description: t("settings.section.wishSearch.description", "Your default topic and number of results."),
-      personal: true,
-      render: () => <WishSearchSettings />,
-    },
     ...(platform
       ? [
           {

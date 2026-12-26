@@ -142,8 +142,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Address search (autocomplete)
-         * @description Up to 5 places for a free-text query (Poland). Send after a 300 ms debounce, from 3 characters, one request in flight per field. Limits: 60/min and 2000/day per user, 20000/day per instance, 90/min per IP; cache hits count.
+         * Address search
+         * @description Up to 5 places for a free-text query. Send only on an explicit user action (Enter or button), never while typing (usage policy of the upstream OSM service). The application sends at most 1 upstream request per second (else 503 with Retry-After). Limits: 60/min and 2000/day per user, 20000/day per instance, 90/min per IP; cache hits count.
          */
         get: operations["get_events_geocode_search"];
         put?: never;
@@ -163,7 +163,7 @@ export interface paths {
         };
         /**
          * Place at a point
-         * @description The nearest place within 1 km, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 90/min per IP; cache hits count.
+         * @description The place at the point, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 90/min per IP; cache hits count.
          */
         get: operations["get_events_geocode_reverse"];
         put?: never;
@@ -578,11 +578,6 @@ export interface components {
             attribution: string;
             /** @example https://www.openstreetmap.org/copyright */
             attributionUrl: string;
-            /**
-             * @description Version of the OpenStreetMap snapshot behind the answer (diagnostics after the monthly update; a public value, it does not name the geocoder software).
-             * @example release-261220
-             */
-            datasetVersion: string;
         };
         GeocodeReverseView: {
             item: components["schemas"]["GeocodeItemView"] | (never | null);
@@ -590,11 +585,6 @@ export interface components {
             attribution: string;
             /** @example https://www.openstreetmap.org/copyright */
             attributionUrl: string;
-            /**
-             * @description Version of the OpenStreetMap snapshot behind the answer (diagnostics after the monthly update; a public value, it does not name the geocoder software).
-             * @example release-261220
-             */
-            datasetVersion: string;
         };
         MapPointView: {
             id: number;

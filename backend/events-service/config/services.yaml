@@ -1,14 +1,14 @@
 parameters:
+  # Nominatim usage policy: at most 1 request per second for the whole application. Deliberately not configurable
+  # from the environment; events-php runs as one replica (the token bucket lives in its cache).
+  geocoding.upstream_rate_per_second: 1
   env(MIN_CLIENT_VERSION): ""
-  # G1: geocoding proxy defaults (compose sets them; see .env.example). Off unless GEOCODING_ENABLED=true.
+  # G1: geocoding proxy defaults (compose sets them; see .env.example). Off unless GEOCODING_ENABLED=true (compose: on).
   env(GEOCODING_ENABLED): "false"
-  env(GEOCODING_URL): "http://photon:2322"
-  env(GEOCODING_ALLOWED_HOSTS): "photon"
-  env(GEOCODING_DATASET_VERSION): "unknown"
+  env(GEOCODING_URL): "https://nominatim.openstreetmap.org"
+  env(GEOCODING_ALLOWED_HOSTS): "nominatim.openstreetmap.org"
   env(GEOCODING_OPERATOR_CONTACT): ""
   env(GEOCODING_CACHE_KEY_SECRET): ""
-  env(GEOCODING_UPSTREAM_RATE_PER_SECOND): "20"
-  env(GEOCODING_MAX_CONCURRENCY): "4"
   env(GEOCODING_SEARCH_PER_MINUTE): "60"
   env(GEOCODING_SEARCH_PER_DAY): "2000"
   env(GEOCODING_REVERSE_PER_MINUTE): "30"
@@ -123,26 +123,25 @@ services:
       $tokenExtractor: "@lexik_jwt_authentication.extractor.chain_extractor"
   MyDashboard\Shared\Sharing\ShareTargetVerifierInterface: '@MyDashboard\Shared\Sharing\ShareTargetVerifier'
 
-  # ── G1: geocoding proxy to our own Photon (GEO-P*, worker/2026-12-24-model-zagrozen-photon-addendum.md) ──
+  # ── G1: geocoding proxy to the public Nominatim (GEO-P*) ──
   App\Geocoding\GeocodingSettings:
     arguments:
       $enabled: "%env(bool:GEOCODING_ENABLED)%"
       $url: "%env(string:GEOCODING_URL)%"
       $allowedHosts: "%env(string:GEOCODING_ALLOWED_HOSTS)%"
-      $datasetVersion: "%env(string:GEOCODING_DATASET_VERSION)%"
       $operatorContact: "%env(string:GEOCODING_OPERATOR_CONTACT)%"
       $cacheKeySecret: "%env(string:GEOCODING_CACHE_KEY_SECRET)%"
       $appSecret: "%env(string:APP_SECRET)%"
 
   # GEO-31: own client WITHOUT logger (the framework http_client logs full URLs = the query), no autoconfigure
-  # (nothing may add setLogger), no redirects, 1 s / 2 s timeouts, proxy env ignored.
+  # (nothing may add setLogger), no redirects, 4 s / 5 s timeouts, proxy env ignored.
   geocoding.http_client:
     class: Symfony\Contracts\HttpClient\HttpClientInterface
-    factory: ['App\Geocoding\Photon\GeocodingHttpClientFactory', "create"]
+    factory: ['App\Geocoding\Nominatim\GeocodingHttpClientFactory', "create"]
     autowire: false
     autoconfigure: false
 
-  App\Geocoding\Photon\PhotonClient:
+  App\Geocoding\Nominatim\NominatimClient:
     arguments:
       $http: "@geocoding.http_client"
 
@@ -159,11 +158,11 @@ services:
   App\Geocoding\Guard\UpstreamTokenBucket:
     arguments:
       $pool: "@cache.geocoding_state"
-      $ratePerSecond: "%env(int:GEOCODING_UPSTREAM_RATE_PER_SECOND)%"
+      $ratePerSecond: "%geocoding.upstream_rate_per_second%"
 
   App\Geocoding\Guard\ConcurrencyLimiter:
     arguments:
-      $maxConcurrency: "%env(int:GEOCODING_MAX_CONCURRENCY)%"
+      $maxConcurrency: 1
 
   App\Geocoding\Guard\CircuitBreaker:
     arguments:
@@ -188,12 +187,15 @@ services:
     tags: [monolog.processor]
 
 when@test:
+  parameters:
+    geocoding.upstream_rate_per_second: 20
+
   services:
     App\Tests\Support\AuthServiceFake: ~
-    App\Tests\Support\PhotonFake: ~
-    # No network in tests: the geocoder is a MockHttpClient answered by PhotonFake.
+    App\Tests\Support\NominatimFake: ~
+    # No network in tests: the geocoder is a MockHttpClient answered by NominatimFake.
     geocoding.http_client:
       class: Symfony\Component\HttpClient\MockHttpClient
-      arguments: ['@App\Tests\Support\PhotonFake']
+      arguments: ['@App\Tests\Support\NominatimFake']
       autowire: false
       autoconfigure: false

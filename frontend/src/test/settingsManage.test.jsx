@@ -17,7 +17,6 @@ const apiMock = vi.hoisted(() => ({
   createRole: vi.fn(),
   deleteRole: vi.fn(),
   updateNotificationTemplate: vi.fn(),
-  getWishTopics: vi.fn(),
 }));
 
 vi.mock("../api/api", () => ({ default: apiMock }));
@@ -31,7 +30,7 @@ vi.mock("../context/AuthContext", () => ({
 }));
 
 const TEMPLATE = {
-  key: "request-access",
+  key: "resource-shared-note",
   channels: {
     inbox: { enabled: true, title: "New request", body: "Someone asked for access." },
     email: { enabled: true, title: "Access request", body: "<p>Hello <strong>admin</strong></p><script>alert(1)</script>" },
@@ -64,7 +63,6 @@ beforeEach(() => {
   auth.permissions = ["settings.view"];
   apiMock.getAccessSettings.mockResolvedValue({ permissions: ["todos.view", "todos.manage"], roleDefinitions: ROLES });
   apiMock.getNotificationTemplates.mockResolvedValue({ items: [TEMPLATE] });
-  apiMock.getWishTopics.mockResolvedValue({ topics: [], config: null });
 });
 
 describe("Settings – read-only mode (settings.view)", () => {

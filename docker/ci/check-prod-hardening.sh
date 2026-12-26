@@ -21,7 +21,7 @@ json="$(docker compose -f docker-compose.yml -f docker-compose.prod.yml --profil
 
 php_like='auth-php auth-scheduler auth-migrate dashboard-php dashboard-scheduler dashboard-migrate events-php events-scheduler events-migrate notification-php notification-worker notification-migrate translation-php translation-worker translation-migrate live-publisher'
 fail=0
-for svc in $php_like nginx frontend photon photon-gateway mercure; do
+for svc in $php_like nginx frontend mercure; do
   res="$(jq -r --arg s "$svc" '
     .services[$s] as $c
     | [ (if ($c.cap_drop // []) | index("ALL") then empty else "cap_drop ALL missing" end),
@@ -41,6 +41,15 @@ done
 for svc in $php_like; do
   jq -e --arg s "$svc" '[.services[$s].tmpfs[]? | select(startswith("/tmp"))] | length == 1' <<<"$json" >/dev/null \
     && echo "ok   $svc tmpfs /tmp" || { echo "FAIL $svc: no tmpfs /tmp"; fail=1; }
+done
+
+# CI-01: the dev compose gives PHP services an entrypoint (it installs dependencies at start) and source/vendor
+# mounts. The prod override must reset both, otherwise the dev script runs and the code of the image is shadowed.
+for svc in $php_like; do
+  jq -e --arg s "$svc" '.services[$s] != null and .services[$s].entrypoint == null' <<<"$json" >/dev/null \
+    && echo "ok   $svc no entrypoint" || { echo "FAIL $svc: entrypoint not reset (or service missing)"; fail=1; }
+  jq -e --arg s "$svc" '(.services[$s].volumes // []) == []' <<<"$json" >/dev/null \
+    && echo "ok   $svc no volumes" || { echo "FAIL $svc: volumes not empty"; fail=1; }
 done
 
 # data stores keep their capabilities but never gain privileges
@@ -96,20 +105,8 @@ if [ "${BEHIND_LB:-0}" = "1" ]; then
   fi
 fi
 
-# G1-S03/S04, GEO-P01: Photon's networks with EVERY profile rendered (`extends: events-php` silently copies its
-# networks, e.g. into events-migrate of the `migrate` profile). `geo` = photon + photon-gateway, `geo_client` =
-# events-php + photon-gateway, both internal: Photon never shares a network with events-php (FastCGI :9000).
+# Every profile rendered: a profile must not add a member to an internal network below.
 all_json="$(docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile '*' config --format json)"
-for spec in 'geo:["photon","photon-gateway"]' 'geo_client:["events-php","photon-gateway"]'; do
-  net="${spec%%:*}"; want="${spec#*:}"
-  got="$(jq -c --arg n "$net" '[.services | to_entries[] | select((.value.networks // {}) | has($n)) | .key] | sort' <<<"$all_json")"
-  if [ "$got" = "$want" ] && [ "$(jq -r --arg n "$net" '.networks[$n].internal' <<<"$all_json")" = "true" ]; then
-    echo "ok   $net network: internal, members $got (all profiles)"
-  else
-    echo "FAIL $net network members $got (expected $want, internal)"; fail=1
-  fi
-done
-
 
 # L2 (SR-L29/L30, D-L5): Mercure hub. `live_edge` = nginx + mercure, `live_pub` = mercure + live-publisher, both
 # internal (all profiles); the hub publishes no port; each private key in exactly one container, the hub only gets the

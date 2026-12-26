@@ -33,7 +33,8 @@ final class LiveEnvelopeTest extends TestCase
     public function testClosedSchema(): void
     {
         $e = LiveEnvelope::create(LiveEvent::ResourceUpdated, LiveEnvelope::TYPE_TODO, '1', 1, 'i');
-        foreach ([
+        foreach (
+            [
             ['title' => 'secret'],
             ['resourceType' => 'translations'],
             ['resourceId' => "1\ndata: x"],
@@ -42,7 +43,8 @@ final class LiveEnvelopeTest extends TestCase
             ['originId' => 'short'],
             ['occurredAt' => '2026-12-26T10:11:12.123Z'],
             ['event' => 'InstanceSettingsChanged'],
-        ] as $override) {
+            ] as $override
+        ) {
             try {
                 LiveEnvelope::assertValid(array_replace($e, $override));
                 self::fail('accepted ' . json_encode($override));

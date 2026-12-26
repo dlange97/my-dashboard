@@ -21,7 +21,7 @@ final class RateLimitSubscriberTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->expects(self::once())->method('insert')->with('rate_limit_log');
 
-        $subscriber = new class($limiter, $limiter, $connection) extends RateLimitSubscriber {
+        $subscriber = new class ($limiter, $limiter, $connection) extends RateLimitSubscriber {
             protected array $bypassPaths = ['/svc/health'];
         };
 
@@ -52,7 +52,7 @@ final class RateLimitSubscriberTest extends TestCase
 
             return 1;
         });
-        $subscriber = new class($limiter, $limiter, $connection) extends RateLimitSubscriber {
+        $subscriber = new class ($limiter, $limiter, $connection) extends RateLimitSubscriber {
         };
 
         $uuid = '0f1e2d3c-4b5a-4968-8776-655443322110';

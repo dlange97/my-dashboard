@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use MyDashboard\Shared\Message\AccessRequested;
 use MyDashboard\Shared\Message\UserInvited;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -20,25 +19,12 @@ class NotificationGateway
     ) {
     }
 
-    /**
-     * @param array{email: string, firstName: string, lastName: string, message: string} $requester
-     * @param list<array{id: string, email: string, instanceId: string|null}> $recipients
-     */
-    public function sendRequestAccess(array $requester, array $recipients): bool
-    {
-        if (count($recipients) === 0) {
-            return true;
-        }
-
-        return $this->publish(new AccessRequested($requester, $recipients));
-    }
-
     public function sendUserInvitation(UserInvited $event): bool
     {
         return $this->publish($event);
     }
 
-    private function publish(AccessRequested|UserInvited $event): bool
+    private function publish(UserInvited $event): bool
     {
         try {
             $this->messageBus->dispatch($event);

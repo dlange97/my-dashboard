@@ -13,6 +13,7 @@ import api, {
   refreshSession,
   refreshSessionOutcome,
   setOnInstanceInvalid,
+  setOnRateLimited,
   setOnSessionExpired,
 } from "../api/api";
 import { parseApiError, NETWORK_ERROR_MESSAGE } from "../api/errors";
@@ -460,21 +461,14 @@ describe("W4 endpoints (F3b)", () => {
     expect(url).toContain("status=invited");
   });
 
-  it("resends an invitation and reads the access request counter", async () => {
+  it("resends an invitation", async () => {
     await api.resendInvite("u1");
     expect(client.post).toHaveBeenCalledWith("/auth/users/u1/invite/resend", undefined);
-    await api.getAccessRequestCount();
-    expect(client.get).toHaveBeenCalledWith("/auth/access-requests/count");
   });
 
   it("PATCHes a product", async () => {
     await api.updateProduct("l1", "p1", { name: "Milk" });
     expect(client.patch).toHaveBeenCalledWith("/dashboard/shopping-lists/l1/products/p1", { name: "Milk" });
-  });
-
-  it("sends subdomain with the access request", async () => {
-    await api.requestAccess({ email: "a@b.c", subdomain: "acme" });
-    expect(client.post).toHaveBeenCalledWith("/auth/request-access", { email: "a@b.c", subdomain: "acme" });
   });
 
   it("maps 429 with Retry-After to ApiError.retryAfter", async () => {
@@ -665,5 +659,26 @@ describe("refresh in flight across a session change (L3-02)", () => {
     expect(client.post).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
     expect(expired).not.toHaveBeenCalled();
+  });
+});
+
+describe("rate limited reads (L2W-04)", () => {
+  afterEach(() => setOnRateLimited(null));
+
+  const tooMany = (url: string, extra: object = {}) =>
+    Object.assign(new Error("429"), {
+      isAxiosError: true,
+      config: { url, method: "get", ...extra },
+      response: { status: 429, data: {}, headers: { "retry-after": "60" } },
+    });
+
+  it("pauses live refetches, but not for a checklist sync request (it backs off by itself)", async () => {
+    const paused = jest.fn();
+    setOnRateLimited(paused);
+    const sync = tooMany("/dashboard/checklists/changes", { expectScope: { userId: "u1", instanceId: "i1" } });
+    await expect(handleResponseError(sync)).rejects.toBe(sync);
+    expect(paused).not.toHaveBeenCalled();
+    await expect(handleResponseError(tooMany("/dashboard/todos"))).rejects.toBeTruthy();
+    expect(paused).toHaveBeenCalledWith("60");
   });
 });

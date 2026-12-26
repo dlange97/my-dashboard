@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Messenger;
 
-use MyDashboard\Shared\Message\AccessRequested;
-use MyDashboard\Shared\Message\RequestAccessNotificationMessage;
 use MyDashboard\Shared\Message\ResourceShared;
 use MyDashboard\Shared\Message\UserInvited;
 use MyDashboard\Shared\Messenger\AllowListedMessageSerializer;
@@ -26,7 +24,7 @@ use Symfony\Component\Serializer\SerializerInterface;
  */
 final class AllowListedMessageSerializerTest extends KernelTestCase
 {
-    private const ALLOWED = [AccessRequested::class, ResourceShared::class, UserInvited::class];
+    private const ALLOWED = [ResourceShared::class, UserInvited::class];
 
     private function serializer(bool $legacy = false): AllowListedMessageSerializer
     {
@@ -40,10 +38,6 @@ final class AllowListedMessageSerializerTest extends KernelTestCase
     /** @return iterable<string, array{object}> */
     public static function messages(): iterable
     {
-        yield 'AccessRequested' => [new AccessRequested(
-            ['email' => 'a@example.test', 'firstName' => 'A', 'lastName' => 'B', 'message' => 'hi'],
-            [['id' => 'u1', 'email' => 'admin@example.test', 'instanceId' => null]],
-        )];
         yield 'ResourceShared' => [new ResourceShared('note', '42', 'Plan', 'user-a', 'user-b', 'inst-1')];
         yield 'UserInvited' => [new UserInvited('u1', 'u@example.test', 'ref-1', 'https://app.example.test/set-password/x', ['userId' => 'a', 'email' => 'a@example.test', 'firstName' => 'A', 'lastName' => 'B'], 'inst-1')];
     }
@@ -151,7 +145,7 @@ final class AllowListedMessageSerializerTest extends KernelTestCase
 
     public function testLegacyModeReadsAKnownQueuedMessage(): void
     {
-        $message = new RequestAccessNotificationMessage(['email' => 'a@example.test'], [['id' => 'u', 'email' => 'x@example.test']]);
+        $message = new ResourceShared('note', '42', 'Plan', 'user-a', 'user-b', null);
         $payload = addslashes(serialize(new Envelope($message, [new RedeliveryStamp(1)])));
 
         $decoded = $this->serializer(true)->decode(['body' => $payload, 'headers' => []]);

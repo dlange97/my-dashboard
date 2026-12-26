@@ -32,15 +32,12 @@
         <!-- ###- symfony/messenger ### -->
 
         <!-- G1: geocoding proxy under test (force: the container exports the dev values). Small limits so the
-             429 tests stay fast; the geocoder is PhotonFake (MockHttpClient), never the network. -->
+             429 tests stay fast; the geocoder is NominatimFake (MockHttpClient), never the network. -->
         <env name="GEOCODING_ENABLED" value="true" force="true"/>
-        <env name="GEOCODING_URL" value="http://photon:2322" force="true"/>
-        <env name="GEOCODING_ALLOWED_HOSTS" value="photon" force="true"/>
-        <env name="GEOCODING_DATASET_VERSION" value="release-test" force="true"/>
+        <env name="GEOCODING_URL" value="https://nominatim.openstreetmap.org" force="true"/>
+        <env name="GEOCODING_ALLOWED_HOSTS" value="nominatim.openstreetmap.org" force="true"/>
         <env name="GEOCODING_CACHE_KEY_SECRET" value="test-geocoding-cache-key-secret-0123456789" force="true"/>
         <env name="GEOCODING_OPERATOR_CONTACT" value="" force="true"/>
-        <env name="GEOCODING_UPSTREAM_RATE_PER_SECOND" value="20" force="true"/>
-        <env name="GEOCODING_MAX_CONCURRENCY" value="4" force="true"/>
         <env name="GEOCODING_SEARCH_PER_MINUTE" value="8" force="true"/>
         <env name="GEOCODING_SEARCH_PER_DAY" value="2000" force="true"/>
         <env name="GEOCODING_REVERSE_PER_MINUTE" value="5" force="true"/>

@@ -20,7 +20,6 @@ jest.mock("../navigation/MainTabNavigator", () => {
   };
 });
 jest.mock("../screens/LoginScreen", () => () => null);
-jest.mock("../screens/CheckoutScreen", () => () => null);
 jest.mock("../screens/SetPasswordScreen", () => () => null);
 jest.mock("../screens/InstancePickerScreen", () => () => null);
 

@@ -20,6 +20,21 @@ function seedParts(value) {
   };
 }
 
+/** Local date and time of a stored instant (the API answers in UTC), for the date/time inputs. */
+function localParts(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return { date: "", time: "" };
+  return {
+    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  };
+}
+
+/** The inputs hold local time; the API needs the instant (a value without a zone would be read as UTC). */
+function toInstant(date, time) {
+  return new Date(`${date}T${time}:00`).toISOString();
+}
+
 /**
  * GEO-28: the API rejects a `display_name` over 255 characters or with control characters (422), also
  * for an old event saved before that rule; coordinates go only as finite numbers.
@@ -36,13 +51,15 @@ function locationForSave(location) {
 
 function initialForm(initial, seedStartAt, seedLocation, seedTitle) {
   if (initial) {
+    const start = localParts(initial.startAt);
+    const end = localParts(initial.endAt);
     return {
       title: initial.title ?? "",
       description: initial.description ?? "",
-      startDate: initial.startAt ? initial.startAt.slice(0, 10) : "",
-      startTime: initial.startAt ? initial.startAt.slice(11, 16) : "",
-      endDate: initial.endAt ? initial.endAt.slice(0, 10) : "",
-      endTime: initial.endAt ? initial.endAt.slice(11, 16) : "",
+      startDate: start.date,
+      startTime: start.time,
+      endDate: end.date,
+      endTime: end.time,
       location: initial.location ?? null,
     };
   }
@@ -88,8 +105,8 @@ export default function EventForm({ initial, removed = false, seedLocation = nul
       await onSave({
         title: form.title.trim(),
         description: form.description.trim(),
-        startAt: form.startDate + (form.startTime ? `T${form.startTime}:00` : "T00:00:00"),
-        endAt: form.endDate ? form.endDate + (form.endTime ? `T${form.endTime}:00` : "T23:59:00") : null,
+        startAt: toInstant(form.startDate, form.startTime || "00:00"),
+        endAt: form.endDate ? toInstant(form.endDate, form.endTime || "23:59") : null,
         location: locationForSave(form.location),
       });
     } catch {

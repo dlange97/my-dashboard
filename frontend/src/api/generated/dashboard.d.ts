@@ -862,46 +862,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dashboard/wish-search/topics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Search topics and provider configuration
-         * @description Requires `wish.view`.
-         */
-        get: operations["get_dashboard_wish_search_topics"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/dashboard/wish-search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run an AI-assisted search for a topic
-         * @description Requires `wish.view`. Read-only (changes no data).
-         */
-        post: operations["post_dashboard_wish_search_search"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1028,19 +988,6 @@ export interface components {
              * @example 2026-12-31
              */
             dueDate?: string | null;
-        };
-        WishSearchInput: {
-            /**
-             * @description Topic key from GET /dashboard/wish-search/topics.
-             * @example real-estate
-             */
-            topic: string;
-            /** @description Topic-specific criteria (see the topic fields). */
-            criteria?: {
-                [key: string]: unknown;
-            } | null;
-            /** @description Max results; clamped to the configured maximum. */
-            limit?: number | null;
         };
         AiIntegrationListView: {
             /** @description Always one entry per vendor, configured or not. */
@@ -4669,128 +4616,6 @@ export interface operations {
             };
             /** @description Resource not found. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    get_dashboard_wish_search_topics: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
-                "X-Instance-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Topics (key, label, icon, fields) and the active AI provider config. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        topics: {
-                            [key: string]: unknown;
-                        }[];
-                        config: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Missing, invalid or expired access token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing permission or no access to the instance/resource. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    post_dashboard_wish_search_search: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
-                "X-Instance-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WishSearchInput"];
-            };
-        };
-        responses: {
-            /** @description Search result (topic-specific items). */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Malformed JSON or invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing, invalid or expired access token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing permission or no access to the instance/resource. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Validation failed (see `violations`). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The AI provider failed. */
-            502: {
                 headers: {
                     [name: string]: unknown;
                 };

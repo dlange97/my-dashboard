@@ -25,7 +25,6 @@ const apiMock = vi.hoisted(() => ({
   getAiIntegrationAudit: vi.fn(),
   getAccessSettings: vi.fn(),
   getNotificationTemplates: vi.fn(),
-  getWishTopics: vi.fn(),
 }));
 
 vi.mock("../api/api", async (importOriginal) => ({ ...(await importOriginal()), default: apiMock }));
@@ -87,7 +86,6 @@ beforeEach(() => {
   apiMock.getAiIntegrationAudit.mockResolvedValue(AUDIT);
   apiMock.getAccessSettings.mockResolvedValue({ permissions: [], roleDefinitions: [] });
   apiMock.getNotificationTemplates.mockResolvedValue({ items: [] });
-  apiMock.getWishTopics.mockResolvedValue({ topics: [], config: null });
   logSpies = spyOnConsole();
 });
 afterEach(() => {

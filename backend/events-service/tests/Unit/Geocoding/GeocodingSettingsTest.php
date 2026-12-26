@@ -41,26 +41,17 @@ final class GeocodingSettingsTest extends TestCase
         self::assertSame('MyDashboard-events/1.0', $this->settings(contact: "a\r\nX-Evil: 1")->userAgent());
     }
 
-    public function testDatasetVersionIsValidated(): void
-    {
-        self::assertSame('release-261220', $this->settings()->datasetVersion());
-
-        $this->expectException(GeocodingConfigurationException::class);
-        $this->settings(dataset: 'release 1; drop')->datasetVersion();
-    }
-
     public function testAllowedHostsAcceptCsv(): void
     {
-        self::assertSame('http://photon:2322/api', $this->settings(hosts: ' photon , other ')->endpoint()->url('/api'));
+        self::assertSame('https://nominatim.openstreetmap.org:443/search', $this->settings(hosts: ' nominatim.openstreetmap.org , other ')->endpoint()->url('/search'));
     }
 
     private function settings(
         string $cacheKeySecret = '',
         string $appSecret = 'app-secret',
         string $contact = '',
-        string $dataset = 'release-261220',
-        string $hosts = 'photon',
+        string $hosts = 'nominatim.openstreetmap.org',
     ): GeocodingSettings {
-        return new GeocodingSettings(true, 'http://photon:2322', $hosts, $dataset, $contact, $cacheKeySecret, $appSecret);
+        return new GeocodingSettings(true, 'https://nominatim.openstreetmap.org', $hosts, $contact, $cacheKeySecret, $appSecret);
     }
 }

@@ -24,7 +24,6 @@ const ENTITY_KEYS = Object.freeze({
   // the prefix covers the audit trail as well
   aiIntegration: (instanceId) => [queryKeys.aiIntegrations(instanceId)],
   user: (instanceId) => [queryKeys.users(instanceId)],
-  accessRequest: (instanceId) => [queryKeys.accessRequestsCount(instanceId)],
   instance: () => [queryKeys.myInstances()],
 });
 

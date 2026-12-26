@@ -10,8 +10,7 @@ final class PlatformPermissionTest extends NotificationWebTestCase
     /** @return iterable<string, array{string, string}> */
     public static function templateWrites(): iterable
     {
-        yield 'legacy request-access' => ['PUT', '/notification/settings/template/request-access'];
-        yield 'template by key' => ['PUT', '/notification/settings/templates/request-access'];
+        yield 'template by key' => ['PUT', '/notification/settings/templates/resource-shared-note'];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('templateWrites')]

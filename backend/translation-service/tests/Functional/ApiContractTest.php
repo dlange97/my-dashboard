@@ -66,7 +66,7 @@ final class ApiContractTest extends WebTestCase
         self::assertSame('Publiczne', $map[self::PUBLIC_KEY] ?? null);
         self::assertArrayNotHasKey(self::PRIVATE_KEY, $map);
         foreach (array_keys($map) as $key) {
-            self::assertMatchesRegularExpression('/^(auth|common|login|setPassword|checkout)\./', (string) $key);
+            self::assertMatchesRegularExpression('/^(auth|common|login|setPassword)\./', (string) $key);
         }
 
         $etag = (string) $response->headers->get('ETag');

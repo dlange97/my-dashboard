@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { localParts, toInstant } from "../utils/eventTime";
 import { apiErrorMessage } from "../api/errors";
 import { fillTemplate, useDeleteWithUndo } from "../hooks/useDeleteWithUndo";
 import { Button, Pagination, ShareUserModal } from "../components/ui";
@@ -324,10 +325,10 @@ function formValuesOf(event: AppEvent | null | undefined): string[] {
   return [
     event?.title ?? "",
     event?.description ?? "",
-    event?.startAt?.slice(0, 10) ?? "",
-    event?.startAt?.slice(11, 16) ?? "",
-    event?.endAt?.slice(0, 10) ?? "",
-    event?.endAt?.slice(11, 16) ?? "",
+    localParts(event?.startAt).date,
+    localParts(event?.startAt).time,
+    localParts(event?.endAt).date,
+    localParts(event?.endAt).time,
     event?.location?.display_name ?? "",
     event?.location?.lat != null ? String(event.location.lat) : "",
     event?.location?.lon != null ? String(event.location.lon) : "",
@@ -383,10 +384,12 @@ function EventFormModal({
       : null;
     setTitle(initial?.title ?? "");
     setDescription(initial?.description ?? "");
-    setStartDate(initial?.startAt?.slice(0, 10) ?? "");
-    setStartTime(initial?.startAt?.slice(11, 16) ?? "");
-    setEndDate(initial?.endAt?.slice(0, 10) ?? "");
-    setEndTime(initial?.endAt?.slice(11, 16) ?? "");
+    const start = localParts(initial?.startAt);
+    const end = localParts(initial?.endAt);
+    setStartDate(start.date);
+    setStartTime(start.time);
+    setEndDate(end.date);
+    setEndTime(end.time);
     setLocationName(initial?.location?.display_name ?? "");
     setNameFromGeocode(false);
     setLocationLat(initial?.location?.lat != null ? String(initial.location.lat) : "");
@@ -467,7 +470,9 @@ function EventFormModal({
       return;
     }
 
-    let location: AppEvent["location"] | null = null;
+    const displayName = cleanDisplayName(locationName);
+    // A place name without coordinates is kept (as on the web).
+    let location: AppEvent["location"] | null = displayName ? { lat: null, lon: null, display_name: displayName } : null;
     if (hasAnyCoord) {
       const coords = parseLatLon(latRaw, lonRaw);
       if (!coords) {
@@ -480,7 +485,6 @@ function EventFormModal({
         );
         return;
       }
-      const displayName = cleanDisplayName(locationName);
       location = {
         lat: coords.lat,
         lon: coords.lon,
@@ -491,10 +495,8 @@ function EventFormModal({
     onSave({
       title: title.trim(),
       description: description.trim(),
-      startAt: startDate + (startTime ? `T${startTime}:00` : "T00:00:00"),
-      endAt: endDate
-        ? endDate + (endTime ? `T${endTime}:00` : "T23:59:00")
-        : null,
+      startAt: toInstant(startDate, startTime || "00:00"),
+      endAt: endDate ? toInstant(endDate, endTime || "23:59") : null,
       location,
     });
   };

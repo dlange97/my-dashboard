@@ -25,6 +25,21 @@ final class EventsApiTest extends EventsWebTestCase
         return (int) $this->json($response)['id'];
     }
 
+    /** An offset in the input must not be dropped: 12:30 in Warsaw (winter) is 11:30 UTC. */
+    public function testStartAndEndWithAnOffsetAreStoredAsUtc(): void
+    {
+        $response = $this->api('POST', '/events', $this->token('owner'), [
+            'title'   => 'Lunch',
+            'startAt' => '2030-01-10T12:30:00+01:00',
+            'endAt'   => '2030-01-10T13:30:00.000Z',
+        ]);
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
+
+        $stored = $this->json($this->api('GET', '/events/' . $this->json($response)['id'], $this->token('owner')));
+        self::assertSame('2030-01-10T11:30:00+00:00', $stored['startAt']);
+        self::assertSame('2030-01-10T13:30:00+00:00', $stored['endAt']);
+    }
+
     public function testEventLifecycleAndSharing(): void
     {
         $owner = $this->token('owner');

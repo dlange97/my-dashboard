@@ -24,7 +24,6 @@ jest.mock("../api/api", () => ({
   default: {
     getAccessSettings: jest.fn(),
     getJwtSessionSettings: jest.fn(),
-    getNotificationTemplate: jest.fn(),
     getAdminTranslations: jest.fn(),
     deleteRole: jest.fn(),
   },
@@ -42,7 +41,6 @@ beforeEach(() => {
     ],
   });
   mocks.getJwtSessionSettings.mockResolvedValue({ items: [] });
-  mocks.getNotificationTemplate.mockResolvedValue(null);
   mocks.getAdminTranslations.mockResolvedValue({ items: [] });
 });
 
@@ -56,7 +54,6 @@ describe("SettingsScreen (W6)", () => {
     expect(screen.queryByText("Remove")).toBeNull();
     expect(screen.queryByText("🪪 JWT Session")).toBeNull();
     expect(screen.queryByText("🌐 Translations")).toBeNull();
-    expect(screen.getByText("🔔 Notifications")).toBeTruthy();
   });
 
   it("with platform.manage: roles are editable and global sections are shown", async () => {

@@ -6,14 +6,12 @@ namespace App\Controller;
 
 use App\Dto\Input\ProfileUpdateInput;
 use App\Dto\Input\RegisterInput;
-use App\Dto\Input\RequestAccessInput;
 use App\Dto\View\SessionView;
 use App\Dto\View\UserView;
 use App\Entity\User;
 use App\Security\Session\AuthSessionService;
 use App\Security\Session\MixedTransportAuditor;
 use App\Security\Session\SessionOriginPolicy;
-use App\Service\AccessRequestService;
 use App\Service\PermissionGuard;
 use App\Service\UserProfileService;
 use App\Service\UserRegistrationService;
@@ -34,9 +32,6 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/auth', name: 'auth_')]
 class AuthController extends AbstractController
 {
-    /** Same body for every outcome (K9: no instance enumeration). */
-    public const REQUEST_ACCESS_MESSAGE = 'Access request sent successfully.';
-
     /** Header set by nginx from the host (`<sub>.mydashboard.*`); it overrides any client value. */
     public const SUBDOMAIN_HEADER = 'X-Subdomain';
 
@@ -45,7 +40,6 @@ class AuthController extends AbstractController
         private readonly PermissionGuard $permissionGuard,
         private readonly UserRegistrationService $registrationService,
         private readonly UserProfileService $profileService,
-        private readonly AccessRequestService $accessRequestService,
         private readonly UserSerializer $userSerializer,
         private readonly AuthSessionService $sessions,
         private readonly MixedTransportAuditor $mixedTransport,
@@ -139,30 +133,6 @@ class AuthController extends AbstractController
             'valid' => true,
             'user'  => $this->userSerializer->serialize($user),
         ]);
-    }
-
-    /**
-     * K9: the instance comes from the host subdomain (nginx X-Subdomain); `subdomain` in the body is used
-     * only on a host without one. Always 202 with the same body, also for an unknown instance.
-     */
-    #[Route('/request-access', name: 'request_access', methods: ['POST'])]
-    #[Security(name: null)]
-    #[OA\Post(
-        summary: 'Request access to an instance (K9)',
-        description: 'Public, rate limited (`api_sensitive`). The instance comes from the host subdomain; the `subdomain` field is used only when the host has none (localhost, app.*, mobile). Always 202 with the same body (no instance enumeration); only administrators of that instance are notified. 422 when no instance can be determined or a field is invalid.',
-        tags: ['Access requests'],
-    )]
-    #[OA\Response(response: 202, description: 'Accepted (also for an unknown instance).', content: new OA\JsonContent(properties: [
-        new OA\Property(property: 'message', type: 'string', example: self::REQUEST_ACCESS_MESSAGE),
-    ]))]
-    #[ProblemResponse(400)]
-    #[ProblemResponse(422)]
-    #[ProblemResponse(429)]
-    public function requestAccess(#[MapRequestPayload] RequestAccessInput $input, Request $request): JsonResponse
-    {
-        $this->accessRequestService->sendRequest($input->toArray(), $request->headers->get(self::SUBDOMAIN_HEADER));
-
-        return $this->json(['message' => self::REQUEST_ACCESS_MESSAGE], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/me', name: 'me_update', methods: ['PATCH'])]

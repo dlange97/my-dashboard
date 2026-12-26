@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MyDashboard\Shared\Messenger;
 
-use MyDashboard\Shared\Message\RequestAccessNotificationMessage;
 use MyDashboard\Shared\RequestId\RequestIdStamp;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Symfony\Component\Messenger\Envelope;
@@ -126,7 +125,6 @@ class AllowListedMessageSerializer extends Serializer
 
         $allowedClasses = [
             Envelope::class,
-            RequestAccessNotificationMessage::class,
             FlattenException::class,
             \DateTimeImmutable::class,
             \DateTimeZone::class,
@@ -151,7 +149,7 @@ class AllowListedMessageSerializer extends Serializer
         }
 
         $type = $envelope->getMessage()::class;
-        if (RequestAccessNotificationMessage::class !== $type && !\in_array($type, $this->allowedMessages, true)) {
+        if (!\in_array($type, $this->allowedMessages, true)) {
             throw new MessageDecodingFailedException('Message rejected: message type is not allowed.');
         }
 

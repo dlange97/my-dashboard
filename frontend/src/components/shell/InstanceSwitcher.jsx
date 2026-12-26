@@ -9,8 +9,8 @@ function instanceHost(instance) {
 }
 
 /**
- * Instance switcher at the top of the sidebar. One instance → static label.
- * Several → button with a listbox (search from 6 instances, arrows, Enter,
+ * Instance switcher at the top of the sidebar. One instance → nothing (there is
+ * nothing to switch). Several → button with a listbox (search from 6 instances, arrows, Enter,
  * Esc, aria-selected on the active instance).
  */
 export default function InstanceSwitcher({ instances, currentId, onSelect, collapsed = false }) {
@@ -47,16 +47,7 @@ export default function InstanceSwitcher({ instances, currentId, onSelect, colla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  if (instances.length <= 1) {
-    return (
-      <div className="instance-switcher instance-switcher--static" title={name}>
-        <span className="instance-switcher__name">{name}</span>
-        {!collapsed && current && (
-          <span className="instance-switcher__host">{instanceHost(current)}</span>
-        )}
-      </div>
-    );
-  }
+  if (instances.length <= 1) return null;
 
   const close = () => {
     setOpen(false);

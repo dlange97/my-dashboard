@@ -9,12 +9,12 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Circuit breaker in front of Photon (GEO-P21). While open, requests get 503 without calling Photon; after
+ * Circuit breaker in front of Nominatim (GEO-P21). While open, requests get 503 without calling Nominatim; after
  * OPEN_SECONDS one request is let through (half-open): a success closes it, a hard failure opens it again.
  *
  * Two kinds of failure (G1-S01, G1-R01):
  *   - hard (transport, 5xx, redirect, bad body): FAILURE_THRESHOLD consecutive ones open the circuit, whoever
- *     caused them: Photon is down or broken;
+ *     caused them: the geocoder is down or broken;
  *   - timeouts: a caller can produce them on purpose with expensive queries, so
  *       - they open the circuit only when TIMEOUT_THRESHOLD of them within TIMEOUT_WINDOW seconds come from at
  *         least TIMEOUT_MIN_INSTANCES different instances (one tenant cannot switch geocoding off for the others);
@@ -34,6 +34,8 @@ final readonly class CircuitBreaker
     public const TIMEOUTS_PER_CALLER = 3;
     public const PENALTY_SECONDS = 60;
     public const REASON_TIMEOUT = 'timeout';
+    /** HTTP 403 / 429 of the geocoder: we are being throttled, stop at once. */
+    public const REASON_BLOCKED = 'blocked';
     private const TIMEOUTS_KEPT = 64;
     private const KEY = 'geocoding_breaker';
     private const PENALTY_KEY = 'geocoding_penalty_';
@@ -94,6 +96,8 @@ final readonly class CircuitBreaker
             if (count($state['timeouts']) >= self::TIMEOUT_THRESHOLD && $instances >= self::TIMEOUT_MIN_INSTANCES) {
                 $state = $this->open($state, $now, 'timeouts', count($state['timeouts']));
             }
+        } elseif ($reason === self::REASON_BLOCKED) {
+            $state = $this->open($state, $now, 'blocked', 1);
         } else {
             $state['failures']++;
             if ($state['failures'] >= self::FAILURE_THRESHOLD) {
@@ -137,7 +141,7 @@ final readonly class CircuitBreaker
     private function open(array $state, float $now, string $cause, int $count): array
     {
         if ($state['openUntil'] === 0.0) {
-            // GEO-P33: Photon state is visible in the log, not in readiness.
+            // GEO-P33: the geocoder state is visible in the log, not in readiness.
             $this->logger->warning('geocoding.circuit_open', ['cause' => $cause, 'count' => $count, 'open_seconds' => self::OPEN_SECONDS]);
         }
         $state['openUntil'] = $now + self::OPEN_SECONDS;

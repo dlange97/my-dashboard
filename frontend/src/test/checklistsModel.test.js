@@ -82,7 +82,8 @@ describe("checklists model: server records + queued ops", () => {
     const state = buildState(records, [], "u1");
     const { input } = ops.startRun(state, state.template.get("t1"));
     expect(input.payload.templateVersionAtStart).toBe(3);
-    expect(input.payload.items.map((i) => [i.sourceItemId, i.sectionTitle ?? null])).toEqual([["i1", "Documents"], ["i2", null]]);
+    // items without a section first, as in the snapshot the server builds
+    expect(input.payload.items.map((i) => [i.sourceItemId, i.sectionTitle ?? null])).toEqual([["i2", null], ["i1", "Documents"]]);
     expect(input.rootId).toBe("t1");
   });
 });

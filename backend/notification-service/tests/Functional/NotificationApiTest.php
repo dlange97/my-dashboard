@@ -59,17 +59,17 @@ final class NotificationApiTest extends NotificationWebTestCase
 
         // Created by instance A, visible from instance B (global scope).
         $adminB = $this->token('admin', instances: [self::INSTANCE_B]);
-        $fromB  = $this->api('GET', '/notification/settings/template/request-access', $adminB, instanceId: self::INSTANCE_B);
+        $fromB  = $this->api('GET', '/notification/settings/templates/resource-shared-note', $adminB, instanceId: self::INSTANCE_B);
         self::assertSame(200, $fromB->getStatusCode(), (string) $fromB->getContent());
 
-        $update = $this->api('PUT', '/notification/settings/templates/request-access', $admin, [
+        $update = $this->api('PUT', '/notification/settings/templates/resource-shared-note', $admin, [
             'channels' => ['inbox' => ['enabled' => true, 'title' => 'T', 'body' => 'B']],
         ]);
         self::assertSame(200, $update->getStatusCode(), (string) $update->getContent());
-        self::assertSame(200, $this->api('GET', '/notification/settings/templates/request-access', $admin)->getStatusCode());
+        self::assertSame(200, $this->api('GET', '/notification/settings/templates/resource-shared-note', $admin)->getStatusCode());
 
         $viewer = $this->token('viewer', ['settings.view']);
-        self::assertSame(403, $this->api('PUT', '/notification/settings/templates/request-access', $viewer, [])->getStatusCode());
+        self::assertSame(403, $this->api('PUT', '/notification/settings/templates/resource-shared-note', $viewer, [])->getStatusCode());
         self::assertSame(403, $this->api('GET', '/notification/settings/templates', $this->token('x', ['dashboard.view']))->getStatusCode());
     }
 

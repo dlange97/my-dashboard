@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LAST_EMAIL_KEY,
   SESSION_NOTICE_EXPIRED,
@@ -85,11 +85,6 @@ export default function Login() {
   return (
     <AuthLayout
       title={t("auth.login.title", "Sign in to your account")}
-      footer={
-        <Link to="/login/request-access">
-          {t("auth.request.link", "No account? Request access")}
-        </Link>
-      }
     >
       {expired && !error && (
         <Alert variant="info" live="polite">

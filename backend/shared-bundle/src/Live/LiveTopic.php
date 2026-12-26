@@ -9,7 +9,7 @@ namespace MyDashboard\Shared\Live;
  *
  *   /u/{userId}                         account-wide events of one user (E9-E12)
  *   /i/{instanceId}/u/{userId}          resource events of one user in one instance (E1-E8)
- *   /i/{instanceId}/perm/{permission}   the two live admin views of K34 (E13): users.view, access-requests
+ *   /i/{instanceId}/perm/{permission}   the live admin view of K34 (E13): users.view
  *
  * No instance-wide topic, no public topic, no wildcard, no template. A new permission topic needs a security review.
  */
@@ -19,17 +19,16 @@ final class LiveTopic
     public const ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
 
     public const PERM_USERS_VIEW = 'users.view';
-    public const PERM_ACCESS_REQUESTS = 'access-requests';
 
     /** K34 / SR-L05: the complete list. */
-    public const PERMISSIONS = [self::PERM_USERS_VIEW, self::PERM_ACCESS_REQUESTS];
+    public const PERMISSIONS = [self::PERM_USERS_VIEW];
 
     /** SR-L01: at most 16 topics in one subscriber token (and 16 `match` parameters in nginx). */
     public const MAX_TOPICS_PER_TOKEN = 16;
 
     private const PATTERN = '~\A(?:/u/' . self::ID_PATTERN
         . '|/i/' . self::ID_PATTERN . '/u/' . self::ID_PATTERN
-        . '|/i/' . self::ID_PATTERN . '/perm/(?:users\.view|access-requests))\z~';
+        . '|/i/' . self::ID_PATTERN . '/perm/users\.view)\z~';
 
     public static function user(string $userId): string
     {

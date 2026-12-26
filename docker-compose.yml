@@ -237,18 +237,6 @@ services:
       DATABASE_URL: "mysql://dashboard_svc:${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/dashboard?serverVersion=8.4&charset=utf8mb4"
       # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
       AUTH_SERVICE_URL: "http://nginx:8081"
-      AI_PROVIDER: ${AI_PROVIDER:-mock}
-      AI_MODEL: ${AI_MODEL:-}
-      AI_SEARCH_DEFAULT_LIMIT: ${AI_SEARCH_DEFAULT_LIMIT:-5}
-      AI_SEARCH_MAX_LIMIT: ${AI_SEARCH_MAX_LIMIT:-100}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_API_URL: ${ANTHROPIC_API_URL:-https://api.anthropic.com/v1/messages}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-sonnet-latest}
-      AWS_BEDROCK_REGION: ${AWS_BEDROCK_REGION:-eu-central-1}
-      AWS_BEDROCK_ACCESS_KEY_ID: ${AWS_BEDROCK_ACCESS_KEY_ID:-}
-      AWS_BEDROCK_SECRET_ACCESS_KEY: ${AWS_BEDROCK_SECRET_ACCESS_KEY:-}
-      AWS_BEDROCK_SESSION_TOKEN: ${AWS_BEDROCK_SESSION_TOKEN:-}
-      AWS_BEDROCK_MODEL: ${AWS_BEDROCK_MODEL:-anthropic.claude-3-5-sonnet-20240620-v1:0}
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=dashboard-service}
     volumes:
       - ./backend/dashboard-service:/app
@@ -312,16 +300,14 @@ services:
       # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
       AUTH_SERVICE_URL: "http://nginx:8081"
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=events-service}
-      # G1: geocoding proxy -> Photon (network `geo`). Off by default in dev (503 geocoding_disabled); with the
-      # `geo` profile running set GEOCODING_ENABLED=true in .env. See .env.example and docs/deploy.md.
-      GEOCODING_ENABLED: ${GEOCODING_ENABLED:-false}
-      GEOCODING_URL: ${GEOCODING_URL:-http://photon:2322}
-      GEOCODING_ALLOWED_HOSTS: ${GEOCODING_ALLOWED_HOSTS:-photon}
-      GEOCODING_DATASET_VERSION: ${GEOCODING_DATASET_VERSION:-release-261220}
+      # Address search: proxy -> public Nominatim (OpenStreetMap). Usage policy: at most 1 request/s for the whole
+      # application, no search-as-you-type, identifying User-Agent (set GEOCODING_OPERATOR_CONTACT in .env), results
+      # cached, attribution shown. See .env.example and docs/deploy.md.
+      GEOCODING_ENABLED: ${GEOCODING_ENABLED:-true}
+      GEOCODING_URL: ${GEOCODING_URL:-https://nominatim.openstreetmap.org}
+      GEOCODING_ALLOWED_HOSTS: ${GEOCODING_ALLOWED_HOSTS:-nominatim.openstreetmap.org}
       GEOCODING_OPERATOR_CONTACT: ${GEOCODING_OPERATOR_CONTACT:-}
       GEOCODING_CACHE_KEY_SECRET: ${GEOCODING_CACHE_KEY_SECRET:-}
-      GEOCODING_UPSTREAM_RATE_PER_SECOND: ${GEOCODING_UPSTREAM_RATE_PER_SECOND:-20}
-      GEOCODING_MAX_CONCURRENCY: ${GEOCODING_MAX_CONCURRENCY:-4}
       GEOCODING_SEARCH_PER_MINUTE: ${GEOCODING_SEARCH_PER_MINUTE:-60}
       GEOCODING_SEARCH_PER_DAY: ${GEOCODING_SEARCH_PER_DAY:-2000}
       GEOCODING_REVERSE_PER_MINUTE: ${GEOCODING_REVERSE_PER_MINUTE:-30}
@@ -337,12 +323,8 @@ services:
     tmpfs:
       - /app/var/cache:mode=1777
     healthcheck: *php-healthcheck
-    # No depends_on photon (GEO-P32): the `geo` profile may be off; readiness does not check Photon (GEO-P33).
-    # G1-S04: not in `geo` itself; `photon:2322` here is photon-gateway (alias in `geo_client`), so a compromised
-    # Photon cannot open FastCGI on events-php:9000.
     networks:
       - mydashboard
-      - geo_client
 
   # Symfony Scheduler of events-service (app:purge-trash, see src/Schedule.php) and K33 user_events (UserDeactivated).
   events-scheduler:
@@ -642,114 +624,6 @@ services:
     networks:
       - mydashboard
 
-  # ─── Photon geocoder (G1, profile `geo`, off by default) ───────────────
-  # Own image (docker/photon/Dockerfile). Only in the internal network `geo` together with events-php: no port on
-  # the host, no egress, no other container can reach it (GEO-P01..P03). Data: volume photon_data, filled by the
-  # one-shot `photon-import` job below (docs/deploy.md, "Photon").
-  #   docker compose --profile geo-import run --rm photon-import      # fetch + verify + import + switch
-  #   docker compose --profile geo up -d photon                        # serve; then GEOCODING_ENABLED=true
-  photon:
-    profiles: [geo]
-    build:
-      context: .
-      dockerfile: docker/photon/Dockerfile
-      target: runtime
-    image: mydashboard/photon:1.3.0
-    container_name: mydashboard-photon
-    restart: unless-stopped
-    read_only: true
-    init: true
-    tmpfs:
-      - /tmp:mode=1777,size=256m,nosuid,nodev
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: ${PHOTON_MEM_LIMIT:-3g}
-    memswap_limit: ${PHOTON_MEM_LIMIT:-3g}
-    cpus: ${PHOTON_CPUS:-1.5}
-    pids_limit: 512
-    ulimits:
-      nofile: { soft: 65535, hard: 65535 }
-    environment:
-      JAVA_HEAP: ${PHOTON_JAVA_HEAP:-2g}
-    volumes:
-      - photon_data:/data
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-    networks:
-      geo:
-        aliases: [photon-upstream]
-
-  # G1-S04: the only entry to Photon. Plain TCP relay (nginx stream, no HTTP parsing, no access log) between
-  # `geo_client` (events-php, here under the name `photon`) and `geo` (Photon only). Photon itself therefore sees
-  # only this relay, never events-php:9000 (FastCGI) or the rest of `mydashboard`.
-  photon-gateway:
-    profiles: [geo]
-    # nginxinc/nginx-unprivileged 1.27-alpine (also the base of frontend/Dockerfile), pinned by digest; UID 101.
-    image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
-    container_name: mydashboard-photon-gateway
-    restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp:mode=1777,size=8m,nosuid,nodev,noexec
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 64m
-    memswap_limit: 64m
-    cpus: 0.25
-    pids_limit: 32
-    volumes:
-      - ./docker/photon/gateway.conf:/etc/nginx/nginx.conf:ro
-    healthcheck:
-      # Through the relay to Photon's /status: healthy = the whole path works.
-      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1:2322/status || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    logging:
-      driver: json-file
-      options: { max-size: "1m", max-file: "2" }
-    networks:
-      geo: {}
-      geo_client:
-        aliases: [photon]
-
-  # One-shot import job (profile `geo-import`, never started by `up`): the only Photon container with egress.
-  photon-import:
-    profiles: [geo-import]
-    build:
-      context: .
-      dockerfile: docker/photon/Dockerfile
-      target: import
-    image: mydashboard/photon-import:1.3.0
-    container_name: mydashboard-photon-import
-    restart: "no"
-    # The image inherits the serve healthcheck (port 2322): meaningless for a batch job.
-    healthcheck:
-      disable: true
-    read_only: true
-    tmpfs:
-      - /tmp:mode=1777,size=512m,nosuid,nodev
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    # Heap + off-heap/page cache for the growing Lucene index. 2g/3 GiB and 3g/4.5 GiB with -j 2 both hit Photon's
-    # fixed 30 s bulk timeout (2026-12-24, at 2.25 M and 7.25 M documents); see docs/deploy.md 8.6.
-    mem_limit: ${PHOTON_IMPORT_MEM_LIMIT:-5632m}
-    memswap_limit: ${PHOTON_IMPORT_MEM_LIMIT:-5632m}
-    pids_limit: 512
-    ulimits:
-      nofile: { soft: 65535, hard: 65535 }
-    environment:
-      PHOTON_IMPORT_HEAP: ${PHOTON_IMPORT_HEAP:-3g}
-      PHOTON_IMPORT_THREADS: ${PHOTON_IMPORT_THREADS:-1}
-    volumes:
-      - photon_data:/data
-      # rw: trust on first use writes the SHA-256 of a new snapshot here (review + commit it).
-      - ./docker/photon/dataset.lock:/etc/photon/dataset.lock
-    networks:
-      - photon_egress
-
 
 volumes:
   mysql_data:
@@ -777,23 +651,9 @@ volumes:
   mercure_publisher_key:
   mercure_subscriber_public:
   mercure_publisher_public:
-  # G1: Photon index (/data/releases/<release>, /data/current -> the served one). Named volume, never a bind mount
-  # of a Windows path (GEO-P34).
-  photon_data:
 
 networks:
   mydashboard:
-    driver: bridge
-  # G1 (GEO-P01/P03, G1-S04): Photon <-> photon-gateway only; internal = no route out of the host.
-  geo:
-    driver: bridge
-    internal: true
-  # G1-S04: events-php <-> photon-gateway only (the client side of the relay); internal as well.
-  geo_client:
-    driver: bridge
-    internal: true
-  # Egress of the one-shot photon-import job only (downloads the pinned dump).
-  photon_egress:
     driver: bridge
   # L2 (L1P-06): nginx <-> hub only. Fixed subnet, because the hub's trusted_proxies is exactly this range.
   live_edge:

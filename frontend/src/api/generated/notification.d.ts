@@ -89,30 +89,6 @@ export interface paths {
         patch: operations["patch_notification_mark_read"];
         trace?: never;
     };
-    "/notification/settings/template/request-access": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The request-access template (legacy path)
-         * @description Requires `settings.view`. Same as GET /notification/settings/templates/request-access.
-         */
-        get: operations["get_notification_request_access_template_get"];
-        /**
-         * Update the request-access template (legacy path)
-         * @description Requires `platform.manage` (global resource, SEC-02).
-         */
-        put: operations["put_notification_request_access_template_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/notification/settings/templates": {
         parameters: {
             query?: never;
@@ -261,11 +237,11 @@ export interface components {
         InboxCreateInput: {
             /** @default user@example.com */
             recipientEmail: string | null;
-            /** @default request-access */
+            /** @default system */
             type: string | null;
-            /** @default Request access */
+            /** @default Notification */
             title: string | null;
-            /** @default User requested access. */
+            /** @default Test notification. */
             body: string | null;
             payload?: {
                 [key: string]: unknown;
@@ -344,7 +320,7 @@ export interface components {
             requestId?: string | null;
         };
         TemplateView: {
-            /** @example request-access */
+            /** @example resource-shared-note */
             key: string;
             /** @description Per channel (`inbox`, `email`, `push`): `{enabled, title, body}`. */
             channels: {
@@ -652,110 +628,6 @@ export interface operations {
             };
             /** @description Resource not found. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    get_notification_request_access_template_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
-                "X-Instance-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Template. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TemplateView"];
-                };
-            };
-            /** @description Missing, invalid or expired access token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing permission or no access to the instance/resource. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    put_notification_request_access_template_update: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
-                "X-Instance-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["TemplateUpdateInput"];
-            };
-        };
-        responses: {
-            /** @description Updated. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TemplateView"];
-                };
-            };
-            /** @description Malformed JSON or invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing, invalid or expired access token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing permission or no access to the instance/resource. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Validation failed (see `violations`). */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

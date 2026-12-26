@@ -173,7 +173,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * Called after a successful POST /auth/login (or checkout). The access token
+   * Called after a successful POST /auth/login. The access token
    * lives only in the httpOnly cookie, so the profile comes from `user` in the
    * response or — when absent — from GET /auth/me. Rejects when no profile
    * can be obtained (e.g. the cookie was not set).

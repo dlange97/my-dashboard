@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MyDashboard\Shared\Tests\Message;
 
-use MyDashboard\Shared\Message\AccessRequested;
 use MyDashboard\Shared\Message\ResourceShared;
 use MyDashboard\Shared\Message\UserInvited;
 use PHPUnit\Framework\TestCase;
@@ -30,17 +29,9 @@ final class IntegrationEventTest extends TestCase
         $invited = new UserInvited('u-2', 'a@b.c', 'ref', 'https://x/invite', [
             'userId' => 'u-1', 'email' => 'admin@x', 'firstName' => 'A', 'lastName' => 'B',
         ], 'inst-1', $id, $at);
-        $requested = new AccessRequested(
-            ['email' => 'r@x', 'firstName' => '', 'lastName' => '', 'message' => ''],
-            [['id' => 'u-1', 'email' => 'admin@x', 'instanceId' => 'inst-1']],
-            $id,
-            $at,
-        );
 
         self::assertSame($id, $invited->getMessageId());
         self::assertSame($at, $invited->getOccurredAt());
-        self::assertSame($id, $requested->getMessageId());
-        self::assertSame('inst-1', $requested->recipients[0]['instanceId']);
     }
 
     public function testEventSurvivesNativeSerialization(): void

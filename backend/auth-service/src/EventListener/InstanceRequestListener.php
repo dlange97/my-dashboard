@@ -24,8 +24,6 @@ final readonly class InstanceRequestListener extends SharedInstanceRequestListen
                 '/auth/token',
                 '/auth/me',
                 '/auth/validate',
-                '/auth/request-access',
-                '/auth/checkout',
                 // Public invitation links (validate / set password): no instance context yet.
                 '/auth/invite/',
                 '/auth/register',

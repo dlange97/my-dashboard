@@ -3,7 +3,6 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 // ── Auth Stack (unauthenticated) ────────────────────────────────────────
 export type AuthStackParamList = {
   Login: undefined;
-  Checkout: { hash: string };
   SetPassword: { token: string };
 };
 

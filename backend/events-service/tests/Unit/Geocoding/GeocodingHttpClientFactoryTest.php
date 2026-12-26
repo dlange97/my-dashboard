@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Geocoding;
 
-use App\Geocoding\Photon\GeocodingHttpClientFactory;
+use App\Geocoding\Nominatim\GeocodingHttpClientFactory;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;

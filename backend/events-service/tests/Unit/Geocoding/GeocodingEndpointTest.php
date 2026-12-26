@@ -13,28 +13,28 @@ use PHPUnit\Framework\TestCase;
 /** GEO-P04 / GEO-P05: the geocoder URL allowlist ("boot test" of the configuration). */
 final class GeocodingEndpointTest extends TestCase
 {
-    private const HOSTS = ['photon', 'geo.example.internal', 'mysql', 'auth-php'];
+    private const HOSTS = ['nominatim', 'geo.example.internal', 'mysql', 'auth-php'];
 
     /** @return iterable<string, array{string}> */
     public static function rejected(): iterable
     {
         yield 'mysql' => ['http://mysql:3306'];
-        yield 'mysql on geocoder port' => ['http://mysql:2322'];
+        yield 'mysql on geocoder port' => ['http://mysql:8080'];
         yield 'php-fpm' => ['http://auth-php:9000'];
-        yield 'php-fpm on geocoder port' => ['http://auth-php:2322'];
-        yield 'ip literal' => ['http://10.0.0.5:2322'];
-        yield 'ipv6 literal' => ['http://[::1]:2322'];
-        yield 'user info' => ['http://user@photon:2322'];
-        yield 'password' => ['http://user:pw@photon:2322'];
-        yield 'http outside compose' => ['http://geo.example.internal:2322'];
-        yield 'not allowlisted' => ['http://evil:2322'];
-        yield 'path' => ['http://photon:2322/api'];
-        yield 'query' => ['http://photon:2322?x=1'];
-        yield 'fragment' => ['http://photon:2322#x'];
-        yield 'port' => ['http://photon:9200'];
-        yield 'default port' => ['http://photon'];
-        yield 'scheme' => ['ftp://photon:2322'];
-        yield 'relative' => ['photon:2322'];
+        yield 'php-fpm on geocoder port' => ['http://auth-php:8080'];
+        yield 'ip literal' => ['http://10.0.0.5:8080'];
+        yield 'ipv6 literal' => ['http://[::1]:8080'];
+        yield 'user info' => ['http://user@nominatim:8080'];
+        yield 'password' => ['http://user:pw@nominatim:8080'];
+        yield 'http outside compose' => ['http://geo.example.internal:8080'];
+        yield 'not allowlisted' => ['http://evil:8080'];
+        yield 'path' => ['http://nominatim:8080/search'];
+        yield 'query' => ['http://nominatim:8080?x=1'];
+        yield 'fragment' => ['http://nominatim:8080#x'];
+        yield 'port' => ['http://nominatim:9200'];
+        yield 'default port' => ['http://nominatim'];
+        yield 'scheme' => ['ftp://nominatim:8080'];
+        yield 'relative' => ['nominatim:8080'];
         yield 'empty' => [''];
     }
 
@@ -48,16 +48,16 @@ final class GeocodingEndpointTest extends TestCase
 
     public function testAcceptsTheComposeServiceOverHttp(): void
     {
-        $endpoint = GeocodingEndpoint::fromUrl('http://PHOTON:2322/', self::HOSTS, GeocodingSettings::ALLOWED_PORTS);
+        $endpoint = GeocodingEndpoint::fromUrl('http://NOMINATIM:8080/', self::HOSTS, GeocodingSettings::ALLOWED_PORTS);
 
-        self::assertSame('http://photon:2322/api', $endpoint->url('/api'));
-        self::assertSame('http://photon:2322/reverse', $endpoint->url('/reverse'));
+        self::assertSame('http://nominatim:8080/search', $endpoint->url('/search'));
+        self::assertSame('http://nominatim:8080/reverse', $endpoint->url('/reverse'));
     }
 
     public function testAcceptsAnotherMachineOnlyOverHttps(): void
     {
-        $endpoint = GeocodingEndpoint::fromUrl('https://geo.example.internal:2322', self::HOSTS, GeocodingSettings::ALLOWED_PORTS);
+        $endpoint = GeocodingEndpoint::fromUrl('https://geo.example.internal:8080', self::HOSTS, GeocodingSettings::ALLOWED_PORTS);
 
-        self::assertSame('https://geo.example.internal:2322/api', $endpoint->url('/api'));
+        self::assertSame('https://geo.example.internal:8080/search', $endpoint->url('/search'));
     }
 }

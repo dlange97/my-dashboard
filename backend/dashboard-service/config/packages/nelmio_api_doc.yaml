@@ -3,7 +3,7 @@ nelmio_api_doc:
     info:
       title: Dashboard Service API
       description: |
-        Notes, todos, shopping lists and wish search.
+        Notes, todos, shopping lists, checklists and AI integration settings.
         Errors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`
         (deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).
         Changes are additive only; breaking changes are detected in CI (oasdiff).

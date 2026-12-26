@@ -65,6 +65,8 @@ function attentionFrom(op, result, now) {
     entityId: op.entityId,
     rootId: (typeof current?.rootId === "string" && current.rootId) || op.rootId || null,
     mine: mineOf(op),
+    // which field "Use mine" writes again (a name only, never a server value)
+    field: ["text", "note", "state"].find((name) => typeof op.payload?.[name] === "string") ?? null,
     currentState: typeof state === "string" ? state : null,
     currentStatus: typeof status === "string" ? status : null,
     at: now,
@@ -93,6 +95,16 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
   const stateRef = useRef(null);
   const userRef = useRef(userId);
   userRef.current = userId;
+  // Quick-composer draft: memory of this tab only (never storage), dropped when the signed-in scope changes.
+  const draftRef = useRef({ key, value: null });
+  if (draftRef.current.key !== key) draftRef.current = { key, value: null };
+  const readDraft = useCallback(() => (draftRef.current.key === key ? draftRef.current.value : null), [key]);
+  const writeDraft = useCallback(
+    (value) => {
+      if (draftRef.current.key === key) draftRef.current = { key, value };
+    },
+    [key],
+  );
   const attentionRef = useRef(attentionState);
   attentionRef.current = attentionState;
 
@@ -263,8 +275,9 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
     async (input, { delayMs } = {}) => {
       if (!engine || !sameScope(engine.scope, scope)) return null;
       const op = await engine.enqueue(input);
-      if (!op) return null;
+      // null also means "the change cancelled queued work" (undo of a tick): the view must still follow
       await refresh();
+      if (!op) return null;
       engine.requestSync(delayMs);
       return op;
     },
@@ -324,8 +337,10 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
       isQueued: (op) => Boolean(op && engine && sameScope(engine.scope, scope) && engine.queue.all().some((entry) => entry.opId === op.opId)),
       flush: (onProgress) => (sync ? sync.registry.flush(onProgress) : Promise.resolve({ sent: 0, total: 0, failed: 0 })),
       startPolling,
+      readDraft,
+      writeDraft,
     }),
-    [enabled, scope, engine, data, state, status, attention, accessLost, moduleLost, hasPermission, enqueue, takeBack, dismissAttention, startPolling, sync],
+    [enabled, scope, engine, data, state, status, attention, accessLost, moduleLost, hasPermission, enqueue, takeBack, dismissAttention, startPolling, sync, readDraft, writeDraft],
   );
 
   return <ChecklistsContext.Provider value={value}>{children}</ChecklistsContext.Provider>;

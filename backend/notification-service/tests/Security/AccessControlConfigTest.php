@@ -41,7 +41,7 @@ final class AccessControlConfigTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('writeMethods')]
     public function testSettingsWriteRequiresPlatformManage(string $method): void
     {
-        $rule = $this->firstMatchingRule('/notification/settings/templates/request-access', $method);
+        $rule = $this->firstMatchingRule('/notification/settings/templates/resource-shared-note', $method);
 
         self::assertStringContainsString("'platform.manage'", (string) ($rule['allow_if'] ?? ''));
     }

@@ -9,7 +9,6 @@ const CHANNELS = ["inbox", "email", "push"];
 const EMPTY_CHANNEL = { enabled: false, title: "", body: "" };
 
 const TEMPLATE_NAMES = {
-  "request-access": ["settings.templates.requestAccess", "Access request"],
   "resource-shared-note": ["settings.templates.sharedNote", "Note shared"],
   "resource-shared-todo": ["settings.templates.sharedTodo", "Task shared"],
   "resource-shared-shopping-list": ["settings.templates.sharedShopping", "Shopping list shared"],

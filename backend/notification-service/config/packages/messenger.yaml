@@ -62,7 +62,6 @@ services:
       $serializer: "@serializer"
       $allowedMessages:
         - 'MyDashboard\Shared\Message\UserDeactivated'
-        - 'MyDashboard\Shared\Message\AccessRequested'
         - 'MyDashboard\Shared\Message\ResourceShared'
         - 'MyDashboard\Shared\Message\UserInvited'
         - 'MyDashboard\Shared\Message\LiveChange'

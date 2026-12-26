@@ -35,7 +35,9 @@ final class DateTimeInputParser
     private function parse(string $value, string $field): \DateTimeImmutable
     {
         try {
-            return new \DateTimeImmutable($value);
+            // The column keeps wall-clock time without an offset, so every value is converted to UTC first; a value
+            // without an offset is read as UTC (PHP default time zone).
+            return (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone('UTC'));
         } catch (\Exception) {
             throw Violation::exception($field, 'This value is not a valid datetime.', $value);
         }

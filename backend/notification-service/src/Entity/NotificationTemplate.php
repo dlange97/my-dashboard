@@ -19,42 +19,40 @@ class NotificationTemplate
 {
     use HasInstanceId;
 
-    public const REQUEST_ACCESS_KEY = 'request-access';
-
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(type: 'integer')]
     private ?int $id = null;
 
     #[ORM\Column(name: 'template_key', type: 'string', length: 80)]
-    private string $templateKey = self::REQUEST_ACCESS_KEY;
+    private string $templateKey = '';
 
     #[ORM\Column(type: 'boolean', options: ['default' => true])]
     private bool $inboxEnabled = true;
 
     #[ORM\Column(type: 'string', length: 255)]
-    private string $inboxTitle = 'Nowy wniosek o dostęp do aplikacji';
+    private string $inboxTitle = '';
 
     #[ORM\Column(type: 'text')]
-    private string $inboxBody = "Użytkownik {{email}} poprosił o dostęp do aplikacji.\nImię i nazwisko: {{firstName}} {{lastName}}\nWiadomość: {{message}}";
+    private string $inboxBody = '';
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $emailEnabled = false;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    private ?string $emailTitle = 'Request access to My Dashboard';
+    private ?string $emailTitle = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $emailBody = "User {{email}} requested access.\nName: {{firstName}} {{lastName}}\nMessage: {{message}}";
+    private ?string $emailBody = null;
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $pushEnabled = false;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    private ?string $pushTitle = 'Nowy request access';
+    private ?string $pushTitle = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $pushBody = 'Użytkownik {{email}} poprosił o dostęp.';
+    private ?string $pushBody = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
     private ?\DateTimeImmutable $updatedAt = null;

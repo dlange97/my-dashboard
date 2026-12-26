@@ -108,7 +108,7 @@ services:
     volumes: !reset []
     entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/auth-php:${IMAGE_TAG:-latest}
-    # W6-07: the scheduler (token / access-request purge) and the migrations never sign a token, so they get NO
+    # W6-07: the scheduler (token purge) and the migrations never sign a token, so they get NO
     # private key and no passphrase (verified: both run with JWT_SECRET_KEY pointing nowhere). The dev base
     # service sets both variables, hence the explicit overrides.
     environment: &auth-nokey-env
@@ -195,21 +195,8 @@ services:
     build:
       target: prod
     image: ${IMAGE_REGISTRY:-mydashboard}/events-php:${IMAGE_TAG:-latest}
-    environment:
-      <<: *verifier-prod-env
-      # G1: Photon runs permanently in prod (D-P3, same host); GEOCODING_ENABLED=false is the kill switch.
-      GEOCODING_ENABLED: ${GEOCODING_ENABLED:-true}
+    environment: *verifier-prod-env
     secrets: [jwt_public_key]
-
-  # G1: Photon geocoder, always on in prod (no profile), only in the internal network `geo` with photon-gateway
-  # (the relay events-php talks to, G1-S04). Same hardening as dev (docker-compose.yml); data in the named volume
-  # photon_data (docs/deploy.md, "Photon"). PHOTON_IMAGE: pin a registry image by digest (`...@sha256:...`).
-  photon:
-    profiles: !reset []
-    image: ${PHOTON_IMAGE:-${IMAGE_REGISTRY:-mydashboard}/photon:1.3.0}
-
-  photon-gateway:
-    profiles: !reset []
 
   events-scheduler:
     <<: *prod-php
@@ -235,9 +222,6 @@ services:
     depends_on: !override
       mysql:
         condition: service_healthy
-    # G1-S03 / GEO-P01: `extends` would also inherit the `geo` network of events-php; migrations never call Photon.
-    networks: !override
-      - mydashboard
     environment: *verifier-prod-env
     secrets: [jwt_public_key]
 

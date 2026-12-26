@@ -10,8 +10,6 @@ import type { components as EventsSchemas } from "./generated/events";
 export type ProblemDetails = AuthSchemas["schemas"]["Problem"];
 export type ApiViolation = AuthSchemas["schemas"]["Violation"];
 
-/** POST /auth/request-access (K9: `subdomain` is required on mobile, no host subdomain). */
-export type RequestAccessPayload = AuthSchemas["schemas"]["RequestAccessInput"];
 /** PATCH /dashboard/shopping-lists/{listId}/products/{productId} */
 export type ProductUpdatePayload = DashboardSchemas["schemas"]["ProductUpdateInput"];
 

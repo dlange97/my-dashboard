@@ -6,7 +6,6 @@ import { Avatar, StatusBadge, displayName, primaryRole, roleLabel } from "../com
 import {
   Button,
   DataList,
-  Alert,
   EmptyState,
   Field,
   Input,
@@ -21,7 +20,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import { MQ, useMediaQuery } from "../hooks/useMediaQuery";
-import { useAccessRequestCount, useRoleOptions, useUserMutations, useUsersQuery } from "../hooks/useUsers";
+import { useRoleOptions, useUserMutations, useUsersQuery } from "../hooks/useUsers";
 import { apiErrorMessage } from "../utils/apiErrorMessage";
 import "../components/users/users.css";
 
@@ -71,7 +70,7 @@ function useSearchState() {
 }
 
 export default function UsersPage() {
-  const { t, locale } = useTranslation();
+  const { t } = useTranslation();
   const toast = useToast();
   const { user: me, hasPermission } = useAuth();
   const { userId } = useParams();
@@ -81,8 +80,6 @@ export default function UsersPage() {
   const canEdit = hasPermission("users.assign_roles");
   const { q, page, role, status, input, setInput, setPage, setFilter, search } = useSearchState();
   const query = useUsersQuery({ page, search: q, role, status });
-  const requests = useAccessRequestCount(canInvite || canEdit);
-  const pending = requests.data ?? 0;
   const filtered = Boolean(q || role || status);
   const roles = useRoleOptions(true);
   const roleOptions = roles.data ?? [];
@@ -250,13 +247,6 @@ export default function UsersPage() {
           canInvite && (!userId || wide) ? <Button onClick={() => setInviteOpen(true)}>{t("users.invite", "Invite user")}</Button> : null
         }
       />
-      {pending > 0 && (
-        <Alert variant="info" live="polite">
-          {t(`users.requests.banner.${new Intl.PluralRules(locale).select(pending)}`, "{count} access requests", { count: pending })}
-          {" "}
-          {t("users.requests.hint", "Details are in your notifications.")}
-        </Alert>
-      )}
       {!canEdit && <ReadOnlyNotice>{t("readOnly.users", "View only. Changing roles requires the users.assign_roles permission.")}</ReadOnlyNotice>}
 
       {wide ? (

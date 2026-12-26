@@ -38,7 +38,7 @@ final class NotificationService
     public function __construct(
         private readonly NotificationTemplateRepository $templateRepository,
         private readonly InboxNotificationRepository $inboxRepository,
-        private readonly RequestAccessTemplateUpdater $requestAccessTemplateUpdater,
+        private readonly TemplateUpdater $templateUpdater,
         private readonly iterable $templateChannelSerializers,
         private readonly NotificationTransportService $notificationTransport,
     ) {
@@ -76,16 +76,11 @@ final class NotificationService
     {
         $template = $this->getTemplate($templateKey);
 
-        $this->requestAccessTemplateUpdater->update($template, $payload);
+        $this->templateUpdater->update($template, $payload);
 
         $this->templateRepository->save($template, true);
 
         return $template;
-    }
-
-    public function getOrCreateRequestAccessTemplate(): NotificationTemplate
-    {
-        return $this->getOrCreateTemplate(NotificationTemplate::REQUEST_ACCESS_KEY);
     }
 
     public function getResourceSharedTemplateKeyForType(string $resourceType): ?string
@@ -128,54 +123,6 @@ final class NotificationService
         }
 
         return $template;
-    }
-
-    /** @param array<string, mixed> $payload */
-    public function updateRequestAccessTemplate(array $payload): NotificationTemplate
-    {
-        return $this->updateTemplate(NotificationTemplate::REQUEST_ACCESS_KEY, $payload);
-    }
-
-    /**
-     * @param array<int, array{id:string,email:string,instanceId?:string|null}> $recipients
-     * @param array<string, mixed> $requester
-     */
-    public function createRequestAccessNotifications(array $recipients, array $requester): int
-    {
-        $template = $this->getOrCreateRequestAccessTemplate();
-
-        $created = 0;
-        foreach ($recipients as $recipient) {
-            $recipientUserId = (string) $recipient['id'];
-            $recipientEmail = (string) $recipient['email'];
-            $payload = [
-                'requester' => $requester,
-                'requestedAt' => (new \DateTimeImmutable())->format('c'),
-            ];
-
-            if ($template->isInboxEnabled()) {
-                $notification = new InboxNotification();
-                $notification
-                    ->setRecipientUserId($recipientUserId)
-                    ->setRecipientEmail($recipientEmail)
-                    ->setType(NotificationTemplate::REQUEST_ACCESS_KEY)
-                    ->setTitle($this->renderTemplate($template->getInboxTitle(), $requester))
-                    ->setBody($this->renderTemplate($template->getInboxBody(), $requester))
-                    ->setPayload($payload)
-                    ->setInstanceId($recipient['instanceId'] ?? null);
-
-                $this->inboxRepository->save($notification);
-                ++$created;
-            }
-
-            $this->dispatchConfiguredChannels($template, $recipientUserId, $recipientEmail, $requester, $payload);
-        }
-
-        if ($created > 0) {
-            $this->inboxRepository->flush();
-        }
-
-        return $created;
     }
 
     /** @param array<string, mixed> $payload */
@@ -291,9 +238,9 @@ final class NotificationService
         $notification
             ->setRecipientUserId((string) ($data['recipientUserId'] ?? ''))
             ->setRecipientEmail((string) ($data['recipientEmail'] ?? ''))
-            ->setType((string) ($data['type'] ?? 'request-access'))
-            ->setTitle((string) ($data['title'] ?? 'Request access'))
-            ->setBody((string) ($data['body'] ?? 'User requested access.'))
+            ->setType((string) ($data['type'] ?? 'system'))
+            ->setTitle((string) ($data['title'] ?? 'Notification'))
+            ->setBody((string) ($data['body'] ?? 'Test notification.'))
             ->setPayload($data['payload'] ?? null);
 
         $this->inboxRepository->save($notification, true);
@@ -407,23 +354,6 @@ final class NotificationService
     private function templateDefaults(): array
     {
         return [
-            NotificationTemplate::REQUEST_ACCESS_KEY => [
-                'inbox' => [
-                    'enabled' => true,
-                    'title' => 'Nowy wniosek o dostęp do aplikacji',
-                    'body' => "Użytkownik {{email}} poprosił o dostęp do aplikacji.\nImię i nazwisko: {{firstName}} {{lastName}}\nWiadomość: {{message}}",
-                ],
-                'email' => [
-                    'enabled' => false,
-                    'title' => 'Request access to My Dashboard',
-                    'body' => "User {{email}} requested access.\nName: {{firstName}} {{lastName}}\nMessage: {{message}}",
-                ],
-                'push' => [
-                    'enabled' => false,
-                    'title' => 'Nowy request access',
-                    'body' => 'Użytkownik {{email}} poprosił o dostęp.',
-                ],
-            ],
             'resource-shared-note' => [
                 'inbox' => [
                     'enabled' => true,

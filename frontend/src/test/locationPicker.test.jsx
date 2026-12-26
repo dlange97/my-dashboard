@@ -22,7 +22,6 @@ const result = (items, extra = {}) => ({
   items,
   attribution: "Dane © OpenStreetMap contributors, ODbL",
   attributionUrl: "https://www.openstreetmap.org/copyright",
-  datasetVersion: "release-261220",
   ...extra,
 });
 const WARSAW = { lat: 52.2297, lon: 21.0122, displayName: "Warszawa, mazowieckie", type: "city" };
@@ -48,6 +47,11 @@ function Harness({ initial = null, onChange = () => {} }) {
 const input = () => screen.getByLabelText("Location");
 const type = (text) => fireEvent.change(input(), { target: { value: text } });
 const wait = (ms) => act(() => vi.advanceTimersByTimeAsync(ms));
+/** Explicit search: type and press Enter (typing alone never sends anything). */
+const search = (text) => {
+  type(text);
+  fireEvent.keyDown(input(), { key: "Enter" });
+};
 
 describe("LocationPicker (G2: suggestions through the proxy)", () => {
   beforeEach(() => {
@@ -62,35 +66,37 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
     document.documentElement.dataset.theme = "";
   });
 
-  it("sends one request 300 ms after the last keystroke", async () => {
+  it("never searches while typing; Enter and the button send one request each", async () => {
     render(<Harness />);
     for (const text of ["W", "Wa", "War", "Wars"]) {
       type(text);
-      await wait(100);
+      await wait(1000);
     }
     expect(apiMock.geocodeSearch).not.toHaveBeenCalled();
-    await wait(200);
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await wait(0);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(1);
     expect(apiMock.geocodeSearch).toHaveBeenCalledWith({ q: "Wars", lang: "en" }, expect.any(AbortSignal));
     expect(screen.getByRole("option", { name: "Warszawa, mazowieckie" })).toBeInTheDocument();
     expect(input()).toHaveAttribute("aria-expanded", "true");
+    type("Warka");
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Search address" }));
+    await wait(0);
+    expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(2);
   });
 
   it("does not search below 3 characters or 2 letters/digits", async () => {
     render(<Harness />);
-    type("Wa");
-    await wait(500);
-    type("a--");
-    await wait(500);
-    type("   ");
+    for (const text of ["Wa", "a--", "   "]) search(text);
     await wait(500);
     expect(apiMock.geocodeSearch).not.toHaveBeenCalled();
   });
 
   it("cuts the query to 100 characters without control characters", async () => {
     render(<Harness />);
-    type(`ul.\tTestowa\u202E ${"x".repeat(200)}`);
-    await wait(300);
+    search(`ul.\tTestowa\u202E ${"x".repeat(200)}`);
+    await wait(0);
     const { q } = apiMock.geocodeSearch.mock.calls[0][0];
     expect(Array.from(q)).toHaveLength(100);
     expect(q.startsWith("ul. Testowa x")).toBe(true);
@@ -99,12 +105,12 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
 
   it("answers a repeated text from the cache", async () => {
     render(<Harness />);
-    type("Wars");
-    await wait(300);
-    type("Warsz");
-    await wait(300);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
+    search("Warsz");
+    await wait(0);
+    search("Wars");
+    await wait(0);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("option", { name: "Warszawa, mazowieckie" })).toBeInTheDocument();
   });
@@ -115,11 +121,10 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
       ({ q }, signal) => new Promise((resolve) => pending.push({ q, signal, resolve })),
     );
     render(<Harness />);
-    type("War");
-    await wait(300);
+    search("War");
     type("Warka");
     expect(pending[0].signal.aborted).toBe(true);
-    await wait(300);
+    fireEvent.keyDown(input(), { key: "Enter" });
     expect(pending).toHaveLength(2);
     // answers in reverse order: the newer one first, the stale one last
     await act(async () => pending[1].resolve(result([WARKA])));
@@ -131,16 +136,16 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
   it(`sends at most ${GEOCODE_MAX_PER_MINUTE} requests a minute`, async () => {
     render(<Harness />);
     for (let i = 0; i < GEOCODE_MAX_PER_MINUTE + 1; i += 1) {
-      type(`Miasto ${i}`);
-      await wait(300);
+      search(`Miasto ${i}`);
+      await wait(0);
     }
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(GEOCODE_MAX_PER_MINUTE);
     expect(screen.getByRole("status")).toHaveTextContent(/Too many searches/);
     // the field keeps working as plain text
     expect(input()).toHaveValue(`Miasto ${GEOCODE_MAX_PER_MINUTE}`);
     await wait(60_000);
-    type("Gdańsk");
-    await wait(300);
+    search("Gdańsk");
+    await wait(0);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(GEOCODE_MAX_PER_MINUTE + 1);
   });
 
@@ -149,17 +154,17 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
       new ApiError({ status: 429, code: "rate_limited", message: "Too many", retryAfter: 20 }),
     );
     render(<Harness />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     expect(screen.getByRole("status")).toHaveTextContent("Too many searches. Suggestions are paused for 20 s");
-    type("Warsz");
+    search("Warsz");
     await wait(10_000);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(1);
     await wait(15_000);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(1); // no automatic retry after the pause
     expect(screen.getByRole("status")).toHaveTextContent("");
-    type("Warsza");
-    await wait(300);
+    search("Warsza");
+    await wait(0);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(2);
   });
 
@@ -168,15 +173,15 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
       new ApiError({ status: 503, code: "geocoding_unavailable", message: "Unavailable", retryAfter: 5 }),
     );
     render(<Harness />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     expect(screen.getByRole("status")).toHaveTextContent(/unavailable for 5 s\. You can type the location yourself/);
-    type("Warsz");
+    search("Warsz");
     await wait(1000);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(1);
     await wait(5000);
-    type("Warsza");
-    await wait(300);
+    search("Warsza");
+    await wait(0);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(2);
   });
 
@@ -186,13 +191,13 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
     );
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     expect(screen.getByRole("status")).toHaveTextContent("Address suggestions are off. Type the location yourself.");
-    type("Warszawa, ul. Długa 5");
+    search("Warszawa, ul. Długa 5");
     await wait(120_000);
-    type("Kraków, Rynek");
-    await wait(300);
+    search("Kraków, Rynek");
+    await wait(0);
     expect(apiMock.geocodeSearch).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenLastCalledWith({ display_name: "Kraków, Rynek", lat: null, lon: null });
   });
@@ -202,7 +207,7 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
     expect(screen.queryByRole("combobox")).toBeNull();
-    type("Warszawa");
+    search("Warszawa");
     await wait(1000);
     expect(apiMock.geocodeSearch).not.toHaveBeenCalled();
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -218,8 +223,8 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
       }),
     );
     const { container } = render(<Harness />);
-    type("Krak");
-    await wait(300);
+    search("Krak");
+    await wait(0);
     expect(screen.getByRole("option")).toHaveTextContent(payload);
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("b")).toBeNull();
@@ -234,15 +239,15 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
       result([{ ...WARSAW, lat: "NaN" }, { ...WARKA, lon: 500 }, { ...WARKA, displayName: ["x"] }, WARKA]),
     );
     render(<Harness />);
-    type("Wark");
-    await wait(300);
+    search("Wark");
+    await wait(0);
     expect(screen.getAllByRole("option")).toHaveLength(1);
   });
 
   it("shows the ODbL attribution with a link next to the list", async () => {
     render(<Harness />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     expect(screen.getByRole("link", { name: "Dane © OpenStreetMap contributors, ODbL" })).toHaveAttribute(
       "href",
       "https://www.openstreetmap.org/copyright",
@@ -258,8 +263,8 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
         <Harness onChange={onChange} />
       </div>,
     );
-    type("War");
-    await wait(300);
+    search("War");
+    await wait(0);
     fireEvent.keyDown(input(), { key: "ArrowDown" });
     fireEvent.keyDown(input(), { key: "ArrowDown" });
     fireEvent.keyDown(input(), { key: "ArrowUp" });
@@ -271,8 +276,8 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
     expect(input()).toHaveValue("Warszawa, mazowieckie");
     expect(input()).toHaveAttribute("aria-expanded", "false");
 
-    type("Wark");
-    await wait(300);
+    search("Wark");
+    await wait(0);
     expect(screen.getAllByRole("option")).toHaveLength(2);
     fireEvent.keyDown(input(), { key: "Escape" });
     expect(screen.queryAllByRole("option")).toHaveLength(0);
@@ -307,8 +312,8 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
 
   it("no note for a picked suggestion or a place without coordinates", async () => {
     render(<Harness />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     fireEvent.keyDown(input(), { key: "ArrowDown" });
     fireEvent.keyDown(input(), { key: "Enter" });
     expect(screen.queryByText(/The map point stays/)).toBeNull();
@@ -336,8 +341,8 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
   it.each(["light", "dark"])("has no axe violations with open suggestions (%s theme)", async (theme) => {
     document.documentElement.dataset.theme = theme;
     const { container } = render(<Harness />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     expect(screen.getAllByRole("option")).toHaveLength(2);
     fireEvent.keyDown(input(), { key: "ArrowDown" });
     vi.useRealTimers();
@@ -348,8 +353,8 @@ describe("LocationPicker (G2: suggestions through the proxy)", () => {
     document.documentElement.dataset.theme = theme;
     apiMock.geocodeSearch.mockRejectedValue(new ApiError({ status: 503, code: "geocoding_disabled", message: "off" }));
     const { container } = render(<Harness />);
-    type("Wars");
-    await wait(300);
+    search("Wars");
+    await wait(0);
     vi.useRealTimers();
     expect(await axeComponent(container)).toHaveNoViolations();
   }, 20_000);
@@ -393,5 +398,24 @@ describe("EventForm location on save (GEO-28)", () => {
       fireEvent.submit(document.getElementById("event-form"));
     });
     expect(onSave.mock.calls[0][0].location).toBeNull();
+  });
+});
+
+describe("EventForm times", () => {
+  beforeEach(() => {
+    authMock.permissions = ["events.manage"];
+  });
+
+  it("shows local time and sends the instant with a zone, without shifting it", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const startAt = "2030-06-10T10:00:00+00:00";
+    render(<EventForm initial={{ id: 1, title: "Spotkanie", startAt, location: null }} onSave={onSave} onCancel={() => {}} />);
+    const local = new Date(startAt);
+    const time = `${String(local.getHours()).padStart(2, "0")}:${String(local.getMinutes()).padStart(2, "0")}`;
+    expect(screen.getByLabelText(/Start time/)).toHaveValue(time);
+    await act(async () => {
+      fireEvent.submit(document.getElementById("event-form"));
+    });
+    expect(onSave.mock.calls[0][0].startAt).toBe("2030-06-10T10:00:00.000Z");
   });
 });

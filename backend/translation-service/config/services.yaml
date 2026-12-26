@@ -8,7 +8,7 @@ parameters:
   app.translation.supported_locales: ["en", "pl"]
   app.translation.default_locale: "en"
   # Key prefixes served without JWT and instance by GET /translation/public/{locale} (pre-login screens).
-  app.translation.public_prefixes: ["auth.", "common.", "login.", "setPassword.", "checkout."]
+  app.translation.public_prefixes: ["auth.", "common.", "login.", "setPassword."]
 
 imports:
   # K33 / SR-L19 (L2-03): refuse access JWTs of deactivated users (revoked_user, filled from user_events by the

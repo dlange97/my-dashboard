@@ -111,7 +111,7 @@ export default function NotesPage() {
     const name = note.title || t("notes.untitled", "Untitled");
     const ok = await confirm({
       title: t("notes.delete.title", "Delete note “{name}”?", { name }),
-      message: t("notes.delete.body", "This action cannot be undone."),
+      message: t("notes.delete.trashBody", "The note goes to the trash. You can restore it for 30 days."),
       confirmLabel: t("notes.delete.confirm", "Delete note"),
     });
     if (!ok) return;

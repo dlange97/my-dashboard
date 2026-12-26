@@ -324,3 +324,34 @@ describe("category suggestion in the product form", () => {
     expect(await axeComponent(container)).toHaveNoViolations();
   });
 });
+
+describe("adding the next product while the previous one is being saved", () => {
+  it("empties the form at once and sends both", async () => {
+    const onAdd = vi.fn(() => new Promise(() => {}));
+    const { name } = setup(onAdd);
+    type(name, "mleko");
+    fireEvent.submit(name.closest("form"));
+    expect(name).toHaveValue("");
+    type(name, "chleb");
+    await tick(0);
+    expect(name).toHaveValue("chleb");
+    fireEvent.submit(name.closest("form"));
+    expect(onAdd.mock.calls.map(([product]) => product.name)).toEqual(["mleko", "chleb"]);
+  });
+
+  it("gives the text back after a failure, or names it when the next one is being typed", async () => {
+    const rejects = [];
+    const onAdd = vi.fn(() => new Promise((_, reject) => rejects.push(reject)));
+    const { name } = setup(onAdd);
+    type(name, "mleko");
+    fireEvent.submit(name.closest("form"));
+    await act(async () => rejects[0](new Error("offline")));
+    expect(name).toHaveValue("mleko");
+
+    fireEvent.submit(name.closest("form"));
+    type(name, "chleb");
+    await act(async () => rejects[1](new Error("offline")));
+    expect(name).toHaveValue("chleb");
+    expect(screen.getByRole("alert")).toHaveTextContent("Not added: mleko");
+  });
+});

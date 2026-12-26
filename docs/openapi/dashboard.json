@@ -2,7 +2,7 @@
     "openapi": "3.0.0",
     "info": {
         "title": "Dashboard Service API",
-        "description": "Notes, todos, shopping lists and wish search.\nErrors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`\n(deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).\nChanges are additive only; breaking changes are detected in CI (oasdiff).\n",
+        "description": "Notes, todos, shopping lists, checklists and AI integration settings.\nErrors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`\n(deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).\nChanges are additive only; breaking changes are detected in CI (oasdiff).\n",
         "version": "1.0.0"
     },
     "paths": {
@@ -4607,170 +4607,6 @@
                     }
                 }
             }
-        },
-        "/dashboard/wish-search/topics": {
-            "get": {
-                "tags": [
-                    "Wish search"
-                ],
-                "summary": "Search topics and provider configuration",
-                "description": "Requires `wish.view`.",
-                "operationId": "get_dashboard_wish_search_topics",
-                "parameters": [
-                    {
-                        "name": "X-Instance-Id",
-                        "in": "header",
-                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Topics (key, label, icon, fields) and the active AI provider config.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "required": [
-                                        "topics",
-                                        "config"
-                                    ],
-                                    "properties": {
-                                        "topics": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "additionalProperties": true
-                                            }
-                                        },
-                                        "config": {
-                                            "type": "object",
-                                            "additionalProperties": true
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing, invalid or expired access token.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Missing permission or no access to the instance/resource.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/dashboard/wish-search": {
-            "post": {
-                "tags": [
-                    "Wish search"
-                ],
-                "summary": "Run an AI-assisted search for a topic",
-                "description": "Requires `wish.view`. Read-only (changes no data).",
-                "operationId": "post_dashboard_wish_search_search",
-                "parameters": [
-                    {
-                        "name": "X-Instance-Id",
-                        "in": "header",
-                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/WishSearchInput"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Search result (topic-specific items).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "additionalProperties": true
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Malformed JSON or invalid request.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Validation failed (see `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "502": {
-                        "description": "The AI provider failed.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing, invalid or expired access token.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Missing permission or no access to the instance/resource.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     },
     "components": {
@@ -5150,32 +4986,6 @@
                         "format": "date",
                         "example": "2026-12-31",
                         "nullable": true
-                    }
-                },
-                "type": "object"
-            },
-            "WishSearchInput": {
-                "required": [
-                    "topic"
-                ],
-                "properties": {
-                    "topic": {
-                        "description": "Topic key from GET /dashboard/wish-search/topics.",
-                        "type": "string",
-                        "example": "real-estate"
-                    },
-                    "criteria": {
-                        "description": "Topic-specific criteria (see the topic fields).",
-                        "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
-                    },
-                    "limit": {
-                        "description": "Max results; clamped to the configured maximum.",
-                        "type": "integer",
-                        "nullable": true,
-                        "minimum": 0,
-                        "exclusiveMinimum": true
                     }
                 },
                 "type": "object"
@@ -6847,9 +6657,6 @@
         },
         {
             "name": "Todos"
-        },
-        {
-            "name": "Wish search"
         }
     ]
 }

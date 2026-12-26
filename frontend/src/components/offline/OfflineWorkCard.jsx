@@ -24,6 +24,7 @@ const defaultSnooze = () => createOfflineCardSnooze({ storage: typeof window !==
 export default function OfflineWorkCard({
   userId,
   eligible = false,
+  compact = false,
   offline = offlineData(),
   install = installController(),
   snooze = defaultSnooze(),
@@ -44,10 +45,12 @@ export default function OfflineWorkCard({
   const stepA = !device.enabled && (eligible || standalone) && !snooze.hidden();
   const stepB = device.enabled && pwa.shouldShowCard && !standalone;
   if (!stepA && !stepB && !dialogOpen) return null;
+  // compact: one quiet strip under the content (not the global .card, whose sizes are meant for tiles)
+  const className = compact ? "pwa-install-card pwa-install-card--compact" : "pwa-install-card card";
 
   if (stepB) {
     return (
-      <section className="pwa-install-card card" aria-labelledby={titleId}>
+      <section className={className} aria-labelledby={titleId}>
         <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pwa-install-card__title">
           {t("pwa.install.title", "Install MyDashboard")}
         </h2>
@@ -64,7 +67,7 @@ export default function OfflineWorkCard({
   }
 
   return (
-    <section className="pwa-install-card card" aria-labelledby={titleId}>
+    <section className={className} aria-labelledby={titleId}>
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="pwa-install-card__title">
         {t("checklists.offlineCard.title", "Use checklists offline")}
       </h2>

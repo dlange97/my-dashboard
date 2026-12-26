@@ -7,7 +7,6 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
-  Switch,
   Modal,
   FlatList,
   KeyboardAvoidingView,
@@ -28,7 +27,6 @@ import {
 import type {
   RoleDefinition,
   JwtSessionSetting,
-  NotificationTemplate,
   TranslationEntry,
 } from "../types";
 
@@ -327,125 +325,6 @@ function JwtSessionContent() {
 }
 
 /* ═══════════════════════════════════════════════════
-   NOTIFICATION SETTINGS
-   ═══════════════════════════════════════════════════ */
-function NotificationSettingsContent() {
-  const { hasPermission } = useAuth();
-  const canManage = hasPermission(PLATFORM_MANAGE);
-  const [template, setTemplate] = useState<NotificationTemplate | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
-  useEffect(() => {
-    api
-      .getNotificationTemplate()
-      .then(setTemplate)
-      .catch((e: any) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, []);
-
-  function setChannel(ch: string, field: string, value: any) {
-    setTemplate((prev) =>
-      prev
-        ? {
-            ...prev,
-            channels: {
-              ...prev.channels,
-              [ch]: { ...(prev.channels as any)[ch], [field]: value },
-            },
-          }
-        : prev,
-    );
-  }
-
-  async function save() {
-    if (!template) return;
-    setSaving(true);
-    setError("");
-    setSuccess("");
-    try {
-      const ch = template.channels;
-      const data = await api.updateNotificationTemplate({
-        inboxEnabled: !!ch.inbox.enabled,
-        inboxTitle: ch.inbox.title,
-        inboxBody: ch.inbox.body,
-        emailEnabled: !!ch.email.enabled,
-        emailTitle: ch.email.title,
-        emailBody: ch.email.body,
-        pushEnabled: !!ch.push.enabled,
-        pushTitle: ch.push.title,
-        pushBody: ch.push.body,
-      });
-      setTemplate(data ?? template);
-      setSuccess("Template saved.");
-    } catch (err: any) {
-      setError(apiErrorMessage(err, "Failed to save template."));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (loading) return <ActivityIndicator color={colors.primary} />;
-  if (!template) return <Text style={s.errorText}>No template loaded.</Text>;
-
-  const channels: [string, string][] = [
-    ["inbox", "Inbox"],
-    ["email", "Email"],
-    ["push", "Push"],
-  ];
-
-  return (
-    <View>
-      {error ? <Text style={s.errorText}>{error}</Text> : null}
-      {success ? <Text style={s.successText}>{success}</Text> : null}
-
-      {channels.map(([key, label]) => {
-        const ch = (template.channels as any)[key];
-        return (
-          <View key={key} style={s.channelCard}>
-            <View style={s.channelHeader}>
-              <Text style={s.roleName}>{label}</Text>
-              <Switch
-                value={!!ch?.enabled}
-                disabled={!canManage}
-                onValueChange={(v) => setChannel(key, "enabled", v)}
-              />
-            </View>
-            <Text style={s.label}>Title</Text>
-            <TextInput
-              style={s.input}
-              value={ch?.title ?? ""}
-              editable={canManage}
-              onChangeText={(v) => setChannel(key, "title", v)}
-            />
-            <Text style={s.label}>Body</Text>
-            <TextInput
-              style={[s.input, { height: 80, textAlignVertical: "top" }]}
-              value={ch?.body ?? ""}
-              editable={canManage}
-              onChangeText={(v) => setChannel(key, "body", v)}
-              multiline
-            />
-          </View>
-        );
-      })}
-
-      {canManage ? (
-        <Button onPress={save} loading={saving} style={{ marginTop: spacing.md }}>
-          Save Template
-        </Button>
-      ) : (
-        <Text style={s.roleMeta}>
-          Read-only: editing templates requires the platform.manage permission.
-        </Text>
-      )}
-    </View>
-  );
-}
-
-/* ═══════════════════════════════════════════════════
    TRANSLATION SETTINGS (admin only)
    ═══════════════════════════════════════════════════ */
 function TranslationSettingsContent() {
@@ -660,18 +539,6 @@ export default function SettingsScreen() {
           </Section>
         )}
 
-        <Section
-          title={t("settings.notifications", "🔔 Notifications")}
-          subtitle={t(
-            "settings.notificationsSubtitle",
-            "Message templates and delivery channels",
-          )}
-          open={openSection === "notifications"}
-          onToggle={() => toggle("notifications")}
-        >
-          <NotificationSettingsContent />
-        </Section>
-
         {isPlatform && (
           <Section
             title={t("settings.translations", "🌐 Translations")}
@@ -784,20 +651,6 @@ const s = StyleSheet.create({
     backgroundColor: colors.background,
     borderRadius: borderRadius.md,
     padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
-
-  // Notifications
-  channelCard: {
-    backgroundColor: colors.background,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  channelHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
     marginBottom: spacing.sm,
   },
 

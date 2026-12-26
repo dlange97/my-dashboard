@@ -10,8 +10,8 @@ import { Button } from "../ui";
 const secondsUntil = (until) => Math.max(1, Math.ceil((until - Date.now()) / 1000));
 
 /**
- * Event location: free text plus address suggestions from our geocoding proxy (G2, events.manage only)
- * as an ARIA 1.2 combobox: ↓/↑ move through suggestions, Enter picks, Esc closes. `id` /
+ * Event location: free text plus address search through our geocoding proxy (G2, events.manage only;
+ * only on Enter or the search button, never while typing) with the results as an ARIA 1.2 combobox: ↓/↑ move through suggestions, Enter picks, Esc closes. `id` /
  * `aria-describedby` come from <Field>, so the input has a real label.
  *
  * Typed text is the location name (cleaned: ≤ 255 characters, no control characters). Coordinates are
@@ -24,6 +24,7 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
   const { hasPermission } = useAuth();
   const canGeocode = hasPermission("events.manage");
   const [query, setQuery] = useState(value?.display_name ?? "");
+  // Text of the last explicit search ("" after typing), for the "nothing found" note.
   const [searchText, setSearchText] = useState("");
   const [active, setActive] = useState(-1);
   const emittedRef = useRef(value?.display_name ?? null);
@@ -35,8 +36,8 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
   const listId = `${baseId}-locations`;
   const noticeId = `${baseId}-notice`;
 
-  const suggestions = useGeocodeSuggestions(searchText, { enabled: canGeocode, lang: geocodeLang(locale) });
-  const { items, status, reason, pausedUntil, attribution, clear } = suggestions;
+  const suggestions = useGeocodeSuggestions({ enabled: canGeocode, lang: geocodeLang(locale) });
+  const { items, status, reason, pausedUntil, attribution, search, clear } = suggestions;
   const open = items.length > 0;
 
   useEffect(() => {
@@ -52,11 +53,14 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
 
   useEffect(() => {
     const handler = (e) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setSearchText("");
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setSearchText("");
+        clear();
+      }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, []);
+  }, [clear]);
 
   useEffect(() => {
     setActive(-1);
@@ -69,7 +73,8 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
 
   const handleInput = (raw) => {
     setQuery(raw);
-    setSearchText(raw);
+    setSearchText("");
+    clear();
     const name = cleanDisplayName(raw);
     if (!name) {
       emit(null);
@@ -101,7 +106,22 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
     clear();
   };
 
+  const runSearch = () => {
+    setSearchText(query);
+    search(query);
+  };
+
+  // A picked or saved place needs no search: Enter then submits the form as usual.
+  const settled = hasValidCoords(value) && query === coordsNameRef.current;
+
   const onKeyDown = (event) => {
+    if (event.key === "Enter" && !(open && active >= 0)) {
+      if (canGeocode && status !== "manual" && !settled && query.trim()) {
+        event.preventDefault();
+        runSearch();
+      }
+      return;
+    }
     if (!open) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -109,7 +129,7 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActive((i) => (i <= 0 ? items.length - 1 : i - 1));
-    } else if (event.key === "Enter" && active >= 0) {
+    } else if (event.key === "Enter") {
       event.preventDefault();
       select(items[active]);
     } else if (event.key === "Escape") {
@@ -141,29 +161,36 @@ export default function LocationPicker({ value, onChange, id, placeholder, "aria
 
   return (
     <div className="location-picker" ref={wrapperRef}>
-      <input
-        {...inputProps}
-        ref={inputRef}
-        id={id}
-        className="input"
-        type="text"
-        maxLength={DISPLAY_NAME_MAX}
-        {...(canGeocode
-          ? {
-              role: "combobox",
-              "aria-expanded": open,
-              "aria-controls": listId,
-              "aria-autocomplete": "list",
-              "aria-activedescendant": active >= 0 ? `${listId}-${active}` : undefined,
-            }
-          : {})}
-        aria-describedby={describedByIds}
-        value={query}
-        onChange={(e) => handleInput(e.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder ?? t("events.form.locationPlaceholder", "City or address in Poland")}
-        autoComplete="off"
-      />
+      <div className="location-search">
+        <input
+          {...inputProps}
+          ref={inputRef}
+          id={id}
+          className="input"
+          type="text"
+          maxLength={DISPLAY_NAME_MAX}
+          {...(canGeocode
+            ? {
+                role: "combobox",
+                "aria-expanded": open,
+                "aria-controls": listId,
+                "aria-autocomplete": "list",
+                "aria-activedescendant": active >= 0 ? `${listId}-${active}` : undefined,
+              }
+            : {})}
+          aria-describedby={describedByIds}
+          value={query}
+          onChange={(e) => handleInput(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder ?? t("events.form.locationPlaceholder", "City or address")}
+          autoComplete="off"
+        />
+        {canGeocode && status !== "manual" && (
+          <Button variant="secondary" size="sm" type="button" onClick={runSearch} disabled={!query.trim() || status === "loading"}>
+            {t("events.form.locationSearch", "Search address")}
+          </Button>
+        )}
+      </div>
       {canGeocode && (
         <>
           <div className="location-popup" hidden={!open}>

@@ -10,7 +10,7 @@ use OpenApi\Attributes as OA;
 #[OA\Schema(required: ['key', 'channels'])]
 final class TemplateView
 {
-    #[OA\Property(example: 'request-access')]
+    #[OA\Property(example: 'resource-shared-note')]
     public string $key;
     /** @var array<string, mixed> */
     #[OA\Property(

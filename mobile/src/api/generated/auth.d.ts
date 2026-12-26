@@ -4,26 +4,6 @@
  */
 
 export interface paths {
-    "/auth/access-requests/count": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Pending access requests of the instance (W4)
-         * @description Requires `users.create` or `users.assign_roles`. Counts requests of the last 30 days (requests are kept 90 days).
-         */
-        get: operations["get_auth_access_requests_count"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/register": {
         parameters: {
             query?: never;
@@ -102,26 +82,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/request-access": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Request access to an instance (K9)
-         * @description Public, rate limited (`api_sensitive`). The instance comes from the host subdomain; the `subdomain` field is used only when the host has none (localhost, app.*, mobile). Always 202 with the same body (no instance enumeration); only administrators of that instance are notified. 422 when no instance can be determined or a field is invalid.
-         */
-        post: operations["post_auth_request_access"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -136,43 +96,6 @@ export interface paths {
          * @description Revokes the refresh token family (only body `refresh_token` for mobile, only the cookie for web) and, for web, clears the cookies and sends `Clear-Site-Data: "cache", "storage"` (SR-C35a: the browser drops the offline copy, queue and service worker of this origin). Web side effects apply only to a same-origin request (`Sec-Fetch-Site: same-origin` or an allowlisted `Origin`) carrying a session cookie (C-SEC-01: no CSRF logout); a token client (`mobile`, `desktop`) never gets Set-Cookie or Clear-Site-Data. Logout revokes the family whatever its client type (possession of the token = right to end the session, W10-06). Always 204.
          */
         post: operations["post_auth_logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/checkout/{hash}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Check a checkout (new instance) link */
-        get: operations["get_auth_checkout_validate"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/checkout/{hash}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create an instance and its administrator
-         * @description Starts a session like POST /auth/login (K1).
-         */
-        post: operations["post_auth_checkout_complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -341,6 +264,26 @@ export interface paths {
          * @description Requires `platform.manage` (global resource, SEC-02).
          */
         patch: operations["patch_auth_jwt_session_update"];
+        trace?: never;
+    };
+    "/auth/live/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscriber token for live updates (Mercure hub)
+         * @description No body. Web: same-origin requests only (`Sec-Fetch-Site: same-origin` or an allowlisted `Origin`), the token is set ONLY as the httpOnly cookie `__Host-mercure_access_token` (Path=/, Secure, SameSite=Strict, Max-Age = token lifetime; `mercure_access_token` without Secure in dev) and never returned in the body. Token clients (`X-Client-Type: mobile` or `desktop`, authenticated with `Authorization: Bearer`): the token is returned in the body as `token` and never set as a cookie. The token is valid for 600 s and lists exact topics only (`/u/{userId}`, `/i/{instanceId}/u/{userId}` for every instance of the user, `/i/{instanceId}/perm/users.view` when the role grants it), at most 16. Subscribe with `GET {hubUrl}?match=<topic>&match=...` (percent-encoded, nothing else in the query). Reuse a token while it has at least 120 s left. Limits: 10 per minute per user, at most 30 valid tokens per user; 429 with `Retry-After` and `code` `rate_limited` or `live_token_limit`.
+         */
+        post: operations["post_auth_live_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/auth/roles": {
@@ -612,18 +555,6 @@ export interface components {
             firstName?: string | null;
             lastName?: string | null;
         };
-        RequestAccessInput: {
-            /** @example jane@example.com */
-            email: string;
-            firstName?: string | null;
-            lastName?: string | null;
-            message?: string | null;
-            /**
-             * @description Workspace (instance subdomain). Used only when the host carries no subdomain (localhost, app.*, mobile); the subdomain of the host wins.
-             * @example acme
-             */
-            subdomain?: string | null;
-        };
         ProfileUpdateInput: {
             /**
              * @description Supported UI language (e.g. `pl`, `en`).
@@ -640,24 +571,6 @@ export interface components {
                 };
                 hidden?: string[];
             } | null;
-        };
-        CheckoutInput: {
-            /** @example Acme */
-            instanceName: string;
-            /**
-             * @description Lowercase letters, digits and hyphens.
-             * @example acme
-             */
-            instanceSubdomain: string;
-            /** @example admin@acme.example */
-            adminEmail: string;
-            /**
-             * Format: password
-             * @description At least 8 characters.
-             */
-            adminPassword: string;
-            adminFirstName?: string | null;
-            adminLastName?: string | null;
         };
         InviteAcceptInput: {
             /**
@@ -718,6 +631,30 @@ export interface components {
             /** @example pl */
             language?: string | null;
         };
+        UserView: {
+            id: string;
+            email: string;
+            firstName?: string | null;
+            lastName?: string | null;
+            roles: string[];
+            /** @enum {string} */
+            status: "active" | "inactive" | "invited" | "invite_accepted";
+            language?: string | null;
+            /** Format: date-time */
+            createdAt?: string | null;
+            /** @description `order`, `scales` and optional `hidden` (W4); null = default layout. */
+            dashboardLayout?: {
+                order?: string[];
+                scales?: {
+                    [key: string]: unknown;
+                };
+                hidden?: string[];
+            } | null;
+            permissions: string[];
+            /** @description Set only when the user belongs to exactly one instance (K4). */
+            instanceId?: string | null;
+            instances: string[];
+        };
         Violation: {
             /**
              * @description Request field (dot path); empty for the whole payload.
@@ -767,30 +704,6 @@ export interface components {
             error: string;
             /** @description Correlation ID of the request (same as the X-Request-Id header). */
             requestId?: string | null;
-        };
-        UserView: {
-            id: string;
-            email: string;
-            firstName?: string | null;
-            lastName?: string | null;
-            roles: string[];
-            /** @enum {string} */
-            status: "active" | "inactive" | "invited" | "invite_accepted";
-            language?: string | null;
-            /** Format: date-time */
-            createdAt?: string | null;
-            /** @description `order`, `scales` and optional `hidden` (W4); null = default layout. */
-            dashboardLayout?: {
-                order?: string[];
-                scales?: {
-                    [key: string]: unknown;
-                };
-                hidden?: string[];
-            } | null;
-            permissions: string[];
-            /** @description Set only when the user belongs to exactly one instance (K4). */
-            instanceId?: string | null;
-            instances: string[];
         };
         SessionView: {
             user: components["schemas"]["UserView"];
@@ -878,50 +791,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    get_auth_access_requests_count: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
-                "X-Instance-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Counter. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example 2 */
-                        pending: number;
-                    };
-                };
-            };
-            /** @description Missing, invalid or expired access token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing permission or no access to the instance/resource. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     post_auth_register: {
         parameters: {
             query?: never;
@@ -1171,60 +1040,6 @@ export interface operations {
             };
         };
     };
-    post_auth_request_access: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestAccessInput"];
-            };
-        };
-        responses: {
-            /** @description Accepted (also for an unknown instance). */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example Access request sent successfully. */
-                        message?: string;
-                    };
-                };
-            };
-            /** @description Malformed JSON or invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Validation failed (see `violations`). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Too many requests (rate limit). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     post_auth_logout: {
         parameters: {
             query?: never;
@@ -1249,106 +1064,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    get_auth_checkout_validate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                hash: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Link usable. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @example true */
-                        valid?: boolean;
-                    };
-                };
-            };
-            /** @description Invalid or used link; the problem also keeps the previous members `valid: false` and `reason`. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    post_auth_checkout_complete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                hash: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CheckoutInput"];
-            };
-        };
-        responses: {
-            /** @description Instance created; session started. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionView"] & {
-                        message?: string;
-                        instanceId?: string;
-                        subdomain?: string;
-                    };
-                };
-            };
-            /** @description Malformed JSON or invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Resource not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict with the current state. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Validation failed (see `violations`). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
             };
         };
     };
@@ -1930,6 +1645,67 @@ export interface operations {
             };
             /** @description Validation failed (see `violations`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_auth_live_token: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `mobile` or `desktop` = token client, token in the body (exact value; anything else is the web client). */
+                "X-Client-Type"?: "mobile" | "desktop";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Token issued. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example /.well-known/mercure */
+                        hubUrl: string;
+                        /**
+                         * Format: date-time
+                         * @example 2026-12-26T10:10:00Z
+                         */
+                        expiresAt: string;
+                        topics: string[];
+                        /** @description Token clients only; never present for the web client. */
+                        token?: string;
+                    };
+                };
+            };
+            /** @description Not signed in, inactive account (`account_inactive`), or a token client without a bearer token (`bearer_required`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Web request that is not same-origin (`origin_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests (`rate_limited`) or too many valid tokens (`live_token_limit`). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -6,7 +6,6 @@ namespace App\Live;
 
 use App\Entity\User;
 use App\Security\PermissionService;
-use App\Service\AccessRequestService;
 use MyDashboard\Shared\Live\Es256JwtSigner;
 use MyDashboard\Shared\Live\LiveTopic;
 use Psr\Log\LoggerInterface;
@@ -18,8 +17,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * Topics come from the auth database at issue time (the entity loaded for this request), never from JWT claims or a
  * client header: `/u/{user}`, `/i/{instance}/u/{user}` for every instance the user belongs to, and the K34 permission
- * topics `/i/{instance}/perm/users.view` and `/i/{instance}/perm/access-requests` when the user's current role grants
- * them. Grant format of Mercure 1.x: `authorization_details` with `actions: ["subscribe"]` and exact `match` topics
+ * topic `/i/{instance}/perm/users.view` when the user's current role grants it. Grant format of Mercure 1.x: `authorization_details` with `actions: ["subscribe"]` and exact `match` topics
  * only. No `publish`, no `payload`, no e-mail, name or application permissions in the token.
  */
 final readonly class SubscriberTokenIssuer
@@ -91,13 +89,9 @@ final readonly class SubscriberTokenIssuer
 
         // Roles are global per user, so a permission holds in every instance the user belongs to.
         $usersView = $this->permissions->userHasPermission($user, 'users.view');
-        $accessRequests = $this->isAccessRequestAdministrator($user);
-        foreach ($instanceIds as $instanceId) {
-            if ($usersView) {
+        if ($usersView) {
+            foreach ($instanceIds as $instanceId) {
                 $topics[] = LiveTopic::permission($instanceId, LiveTopic::PERM_USERS_VIEW);
-            }
-            if ($accessRequests) {
-                $topics[] = LiveTopic::permission($instanceId, LiveTopic::PERM_ACCESS_REQUESTS);
             }
         }
 
@@ -111,17 +105,5 @@ final readonly class SubscriberTokenIssuer
         }
 
         return $topics;
-    }
-
-    /** Same rule as AccessRequestService (who may handle access requests). */
-    private function isAccessRequestAdministrator(User $user): bool
-    {
-        foreach (AccessRequestService::ADMIN_PERMISSIONS as $permission) {
-            if ($this->permissions->userHasPermission($user, $permission)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

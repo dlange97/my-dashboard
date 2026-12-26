@@ -166,7 +166,7 @@ status, _ = call('DELETE', f'/notification/inbox/{notification_id}', token=TOKEN
 check('notification-delete', status, 204)
 
 # K5: notifications travel over Messenger (AMQP); the HTTP fallback is gone (nginx 404).
-status, _ = call('POST', '/notification/internal/request-access', {})
+status, _ = call('POST', '/notification/internal/user-invited', {})
 check('notification-internal-removed', status, 404)
 
 print('SUPPLEMENTAL_ENDPOINTS_OK')

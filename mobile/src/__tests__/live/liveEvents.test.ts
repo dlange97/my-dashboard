@@ -26,7 +26,6 @@ it("maps E1–E13 to refetches, session checks or nothing", () => {
   expect(plan({ event: "ResourceDeleted" })).toEqual({ kind: "invalidate", keys: [LIVE.todos] });
   expect(plan({ event: "ChecklistFeedAdvanced", resourceType: "checklist" })).toEqual({ kind: "invalidate", keys: [LIVE.checklists] });
   expect(plan({ event: "InboxChanged", resourceType: "inbox", unreadCount: 4 })).toEqual({ kind: "inbox", unreadCount: 4 });
-  expect(plan({ event: "InstanceDirectoryChanged", resourceType: "access-requests" })).toMatchObject({ keys: [LIVE.users] });
   expect(plan({ event: "PermissionsChanged", instanceId: null })).toEqual({ kind: "permissions" });
   expect(plan({ event: "UserDeactivated", instanceId: null })).toEqual({ kind: "deactivated" });
   expect(plan({ instanceId: "inst-2" })).toEqual({ kind: "ignore", reason: "other_instance" });

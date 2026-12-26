@@ -15,7 +15,6 @@ final class LiveTopicTest extends TestCase
         self::assertSame('/u/u-1', LiveTopic::user('u-1'));
         self::assertSame('/i/i-1/u/u-1', LiveTopic::instanceUser('i-1', 'u-1'));
         self::assertSame('/i/i-1/perm/users.view', LiveTopic::permission('i-1', LiveTopic::PERM_USERS_VIEW));
-        self::assertSame('/i/i-1/perm/access-requests', LiveTopic::permission('i-1', LiveTopic::PERM_ACCESS_REQUESTS));
     }
 
     /** @return iterable<string, array{string}> */
@@ -25,6 +24,7 @@ final class LiveTopicTest extends TestCase
         yield 'instance-wide' => ['/i/i-1'];
         yield 'template' => ['/i/{id}/u/u-1'];
         yield 'unknown permission' => ['/i/i-1/perm/platform.manage'];
+        yield 'removed permission' => ['/i/i-1/perm/access-requests'];
         yield 'settings' => ['/i/i-1/perm/settings'];
         yield 'traversal' => ['/i/../u/u-1'];
         yield 'encoded slash' => ['/u/a%2Fb'];

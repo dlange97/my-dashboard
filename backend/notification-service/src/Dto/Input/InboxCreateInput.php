@@ -18,14 +18,14 @@ final class InboxCreateInput
     public ?string $recipientEmail;
 
     #[Assert\Length(max: 100)]
-    #[OA\Property(default: 'request-access')]
+    #[OA\Property(default: 'system')]
     public ?string $type;
 
     #[Assert\Length(max: 255)]
-    #[OA\Property(default: 'Request access')]
+    #[OA\Property(default: 'Notification')]
     public ?string $title;
 
-    #[OA\Property(default: 'User requested access.')]
+    #[OA\Property(default: 'Test notification.')]
     public ?string $body;
 
     /** @var array<string, mixed>|null */

@@ -8,8 +8,8 @@ use App\Repository\TranslationRepository;
 use App\Service\Locale\LocaleStrategyInterface;
 
 /**
- * Translations available before login (GET /translation/public/{locale}): login, request access,
- * set password, checkout. Only keys whose prefix is on the allow-list
+ * Translations available before login (GET /translation/public/{locale}): login,
+ * set password. Only keys whose prefix is on the allow-list
  * (`app.translation.public_prefixes`) are exposed; everything else needs a JWT and an instance.
  *
  * Why prefixes and not a per-key flag: the pre-login screens already use their own key namespaces,

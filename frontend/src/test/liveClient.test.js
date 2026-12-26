@@ -100,7 +100,6 @@ describe("planEnvelope (mapping E1–E13)", () => {
     expect(planEnvelope(envelope({ ...meta, instanceId: null, event: "MembershipChanged", resourceType: "membership" }), ctx).kind).toBe("membership");
     expect(planEnvelope(envelope({ ...meta, instanceId: null, event: "UserDeactivated", resourceType: "account" }), ctx).kind).toBe("deactivated");
     expect(planEnvelope(envelope({ ...meta, event: "InstanceDirectoryChanged", resourceType: "users" }), ctx).keys).toEqual([["users", "i1"]]);
-    expect(planEnvelope(envelope({ ...meta, event: "InstanceDirectoryChanged", resourceType: "access-requests" }), ctx).keys).toEqual([["access-requests-count", "i1"]]);
     expect(planEnvelope(envelope({ ...meta, event: "InstanceDirectoryChanged", resourceType: "note" }), ctx).kind).toBe("ignore");
     expect(planEnvelope(envelope({ event: "ResourceUpdated", resourceType: "users" }), ctx).kind).toBe("ignore");
   });

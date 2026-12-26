@@ -13,9 +13,7 @@ import "./styles/base.css";
 import "./styles/layout.css";
 
 import Login from "./components/auth/Login";
-import RequestAccess from "./components/auth/RequestAccess";
 import NotFoundPage from "./pages/NotFoundPage";
-import CheckoutPage from "./pages/CheckoutPage";
 import SetPasswordPage from "./pages/SetPasswordPage";
 import InstancePickerPage from "./pages/InstancePickerPage";
 
@@ -28,7 +26,6 @@ const MapPage = lazy(() => import("./pages/MapPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const NotesPage = lazy(() => import("./pages/NotesPage"));
-const WishSearchPage = lazy(() => import("./pages/WishSearchPage"));
 // S05: "this is my device" (any signed-in user; personal, per browser profile).
 const DevicePage = lazy(() => import("./pages/DevicePage"));
 const ChecklistsIndexPage = lazy(() => import("./pages/checklists/ChecklistsIndexPage"));
@@ -73,15 +70,6 @@ function App() {
             </PublicRoute>
           }
         />
-        <Route
-          path="/login/request-access"
-          element={
-            <PublicRoute>
-              <RequestAccess />
-            </PublicRoute>
-          }
-        />
-        <Route path="/checkout/:hash" element={<CheckoutPage />} />
         <Route path="/set-password/:token" element={<SetPasswordPage />} />
         <Route
           path="/select-instance"
@@ -147,14 +135,6 @@ function App() {
             element={
               <RequirePermission permission="map.view">
                 <MapPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="wish-search"
-            element={
-              <RequirePermission permission="wish.view">
-                <WishSearchPage />
               </RequirePermission>
             }
           />

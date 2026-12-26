@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Geocoding proxy to our own Photon instance (G1, K23). `events.manage` only (security.yaml), instance verified
+ * Geocoding proxy to the public Nominatim (OpenStreetMap). `events.manage` only (security.yaml), instance verified
  * by InstanceRequestListener. Responses are `no-store` (NoStoreResponseSubscriber) and say nothing about the
  * cache (GEO-35). The client never learns which geocoder answers (GEO-P08).
  */
@@ -45,14 +45,13 @@ final class GeocodeController extends AbstractAppController
     public function __construct(
         private readonly GeocodingService $geocoding,
         private readonly GeocodeQueryParser $parser,
-        private readonly GeocodingSettings $settings,
     ) {
     }
 
     #[Route('/search', name: 'search', methods: ['GET'])]
     #[OA\Get(
-        summary: 'Address search (autocomplete)',
-        description: 'Up to 5 places for a free-text query (Poland). Send after a 300 ms debounce, from 3 characters, one request in flight per field. Limits: 60/min and 2000/day per user, 20000/day per instance, 90/min per IP; cache hits count.',
+        summary: 'Address search',
+        description: 'Up to 5 places for a free-text query. Send only on an explicit user action (Enter or button), never while typing (usage policy of the upstream OSM service). The application sends at most 1 upstream request per second (else 503 with Retry-After). Limits: 60/min and 2000/day per user, 20000/day per instance, 90/min per IP; cache hits count.',
     )]
     #[OA\Parameter(name: 'q', in: 'query', required: true, description: 'Text, 3-100 characters after normalization, at most 10 words of at most 40 characters each, at least 2 letters or digits; longer is 400 query_too_long.', schema: new OA\Schema(type: 'string', minLength: 3, maxLength: 100))]
     #[OA\Parameter(name: 'lang', in: 'query', required: false, schema: new OA\Schema(type: 'string', default: 'pl', enum: ['pl', 'en']))]
@@ -75,7 +74,7 @@ final class GeocodeController extends AbstractAppController
     #[Route('/reverse', name: 'reverse', methods: ['GET'])]
     #[OA\Get(
         summary: 'Place at a point',
-        description: 'The nearest place within 1 km, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 90/min per IP; cache hits count.',
+        description: 'The place at the point, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 90/min per IP; cache hits count.',
     )]
     #[OA\Parameter(name: 'lat', in: 'query', required: true, description: 'Decimal degrees, rounded to 5 decimals.', schema: new OA\Schema(type: 'number', maximum: 90, minimum: -90))]
     #[OA\Parameter(name: 'lon', in: 'query', required: true, schema: new OA\Schema(type: 'number', maximum: 180, minimum: -180))]
@@ -133,7 +132,7 @@ final class GeocodeController extends AbstractAppController
     }
 
     /**
-     * G1-S08: an expected 503 (switched off, Photon unavailable) is answered here instead of going through the kernel
+     * G1-S08: an expected 503 (switched off, geocoder unavailable) is answered here instead of going through the kernel
      * exception path, which logs every 5xx as CRITICAL/ERROR per user request (alert noise, log flooding). The
      * service has already logged it at info/warning level. Every other problem (400, 429) takes the usual path.
      */
@@ -157,13 +156,12 @@ final class GeocodeController extends AbstractAppController
         );
     }
 
-    /** @return array{attribution: string, attributionUrl: string, datasetVersion: string} */
+    /** @return array{attribution: string, attributionUrl: string} */
     private function meta(): array
     {
         return [
             'attribution'    => GeocodingSettings::ATTRIBUTION,
             'attributionUrl' => GeocodingSettings::ATTRIBUTION_URL,
-            'datasetVersion' => $this->settings->datasetVersion(),
-        ];
+            ];
     }
 }

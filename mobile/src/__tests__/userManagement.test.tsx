@@ -1,6 +1,5 @@
 /**
- * F3b: user list filters (role/status), "Resend invitation" and the pending
- * access request counter.
+ * F3b: user list filters (role/status), "Resend invitation".
  */
 import React from "react";
 import { Alert } from "react-native";
@@ -26,7 +25,6 @@ jest.mock("../api/api", () => ({
   default: {
     getUsers: jest.fn(),
     getAccessSettings: jest.fn(),
-    getAccessRequestCount: jest.fn(),
     resendInvite: jest.fn(),
   },
 }));
@@ -42,15 +40,9 @@ beforeEach(() => {
   mockActorPerms = undefined;
   mocks.getUsers.mockResolvedValue({ items: [invited, active], pagination: { totalPages: 1 } });
   mocks.getAccessSettings.mockResolvedValue({ roles: ["ROLE_USER", "ROLE_ADMIN"] });
-  mocks.getAccessRequestCount.mockResolvedValue({ pending: 2 });
 });
 
 describe("UserManagementScreen (F3b)", () => {
-  it("shows the pending access request counter", async () => {
-    render(<UserManagementScreen />);
-    await screen.findByText("Pending access requests: 2");
-  });
-
   it("offers resend only for invited users and confirms the result", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     mocks.resendInvite.mockResolvedValue({ message: "ok" });

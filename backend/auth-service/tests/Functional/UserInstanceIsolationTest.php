@@ -10,7 +10,7 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * P1 from W2: user management in auth must not leak users across instances (K4),
- * and invitations / access requests are published as K5 events with the instance.
+ * and invitations are published as K5 events with the instance.
  */
 final class UserInstanceIsolationTest extends AuthWebTestCase
 {

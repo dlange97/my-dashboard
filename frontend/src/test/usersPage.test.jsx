@@ -17,7 +17,6 @@ const apiMock = vi.hoisted(() => ({
   deleteUser: vi.fn(),
   getAccessSettings: vi.fn(),
   resendInvite: vi.fn(),
-  getAccessRequestCount: vi.fn(),
 }));
 
 vi.mock("../api/api", () => ({ default: apiMock }));
@@ -56,7 +55,6 @@ beforeEach(() => {
   auth.actorPermissions = undefined;
   serverUsers = [...USERS];
   apiMock.getUsers.mockImplementation(async () => ({ items: serverUsers, pagination: { page: 1, perPage: 20, total: serverUsers.length, totalPages: 1 } }));
-  apiMock.getAccessRequestCount.mockResolvedValue({ pending: 0 });
   apiMock.getUserById.mockImplementation(async (id) => ({ ...serverUsers.find((u) => u.id === id), permissions: ["todos.view"] }));
   apiMock.getAccessSettings.mockResolvedValue({
     roles: ["ROLE_ADMIN", "ROLE_USER", "ROLE_FAMILY"],
@@ -145,20 +143,6 @@ describe("UsersPage", () => {
     await waitFor(() =>
       expect(apiMock.getUsers).toHaveBeenLastCalledWith(expect.objectContaining({ role: "ROLE_FAMILY", status: "invited" })),
     );
-  });
-
-  it("shows the pending access requests banner only with a management permission", async () => {
-    apiMock.getAccessRequestCount.mockResolvedValue({ pending: 2 });
-    renderAt();
-    expect(await screen.findByText(/2 access requests/)).toBeInTheDocument();
-  });
-
-  it("does not ask for the access request count without users.create or users.assign_roles", async () => {
-    auth.permissions = ["users.view"];
-    renderAt();
-    await screen.findByRole("table");
-    expect(apiMock.getAccessRequestCount).not.toHaveBeenCalled();
-    expect(screen.queryByText(/access request/)).not.toBeInTheDocument();
   });
 
   describe("resend invitation", () => {

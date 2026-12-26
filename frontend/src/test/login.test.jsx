@@ -1,17 +1,15 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import Login from "../components/auth/Login";
-import RequestAccess from "../components/auth/RequestAccess";
 import { ApiError } from "../api/api";
 import { safeReturnTo } from "../utils/returnTo";
 
 const authState = vi.hoisted(() => ({ sessionNotice: null }));
 const loginMock = vi.fn();
 const apiLoginMock = vi.fn();
-const requestAccessMock = vi.fn();
 
 vi.mock("../context/AuthContext", () => ({
   SESSION_NOTICE_EXPIRED: "expired",
@@ -27,7 +25,6 @@ vi.mock("../api/api", async (importOriginal) => ({
   ...(await importOriginal()),
   default: {
     login: (...args) => apiLoginMock(...args),
-    requestAccess: (...args) => requestAccessMock(...args),
   },
 }));
 
@@ -41,7 +38,6 @@ function renderAt(path) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/login/request-access" element={<RequestAccess />} />
         <Route path="*" element={<Where />} />
       </Routes>
     </MemoryRouter>,
@@ -54,7 +50,6 @@ describe("Login", () => {
     authState.sessionNotice = null;
     loginMock.mockReset().mockResolvedValue({});
     apiLoginMock.mockReset().mockResolvedValue({ user: { id: 1 } });
-    requestAccessMock.mockReset().mockResolvedValue({ message: "ok" });
   });
 
   it("explains an expired session, pre-fills the e-mail and focuses the password", () => {
@@ -105,21 +100,5 @@ describe("Login", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.getByLabelText("Password")).toHaveFocus();
-  });
-
-  it("sends an access request from its own page and confirms it", async () => {
-    const user = userEvent.setup();
-    renderAt("/login");
-    await user.click(screen.getByRole("link", { name: "No account? Request access" }));
-    // jsdom host is "localhost": no subdomain, so the workspace field is shown (K9).
-    await user.type(screen.getByLabelText("Workspace name (subdomain)"), "acme");
-    await user.type(screen.getByLabelText("Email"), "user@example.com");
-    await user.type(screen.getByLabelText("First name (optional)"), "Jan");
-    await user.click(screen.getByRole("button", { name: "Send request" }));
-
-    await waitFor(() => expect(requestAccessMock).toHaveBeenCalledTimes(1));
-    expect(requestAccessMock).toHaveBeenCalledWith(expect.objectContaining({ email: "user@example.com", subdomain: "acme" }));
-    expect(screen.getByRole("status")).toHaveTextContent("user@example.com");
-    expect(screen.getByRole("link", { name: /Back to sign in/ })).toHaveAttribute("href", "/login");
   });
 });

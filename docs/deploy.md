@@ -208,6 +208,19 @@ dc exec auth-php php bin/console app:platform:revoke operator@twoja-domena.pl   
 - Dev: `./dev.sh up` nadaje `platform.manage` kontu `DEV_ADMIN_EMAIL` (komenda `app:create-test-user --platform`, istnieje tylko w `APP_ENV=dev|test`, w obrazie prod jej nie ma).
 - Nowe uprawnienie `integrations.manage` (zarządzanie integracjami AI instancji) ma domyślnie tylko rola Administrator; migracja `Version20261216000001` dopisuje je do zapisanej definicji `ROLE_ADMIN` (down usuwa).
 
+### 3.7. Nowa instalacja: pierwsza instancja
+
+Nie ma publicznej rejestracji. Po pierwszych migracjach, z konsoli serwera:
+
+```bash
+dc exec auth-php php bin/console app:create-instance --name "Dom" --subdomain app --email <e-mail>   # hasło (min. 12 znaków) z ukrytego promptu
+dc exec auth-php php bin/console app:platform:grant <e-mail>                                          # 3.6
+```
+
+Kolejne osoby dodajesz w aplikacji (Użytkownicy, zaproszenie).
+
+**Po usunięciu zaproszeń zakupowych i wniosków o dostęp:** tabele `auth.checkout_invite` i `auth.access_request` zostają z danymi (Doctrine je pomija, `doctrine.yaml` `schema_filter`). `access_request` zawiera dane osób bez kont i nie jest już czyszczona automatycznie: jeśli jej nie potrzebujesz, usuń zawartość ręcznie po kopii zapasowej.
+
 ## 4. Monitoring
 
 - **Logi:** JSON na stderr, w każdym rekordzie `extra.request_id`. To samo ID jest w nagłówku odpowiedzi `X-Request-Id`, w access logu nginx (`request_id`) i w logach konsumenta (`notification-worker`). Śledzenie: `dc logs --since 1h | grep <request_id>`.
@@ -286,7 +299,7 @@ Wymagania dla operatora:
 
 Wszystkie transporty (`async` w auth/dashboard/events/notification i `failed` w notification) używają `MyDashboard\Shared\Messenger\AllowListedMessageSerializer`:
 - wiadomości są JSON-em (nagłówek `type` = klasa wiadomości, stemple retry/failure jako nagłówki JSON); `unserialize()` nie jest wołane;
-- klasa wiadomości musi być na liście dozwolonych danego serwisu (`messenger.yaml`: `AccessRequested`, `ResourceShared`, `UserInvited`), nieznane stemple są odrzucane, a wiadomość z nieznaną klasą lub treścią w formacie PHP (`O:...`) jest odrzucana (`MessageDecodingFailedException`; broker kasuje taką wiadomość, a komenda `messenger:consume` kończy się i kontener startuje ponownie dzięki `restart: unless-stopped`). Alarmuj na powtarzające się restarty `notification-worker`;
+- klasa wiadomości musi być na liście dozwolonych danego serwisu (`messenger.yaml`: `ResourceShared`, `UserInvited`), nieznane stemple są odrzucane, a wiadomość z nieznaną klasą lub treścią w formacie PHP (`O:...`) jest odrzucana (`MessageDecodingFailedException`; broker kasuje taką wiadomość, a komenda `messenger:consume` kończy się i kontener startuje ponownie dzięki `restart: unless-stopped`). Alarmuj na powtarzające się restarty `notification-worker`;
 - **Broker i utrata wiadomości (W6-05):** wiadomość odrzucona przez serializer jest kasowana w RabbitMQ (reject bez requeue, brak kolejki martwych listów) i kończy proces konsumenta. Zagrożenie dotyczy tylko kogoś z poświadczeniami brokera (port niepublikowany w prod): może wielokrotnie restartować `notification-worker` (DoS powiadomień) i gubi zdarzenia. Wymagania operacyjne: dane RabbitMQ tylko w `.env.prod` i tylko dla serwisów, alert na powtarzające się restarty `notification-worker`, a ewentualny dead-letter exchange dla kolejki `messages` to osobne zadanie (backlog).
 - `framework.messenger.serializer.default_serializer` też jest JSON-owy, więc nowy transport bez jawnego serializera nie wróci do PHP.
 
@@ -300,7 +313,7 @@ Test kontraktowy: `notification-service/tests/Messenger/AllowListedMessageSerial
 
 ### 7.5. Pula PHP-FPM a synchronizacja checklist (C-backend-fix2, N1)
 
-**Stan w obrazie prod** (`backend/docker/php/conf.d/fpm-prod.conf`, wspólny dla 5 serwisów PHP; Photon ma własny obraz): `pm = dynamic`, `pm.max_children = 10`, `start 4 / spare 2–6`, `pm.max_requests = 1000`, `request_terminate_timeout = 60s` (nowe). Dev używa domyślnego `www.conf` obrazu (`max_children = 5`), więc pomiary z dev są pesymistyczne.
+**Stan w obrazie prod** (`backend/docker/php/conf.d/fpm-prod.conf`, wspólny dla 5 serwisów PHP): `pm = dynamic`, `pm.max_children = 10`, `start 4 / spare 2–6`, `pm.max_requests = 1000`, `request_terminate_timeout = 60s` (nowe). Dev używa domyślnego `www.conf` obrazu (`max_children = 5`), więc pomiary z dev są pesymistyczne.
 
 **Limity `/dashboard/checklists/sync`** (w kodzie, nie w FPM):
 - jedna synchronizacja naraz na użytkownika (Symfony Lock, nieblokujący), druga dostaje 429 `sync_in_progress`;
@@ -324,106 +337,31 @@ Workery czekają głównie na MySQL, więc `max_children` może przekraczać lic
 - Po restarcie kontenera liczniki limitów startują od zera (tmpfs, zob. 7.3), dobowa kwota również.
 - Monitoring: odsetek 429 `sync_in_progress` i `rate_limited` w logach nginx/aplikacji. Stały wysoki odsetek `sync_in_progress` u jednego użytkownika oznacza klienta, który nie czeka na `Retry-After`.
 
-## 8. Geokodowanie: własny Photon (G1)
+## 8. Geokodowanie: publiczny Nominatim (OpenStreetMap)
 
-Proxy `GET /events/geocode/search` (podpowiedzi) i `GET /events/geocode/reverse` w events-service odpytuje **własną** instancję [Photon](https://github.com/komoot/photon) 1.3.0 z danymi OpenStreetMap dla Polski. Adresy i współrzędne nie opuszczają naszych serwerów. Model zagrożeń: `worker/2026-12-24-model-zagrozen-photon-addendum.md` (GEO-P01…P34).
+Proxy `GET /events/geocode/search` i `GET /events/geocode/reverse` w events-service odpytuje publiczny serwer `https://nominatim.openstreetmap.org`. Klienci (web, mobile) nigdy nie łączą się z nim bezpośrednio. Działa bez kroków ręcznych (dev i prod), nie ma osobnych kontenerów ani indeksu.
 
-### 8.1. Architektura i izolacja
+**Prywatność:** treść wyszukiwania i współrzędne z mapy trafiają do fundacji OpenStreetMap, z adresem IP naszego serwera (bez danych użytkownika). Wcześniej zostawały u nas; to świadoma zmiana przy 2–5 użytkownikach.
 
-| Element | Ustawienie |
+### 8.1. Zasady korzystania (https://operations.osmfoundation.org/policies/nominatim/)
+
+| Zasada | Jak jest spełniona |
 |---|---|
-| Sieci `geo` i `geo_client` | obie `internal: true` (brak wyjścia do internetu). `geo`: tylko `photon` i `photon-gateway`; `geo_client`: tylko `events-php` i `photon-gateway` (tam bramka ma alias `photon`, więc `GEOCODING_URL=http://photon:2322` się nie zmienia). Photon nie dzieli sieci z events-php, więc nie dosięgnie FastCGI `events-php:9000` (G1-S04). Inne kontenery (nginx, frontend, pozostałe `*-php`, MySQL, RabbitMQ) nie widzą Photona |
-| `photon-gateway` | jedyne wejście do Photona: przekaźnik TCP (nginx `stream`, bez bloku `http`, bez access logu, `error_log crit`, `docker/photon/gateway.conf`); `nginxinc/nginx-unprivileged:1.27-alpine` przypięty digestem, UID 101, `read_only`, `cap_drop: ALL`, `no-new-privileges`, 64 MiB, `cpus 0.25`, `pids_limit 32`; healthcheck idzie przez bramkę do `/status` Photona |
-| `photon` | obraz `docker/photon/Dockerfile` (Temurin 21 JRE przypięty digestem, JAR przypięty SHA-256, bez plików SUID/SGID), UID 10001, `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, `mem_limit 3g`, `-Xmx2g`, `cpus 1.5`, `pids_limit 512`, logi `json-file` 10m×3; **bez `ports:`**; `serve` bez CORS, bez `/nominatim-update`, bez metryk, `-max-results 5`, `-query-timeout 1` (miękki limit wyszukiwania w OpenSearch, zob. 8.5); osadzony OpenSearch (9201, 9300) tylko na loopbacku; logi `WARN` (bez treści zapytań, `docker/photon/log4j2.xml`). Healthcheck z rozgrzewką: po starcie `healthy` dopiero po 5 zapytaniach kontrolnych (G1-S01, G1-R01), potem co 5 min rozgrzewka okresowa (4 zapytania) |
-| `photon-import` | zadanie jednorazowe (profil `geo-import`, nigdy przez `up`), jedyny kontener Photona z wyjściem do internetu (sieć `photon_egress`) |
-| Dane | wolumen nazwany `photon_data`: `/data/releases/<release>`, `/data/current` → serwowany katalog, `/data/download` (zrzut, usuwany przez `prune`). Bez bind mounta ścieżek Windows |
-| events-php | **bez** `depends_on: photon`; `/events/ready` nie sprawdza Photona; Photon niedostępny = 503 `geocoding_unavailable` tylko na dwóch trasach |
-| Logi | proxy loguje endpoint, hit/miss, długość zapytania, wynik, czas; nigdy treści zapytania ani współrzędnych; nginx zastępuje query `/events/geocode/*` przez `[redacted]` (`snippets/geocode-log.conf`, także pisownie niekanoniczne jak `/events//geocode/...`), a w lokalizacji `/events/geocode/` `error_log` ma poziom `crit` (błąd upstreamu nie zapisze linii żądania z `q`, G1-S06). 503 `geocoding_disabled` to `info`, 503 `geocoding_unavailable` to `warning` (`geocoding.request`), a nie CRITICAL na każde żądanie |
+| Bez autocomplete | web i mobile wysyłają zapytanie tylko po Enter albo przycisku „Szukaj adresu”, nigdy w trakcie pisania |
+| Maks. 1 żądanie/s dla całej aplikacji | token bucket w events-php (parametr `geocoding.upstream_rate_per_second: 1`), 1 żądanie w locie; nadmiar dostaje 503 `geocoding_unavailable` z `Retry-After`. Limit jest per kontener: przy drugiej replice events-php potrzebny jest współdzielony store |
+| Cache | tabela `geocode_cache` (events DB), klucz HMAC-SHA256 bez danych użytkownika, TTL 7 dni (puste 1 h), wpis ≤ 4 KiB; `app:geocoding:prune-cache` codziennie 03:40 |
+| Identyfikacja | User-Agent aplikacji z kontaktem z `GEOCODING_OPERATOR_CONTACT`. **Ustaw go** (e-mail albo URL operatora) |
+| Atrybucja | odpowiedź niesie `attribution` i `attributionUrl` (© OpenStreetMap contributors, ODbL), klient pokazuje je przy wynikach |
 
-Dev: profil `geo` (`photon` + `photon-gateway`) jest domyślnie wyłączony i `GEOCODING_ENABLED=false` (503 `geocoding_disabled`). Prod: `photon` i `photon-gateway` działają stale (ten sam host, D-P3), `GEOCODING_ENABLED` domyślnie `true` (wyłącznik awaryjny: `false`). Obraz Photona z rejestru przypnij digestem: `PHOTON_IMAGE=<rejestr>/photon@sha256:...` (domyślnie `${IMAGE_REGISTRY}/photon:1.3.0`).
+Serwis jest darmowy i bez gwarancji. Odpowiedź 403 albo 429 od niego otwiera bezpiecznik od razu (log `geocoding.circuit_open`); aplikacja działa dalej, miejsce można wpisać ręcznie albo wskazać na mapie.
 
-**Ryzyko przyjęte (G1-S04, W10-03):** pozostałe kontenery w sieci `mydashboard` nadal mogą otworzyć FastCGI dowolnego `*-php:9000`. Photon jest od tego odcięty bramką. Pełne rozwiązanie (osobna sieć backend dla FPM albo `listen.allowed_clients` przy stałych adresach IPAM) należy do W10-03.
+### 8.2. Konfiguracja
 
-### 8.2. Pierwsze uruchomienie
+Wartości domyślne są w `docker-compose.yml`, opis w `.env.example`. `GEOCODING_ENABLED=false` to wyłącznik awaryjny (503 `geocoding_disabled`). Inny serwer zgodny z API Nominatim: `GEOCODING_URL` i `GEOCODING_ALLOWED_HOSTS` (dozwolone porty 443 i 8080). `GEOCODING_CACHE_KEY_SECRET`: min. 32 znaki albo pusty (wtedy klucz z `APP_SECRET`).
 
-Wymagania: min. **20 GB** wolnego miejsca w miejscu wolumenów Dockera (skrypt sprawdza to przed importem), ok. 5,5 GB RAM dla zadania importu (zmierzone 4 GB) i 3 GB dla `photon`; import nie równolegle z ciężkim I/O (8.6). `vm.max_map_count` nie jest wymagane (osadzony OpenSearch działa jako węzeł lokalny, a Docker Desktop i tak ma 262144).
+Limity na użytkownika: search 60/min i 2000/dobę, reverse 30/min i 500/dobę; instancja 20 000/dobę; IP 90/min. Logi proxy zawierają endpoint, hit/miss, długość zapytania i czas, nigdy treść ani współrzędne; nginx zastępuje query `/events/geocode/*` przez `[redacted]` (`snippets/geocode-log.conf`).
 
-```bash
-# Dev (prod: dc = docker compose -f docker-compose.yml -f docker-compose.prod.yml)
-docker compose --profile geo-import build photon-import
-docker compose --profile geo-import run --rm photon-import        # pobranie, weryfikacja, import, test dymny, przełączenie
-docker compose --profile geo up -d photon photon-gateway           # prod: dc up -d photon photon-gateway
-# .env: GEOCODING_ENABLED=true (dev), GEOCODING_DATASET_VERSION=release-YYMMDD, potem:
-docker compose up -d events-php
-docker compose --profile geo-import run --rm photon-import status
-```
-
-Skrypt `docker/photon/import.sh` (w obrazie jako `photon-import`):
-1. czyta `docker/photon/dataset.lock` (parsowany, nigdy `source`): przypięty snapshot `photon-dump-poland-release-YYMMDD` (nigdy `latest` ani `master-*`);
-2. sprawdza wolne miejsce (≥ 20 GB);
-3. pobiera `https://download1.graphhopper.com/public/europe/poland/<snapshot>.jsonl.zst` (`curl --proto '=https' --tlsv1.2`);
-4. weryfikuje: MD5 z pliku `.md5` serwera (błąd transmisji), **SHA-256 z `dataset.lock`** (pusty = trust on first use: zapisuje hash, rozmiar i datę do `dataset.lock`; przegląd i commit pliku), rozmiar ±10% poprzedniego snapshotu, `zstd -t`;
-5. importuje do **nowego** katalogu `/data/releases/<release>` (`-languages pl,en -country-codes pl`);
-6. test dymny prywatnym Photonem na `127.0.0.1`: `/status`, „Kraków”, „Warszawa”, reverse w Warszawie, `limit=50` daje ≤ 5 wyników;
-7. dopiero wtedy przełącza `/data/current` (atomowa zmiana dowiązania). Działający `photon` serwuje stary katalog do restartu.
-
-### 8.3. Aktualizacja danych co miesiąc (D-P2)
-
-Snapshoty GraphHopper są tygodniowe; aktualizujemy raz w miesiącu (lub wcześniej przy zgłoszeniach braków).
-
-1. Sprawdź listę: `https://download1.graphhopper.com/public/europe/poland/` i wybierz najnowszy `photon-dump-poland-release-YYMMDD.jsonl.zst` (linia `0.7.x - 1.x`, zgodna z Photonem 1.x).
-2. W `docker/photon/dataset.lock`: `PHOTON_DATASET=photon-dump-poland-release-YYMMDD`, **wyczyść** `PHOTON_DATASET_SHA256=` (zostaw `PHOTON_DATASET_SIZE` poprzedniego snapshotu: kontrola ±10%).
-3. `dc --profile geo-import run --rm photon-import` (działający `photon` obsługuje ruch dalej). Przy braku RAM na hoście najpierw `dc stop photon` (geokodowanie odpowiada wtedy 503, reszta aplikacji działa).
-4. Przejrzyj zmieniony `dataset.lock` (nowy SHA-256, data) i zacommituj go.
-5. `dc up -d --force-recreate photon`, poczekaj na `healthy` (`dc ps photon`). Healthcheck sam rozgrzewa indeks (5 zapytań kontrolnych: Kraków, Warszawa, reverse i dwa długie zapytania po 12 słów, które rozgrzewają ścieżkę fuzzy) i dopiero wtedy zgłasza `healthy`. Potem co 5 min (znacznik `/tmp/.photon-warm` starszy niż 300 s) wykonuje rozgrzewkę okresową: oba długie zapytania i 2 z 8 rotacyjnych. Jej niepowodzenie nie zmienia stanu `healthy`, następny healthcheck próbuje ponownie (G1-R01: po ok. 11 h bezczynności pierwsze zapytania znów były wolne). Bez rozgrzewki pierwsze zapytania po starcie przekraczają limit czasu (G1-S01). Do tego czasu proxy odpowiada 503 `geocoding_unavailable`, a timeouty od kilku użytkowników mogą na 30 s otworzyć bezpiecznik.
-6. `.env.prod`: `GEOCODING_DATASET_VERSION=release-YYMMDD`, potem `dc up -d --no-deps events-php` (nowa wersja w kluczu cache = stare wyniki nie są już używane; `app:geocoding:prune-cache` usuwa je codziennie).
-7. Kontrola: `/events/geocode/search?q=Kraków` z tokenem `events.manage` daje 200 i `datasetVersion` = nowy release.
-8. `dc --profile geo-import run --rm photon-import prune` usuwa stare katalogi i pobrany zrzut.
-
-Wersja Photona lub obraz bazowy: PR zmieniający `PHOTON_VERSION` **i** `PHOTON_SHA256` w Dockerfile (hash z GitHub Releases, wydania nie są niezmienne), Dependabot podbija digest Temurin 21. Job CI `photon` buduje obraz, odrzuca błędny SHA-256 i skanuje obraz z JAR-em (Trivy, blokuje krytyczne z poprawką). Ten sam skan działa co tydzień niezależnie od zmian (`.github/workflows/photon-scan.yml`, poniedziałek 05:17 UTC), więc nowe CVE i wygasły wyjątek wychodzą w ciągu tygodnia. Wyjątki są tylko w `docker/photon/trivyignore.yaml`: każdy z uzasadnieniem dla naszej topologii i z `expired_at` najwyżej 30 dni, a przy comiesięcznej aktualizacji trzeba je przejrzeć. Stan na 2026-12-24: 2 krytyczne podatności TLS w JAR-ze (netty-handler CVE-2026-75595, httpclient5 CVE-2026-71290), zaakceptowane przez security-engineer do 2027-01-23. Warunki: netty i klient httpclient5 obsługują tylko loopback osadzonego OpenSearch bez TLS (9201 i 9300 tylko na `127.0.0.1`, sprawdza to `docker/photon/test-isolation.sh`), Photon jest tylko w `geo`, skan działa co tydzień. Wyjątki tracą ważność, jeśli Photon dostanie TLS lub mTLS albo zostanie przeniesiony na inny host. Do tego 14 wysokich w bibliotekach i 2 wysokie w systemie (tylko raport). Nowa wersja Photona może wymagać nowego importu (zgodność zrzutu sprawdza test dymny).
-
-### 8.4. Atrybucja i licencje
-
-- Dane: **© OpenStreetMap contributors, ODbL 1.0** (`https://www.openstreetmap.org/copyright`). API zwraca `attribution` i `attributionUrl` przy każdym wyniku, a klient pokazuje je przy liście podpowiedzi; atrybucja jest też na stronie „O aplikacji” i w polityce prywatności (G2/G3). Indeksu ani zrzutu **nie** udostępniamy publicznie (share-alike dotyczyłby redystrybucji bazy); pojedyncze współrzędne zapisane w wydarzeniach to użycie wyników.
-- Photon: Apache-2.0 (`/opt/photon/NOTICE` w obrazie).
-
-### 8.5. Limity, cache i monitoring
-
-| Mechanizm | Wartość (zmienna) |
-|---|---|
-| Limit na użytkownika w instancji, liczony przed cache (trafienia też) | search 60/min i 2000/dobę, reverse 30/min i 500/dobę (`GEOCODING_SEARCH_*`, `GEOCODING_REVERSE_*`). Kolejność od najwęższego: IP → użytkownik/min → użytkownik/dobę → instancja/dobę, a pierwsza odmowa przerywa sprawdzanie, więc żądanie odrzucone dla użytkownika nie zużywa budżetu instancji (G1-S02) |
-| Koszt zapytania | `q` maks. 100 znaków, 10 słów (od G1-R01, wcześniej 12), 40 znaków na słowo; więcej daje 400 `query_too_long`. Koszt w Photonie rośnie z długością i liczbą słów (G1-S01). Pomiar G1-R01 (2026-12-25, rozgrzany indeks, pojedyncze zapytania po kolei przez bramkę, 320 zapytań w 24 kształtach): p50 312 ms, p95 624 ms, p99 708 ms, maks. 775 ms. Najgorszy kształt (powtarzane rzadkie słowa z diakrytykami): 8 słów do 804 ms, 10 do 859 ms, 12 do 1077 ms; tuż po starcie 1,2–1,4 s, stąd 10 słów i mocniejsza rozgrzewka |
-| Na instancję / na IP | 20 000/dobę (`GEOCODING_INSTANCE_PER_DAY`), 90/min (`GEOCODING_IP_PER_MINUTE`; poniżej ogólnego limitera `api` 100/min na IP, więc samo geokodowanie nie zużyje całego budżetu API adresu) |
-| Do Photona (tylko missy) | token bucket 20/s (`GEOCODING_UPSTREAM_RATE_PER_SECOND`), maks. 4 w locie (`GEOCODING_MAX_CONCURRENCY`), timeout klienta 1,5 s bezczynności / 2 s łącznie. `-query-timeout 1` w Photonie to **miękki** limit fazy wyszukiwania OpenSearch: po jego przekroczeniu OpenSearch zwraca wyniki częściowe z HTTP 200, a nie przerywa zapytania. Limit nie obejmuje przepisania zapytania fuzzy, fazy fetch, rerankingu ani drugiego, łagodniejszego zapytania, które Photon wysyła przy 0 trafieniach, więc całe żądanie może trwać dłużej (zmierzone 3880 ms przy 200 po długiej bezczynności). Twardą granicą jest timeout klienta, odpowiedź ≤ 32 KiB, bez przekierowań |
-| Bezpiecznik | 5 kolejnych błędów twardych (transport, 5xx, zła odpowiedź) → 30 s bez wywołań. Timeouty liczone osobno: ≥ 10 w 30 s od **co najmniej 2 różnych instancji**, więc jedna instancja nie wyłączy geokodowania innym (G1-S01, G1-R01). Jeden wywołujący (instancja + użytkownik) dokłada najwyżej 3 timeouty w oknie; przy trzecim dostaje karę 60 s (429 `rate_limited` z `Retry-After`, bez wywołania Photona, log `outcome=timeout_penalty`). Zamknięcie obwodu czyści listę timeoutów. Log `geocoding.circuit_open` z `cause` (ostrzeżenie) |
-| Cache wyników | tabela `geocode_cache` (events DB), klucz HMAC-SHA256 bez danych użytkownika (`GEOCODING_CACHE_KEY_SECRET`, min. 32 znaki: ustawiony krótszy to błąd konfiguracji, czyli 503 i log `geocoding.misconfigured` (G1-S10); pusty oznacza klucz wyprowadzony z `APP_SECRET`), wspólny dla instancji, TTL 7 dni / 1 h dla pustych, wpis ≤ 4 KiB; `app:geocoding:prune-cache` codziennie 03:40, górna granica `GEOCODING_CACHE_MAX_ENTRIES` (200 000; przekroczenie = log `geocoding.cache_limit_reached`) |
-
-Stan limiterów, bezpiecznika i semafora jest per kontener (cache plikowy w tmpfs, `flock`): przy więcej niż jednej replice events-php potrzebny jest współdzielony store (Redis/DBAL), inaczej limity mnożą się przez liczbę replik.
-
-Monitoring: zajętość wolumenu `photon_data` (alarm 80%, TP7), restarty kontenera `photon` (OOM: `-XX:+ExitOnOutOfMemoryError`), logi `geocoding.circuit_open`, `geocoding.misconfigured`, `geocoding.cache_limit_reached`.
-
-### 8.6. Pomiary pierwszego importu (dev, 2026-12-24)
-
-Środowisko: Docker Desktop (WSL2), 8 CPU, 7,6 GiB RAM dla VM, dysk danych Dockera na zewnętrznym SSD USB. Photon 1.3.0, snapshot `photon-dump-poland-release-261220` (856 076 927 B, 10 339 296 dokumentów).
-
-| Pomiar | Wynik |
-|---|---|
-| Pobranie zrzutu | ok. 5,5 min (0,86 GB); MD5 serwera i SHA-256 z `dataset.lock` zgodne, `zstd -t` OK |
-| Czas importu (`-j 1`, sterta 3g) | **2045 s (34 min)**, ok. 5100 dok./s |
-| Szczyt RAM kontenera importu | **3,97 GiB** (limit 5,5 GiB) |
-| Rozmiar indeksu | **2,9 GB** (`/data/releases/release-261220`) + 0,82 GB zrzutu do `prune` |
-| Zgodność snapshotu z Photonem 1.3.0 | tak: import bez błędów mapowania, test dymny OK |
-| Start `photon` do `healthy` | ok. 18 s; RAM w spoczynku ok. 0,4 GiB (limit 3 GiB, `-Xmx2g`) |
-| `lang=pl` | działa: „Polska”, „województwo małopolskie” |
-| Logowanie zapytań przez Photona (GEO-P24) | **nie**: `log4j2.xml` (root WARN), sprawdzone sentinelem w `docker/photon/test-isolation.sh` |
-| `vm.max_map_count` (WSL2) | 262144, bez zmian na hoście |
-
-Uwagi z importu:
-- Photon ma wpisany na stałe **timeout 30 s** na żądanie bulk do osadzonego OpenSearch, a ponawia tylko odpowiedzi 429. Trzy pierwsze próby (sterta 2g/3g, `-j 2`/`-j 1`) przerwały się na `SocketTimeoutException` przy 1,7–7,25 mln dokumentów, kiedy inne prace jednocześnie mocno obciążały ten sam dysk USB (np. MySQL z testami). Czwarta próba przy spokojnym dysku przeszła. Wniosek: import uruchamiaj na spokojnym hoście, nie równolegle z testami ani buildami. Jeśli przerwie się na `SocketTimeoutException`, po prostu go powtórz: katalog wydania czyści się sam, a `current` się nie zmienia.
-- Domyślne parametry importu to `PHOTON_IMPORT_HEAP=3g`, `PHOTON_IMPORT_THREADS=1` i `PHOTON_IMPORT_MEM_LIMIT=5632m`.
-- JNA nie ładuje biblioteki natywnej, bo `/tmp` jest zamontowany jako `noexec`. To ostrzeżenie jest celowe i nieszkodliwe.
-
-### 8.7. Przed pierwszym wdrożeniem prod: dane lokalizacji wydarzeń (G1-S12)
+### 8.3. Przed pierwszym wdrożeniem prod: dane lokalizacji wydarzeń (G1-S12)
 
 `EventLocationInputNormalizer` odrzuca od teraz kodem 422 nazwę miejsca dłuższą niż 255 znaków lub ze znakami sterującymi (w tym nowymi liniami) oraz współrzędne spoza zakresu, gdy żądanie zawiera `location`. Stare rekordy z takimi wartościami nie dałyby się edytować w kliencie, który zawsze wysyła `location`. Przed wdrożeniem uruchom w bazie `events`:
 
@@ -443,7 +381,7 @@ Wszystkie trzy liczniki muszą być równe 0. Jeśli tak nie jest, popraw dane j
 
 - **Hub** (`mercure`, obraz `docker/mercure`, Mercure 1.1.10 na Caddy, AGPL-3.0 bez zmian w kodzie, K36): tylko sieci `live_edge` (z nginx) i `live_pub` (z `live-publisher`), obie `internal`, bez `ports:`. Uid 65534, `read_only`, `cap_drop: ALL`, transport `local`. Klienci łączą się wyłącznie przez nginx: `GET /.well-known/mercure?match=<temat>` (SSE).
 - **Publikujący** (`live-publisher`, obraz notification, `messenger:consume live`): jedyny kontener z kluczem publikującego. Serwisy wysyłają koperty `LiveChange` przez AMQP (exchange `live`) dopiero po commicie; błąd publikacji nie psuje zapisu.
-- **Token subskrybenta:** `POST /auth/live/token` (auth-php, jedyny kontener z kluczem subskrybenta). Web dostaje ciasteczko `__Host-mercure_access_token` (HttpOnly, Secure, SameSite=Strict, Path=/, 600 s), desktop i mobile (`X-Client-Type`) dostają token w body. Maks. 8 ważnych tokenów na użytkownika (D-L14), 10/min.
+- **Token subskrybenta:** `POST /auth/live/token` (auth-php, jedyny kontener z kluczem subskrybenta). Web dostaje ciasteczko `__Host-mercure_access_token` (HttpOnly, Secure, SameSite=Strict, Path=/, 600 s), desktop i mobile (`X-Client-Type`) dostają token w body. Maks. 30 ważnych tokenów na użytkownika (przeładowania strony biorą nowy token) (D-L14), 10/min.
 - **nginx** (`snippets/mercure-location.conf`): allowlista query (tylko `match=`, ≤ 16, jedyny escape `%2F`), allowlista nagłówków (do huba trafia tylko ciasteczko huba, nigdy `jwt_token`/`refresh_token`), bez buforowania, `limit_conn` 40 na IP i `live_total` 1600, `limit_req` 60/min na IP. Ciasteczko huba jest usuwane z żądań do PHP i SPA.
 - **Budżet połączeń:** `worker_processes 2` × `worker_connections 4096`; strumień SSE zajmuje 2 połączenia nginx, więc 1600 strumieni to ok. 40% budżetu. Hub: `subscription_limits 1600 5 40` (łącznie, na token, na źródło).
 - Pilnują tego: `docker/ci/check-prod-hardening.sh` (skład sieci, klucze, brak portów), `docker/mercure/check-config.sh` (zakazane dyrektywy, różnica prod/dev tylko w nazwie ciasteczka i w deweloperskim originie CORS `http://localhost:3000` dla `tauri dev`, którego prod nie może mieć), `docker/mercure/test-image.sh` (obraz), `docker/nginx/test-prod-conf.sh` (lokalizacja huba).

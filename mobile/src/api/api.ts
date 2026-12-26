@@ -5,7 +5,6 @@ import axios, {
 } from "axios";
 import type {
   AccessSettingsResponse,
-  CheckoutResponse,
   LoginResponse,
   User,
   TodoItem,
@@ -21,8 +20,6 @@ import type {
   RoleDefinition,
   JwtSessionSetting,
   JwtSessionSettingPayload,
-  NotificationTemplate,
-  NotificationTemplateUpdatePayload,
   TranslationEntry,
   PaginatedResponse,
   ShareableUser,
@@ -39,7 +36,6 @@ import type {
   GeocodeReverseResponse,
   GeocodeSearchResponse,
   ProductUpdatePayload,
-  RequestAccessPayload,
   ShoppingCategoryKey,
   SuggestCategoryResponse,
   UserStatus,
@@ -276,8 +272,9 @@ export async function handleResponseError(error: unknown): Promise<AxiosResponse
   const config = axiosError?.config as RetriableConfig | undefined;
   const status = axiosError?.response?.status;
 
-  // L2W-04: a rate-limited read pauses the live refetches for its Retry-After.
-  if (status === 429 && config?.method?.toLowerCase() === "get") {
+  // L2W-04: a rate-limited read pauses the live refetches for its Retry-After. Checklist sync requests
+  // (`expectScope`) are excluded: their limits are their own and the sync engine backs off by itself.
+  if (status === 429 && config?.method?.toLowerCase() === "get" && !config.expectScope) {
     onRateLimited?.((axiosError.response?.headers as Record<string, unknown> | undefined)?.["retry-after"]);
   }
 
@@ -629,8 +626,6 @@ export const api = {
    * neutral message. Mobile has no host subdomain, hence `subdomain` is sent.
    * 422 carries `violations[]` (email, subdomain).
    */
-  requestAccess: (payload: RequestAccessPayload) =>
-    post<{ message?: string }>("/auth/request-access", payload),
   me: () => get<{ user: User }>("/auth/me"),
   /** Hub subscriber token of a token client: in the body, kept in memory only (never stored or logged). */
   getLiveToken: () => post<LiveTokenResponse>("/auth/live/token"),
@@ -696,8 +691,6 @@ export const api = {
       `/auth/users/${userId}/invite/resend`,
     ),
   /** `{ pending }` – needs users.create or users.assign_roles. */
-  getAccessRequestCount: () =>
-    get<{ pending: number }>("/auth/access-requests/count"),
   assignUserRole: (userId: string, role: string) =>
     patch(`/auth/users/${userId}/role`, { role }),
 
@@ -731,13 +724,7 @@ export const api = {
   clearInboxNotifications: () => del("/notification/inbox"),
   markInboxRead: (notificationId: string) =>
     patch<InboxNotification>(`/notification/inbox/${notificationId}/read`),
-  getNotificationTemplate: () =>
-    get<NotificationTemplate>("/notification/settings/template/request-access"),
-  updateNotificationTemplate: (payload: NotificationTemplateUpdatePayload) =>
-    put<NotificationTemplate>(
-      "/notification/settings/template/request-access",
-      payload,
-    ),
+
 
   // ── Translations ────────────────────────────────────────────────────
 
@@ -745,7 +732,7 @@ export const api = {
     get<Record<string, string>>(`/translation/translations?locale=${locale}`),
   /**
    * Public catalog for screens before login (no JWT, no instance): only
-   * `auth.`, `common.`, `login.`, `setPassword.`, `checkout.` keys. Sends
+   * `auth.`, `common.`, `login.`, `setPassword.` keys. Sends
    * `If-None-Match` when an ETag is known; resolves to `notModified` on 304
    * and to null on any failure (callers fall back to bundled text).
    */
@@ -789,15 +776,6 @@ export const api = {
     post("/notification/push-tokens", { token, platform }),
   unregisterPushToken: (token: string) =>
     del(`/notification/push-tokens/${encodeURIComponent(token)}`),
-
-  // ── Checkout ────────────────────────────────────────────────────────
-
-  validateCheckout: (hash: string) =>
-    get<{ valid: boolean; email?: string; reason?: string }>(
-      `/auth/checkout/${hash}/validate`,
-    ),
-  completeCheckout: (hash: string, payload: Record<string, unknown>) =>
-    post<CheckoutResponse>(`/auth/checkout/${hash}`, payload),
 
   // ── Invite / Set password ───────────────────────────────────────────
 

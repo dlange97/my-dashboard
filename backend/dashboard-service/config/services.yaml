@@ -76,35 +76,6 @@ services:
   App\Logging\SecretMaskingProcessor:
     tags: [monolog.processor]
 
-  App\Service\WishSearch\Provider\AnthropicSearchProvider:
-    arguments:
-      $apiKey: "%env(string:ANTHROPIC_API_KEY)%"
-      $apiUrl: "%env(string:ANTHROPIC_API_URL)%"
-      $model: "%env(string:ANTHROPIC_MODEL)%"
-
-  App\Service\WishSearch\Provider\BedrockSearchProvider:
-    arguments:
-      $region: "%env(string:AWS_BEDROCK_REGION)%"
-      $accessKeyId: "%env(string:AWS_BEDROCK_ACCESS_KEY_ID)%"
-      $secretAccessKey: "%env(string:AWS_BEDROCK_SECRET_ACCESS_KEY)%"
-      $sessionToken: "%env(string:AWS_BEDROCK_SESSION_TOKEN)%"
-      $model: "%env(string:AWS_BEDROCK_MODEL)%"
-
-  App\Service\WishSearch\WishSearchService:
-    arguments:
-      $topics:
-        - '@App\Service\WishSearch\Topic\RealEstateTopic'
-        - '@App\Service\WishSearch\Topic\JobOffersTopic'
-        - '@App\Service\WishSearch\Topic\WorldNewsTopic'
-      $providers:
-        - '@App\Service\WishSearch\Provider\MockSearchProvider'
-        - '@App\Service\WishSearch\Provider\AnthropicSearchProvider'
-        - '@App\Service\WishSearch\Provider\BedrockSearchProvider'
-      $defaultProvider: "%env(string:AI_PROVIDER)%"
-      $defaultModel: "%env(string:AI_MODEL)%"
-      $defaultLimit: "%env(int:AI_SEARCH_DEFAULT_LIMIT)%"
-      $maxLimit: "%env(int:AI_SEARCH_MAX_LIMIT)%"
-
   # K6: hide trashed rows in every HTTP request (soft_delete filter).
   MyDashboard\Shared\SoftDelete\SoftDeleteRequestListener:
     tags:

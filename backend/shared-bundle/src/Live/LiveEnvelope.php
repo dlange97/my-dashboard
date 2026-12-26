@@ -31,12 +31,11 @@ final class LiveEnvelope
     public const TYPE_MEMBERSHIP = 'membership';
     public const TYPE_ACCOUNT = 'account';
     public const TYPE_USERS = 'users';
-    public const TYPE_ACCESS_REQUESTS = 'access-requests';
 
     public const RESOURCE_TYPES = [
         self::TYPE_TODO, self::TYPE_NOTE, self::TYPE_SHOPPING_LIST, self::TYPE_CHECKLIST, self::TYPE_EVENT,
         self::TYPE_MAP_POINT, self::TYPE_ROUTE, self::TYPE_INBOX, self::TYPE_PROFILE, self::TYPE_PERMISSIONS,
-        self::TYPE_MEMBERSHIP, self::TYPE_ACCOUNT, self::TYPE_USERS, self::TYPE_ACCESS_REQUESTS,
+        self::TYPE_MEMBERSHIP, self::TYPE_ACCOUNT, self::TYPE_USERS,
     ];
 
     /** SR-L16: random per tab / process, validated; an invalid value is dropped, never an error. */

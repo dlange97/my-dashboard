@@ -15,6 +15,7 @@ import { format } from "date-fns";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { toInstant } from "../utils/eventTime";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
 import type { AppEvent, MapRoute, MapPoint } from "../types";
 import { useLiveResource } from "../live/useLiveResource";
@@ -509,7 +510,7 @@ export default function MapScreen() {
     }
     setFormSaving(true);
     try {
-      const startAt = `${eventForm.date}T${eventForm.time}:00.000Z`;
+      const startAt = toInstant(eventForm.date, eventForm.time);
       const created = await api.createEvent({
         title: eventForm.title.trim(),
         description: eventForm.description.trim(),

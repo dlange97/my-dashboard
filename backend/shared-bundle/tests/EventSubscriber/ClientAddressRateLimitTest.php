@@ -48,8 +48,8 @@ final class ClientAddressRateLimitTest extends TestCase
         self::assertFalse($this->dispatch($subscriber, $client)->hasResponse());
 
         foreach (['198.51.100.1', '198.51.100.2, 198.51.100.3', '203.0.113.99'] as $forged) {
-            $event = $this->dispatch($subscriber, $client, ['HTTP_X_FORWARDED_FOR' => $forged, 'HTTP_FORWARDED' => 'for='.$forged]);
-            self::assertTrue($event->hasResponse(), 'forged X-Forwarded-For "'.$forged.'" must not yield a fresh bucket');
+            $event = $this->dispatch($subscriber, $client, ['HTTP_X_FORWARDED_FOR' => $forged, 'HTTP_FORWARDED' => 'for=' . $forged]);
+            self::assertTrue($event->hasResponse(), 'forged X-Forwarded-For "' . $forged . '" must not yield a fresh bucket');
         }
     }
 
@@ -60,7 +60,7 @@ final class ClientAddressRateLimitTest extends TestCase
 
         // Attacker (own address) claims to be the victim in every forwarding header.
         for ($i = 0; $i < 3; ++$i) {
-            $this->dispatch($subscriber, '203.0.113.31', ['HTTP_X_FORWARDED_FOR' => $victim, 'HTTP_FORWARDED' => 'for='.$victim]);
+            $this->dispatch($subscriber, '203.0.113.31', ['HTTP_X_FORWARDED_FOR' => $victim, 'HTTP_FORWARDED' => 'for=' . $victim]);
         }
 
         self::assertFalse($this->dispatch($subscriber, $victim)->hasResponse(), 'the victim still has a full bucket');
@@ -70,7 +70,7 @@ final class ClientAddressRateLimitTest extends TestCase
     {
         $limiter = new RateLimiterFactory(['id' => 'api', 'policy' => 'fixed_window', 'limit' => 1, 'interval' => '1 hour'], new InMemoryStorage());
 
-        return new class($limiter, $limiter, $this->createMock(Connection::class)) extends RateLimitSubscriber {
+        return new class ($limiter, $limiter, $this->createMock(Connection::class)) extends RateLimitSubscriber {
         };
     }
 

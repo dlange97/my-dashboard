@@ -13,8 +13,8 @@ use App\Geocoding\Guard\CircuitBreaker;
 use App\Geocoding\Guard\ConcurrencyLimiter;
 use App\Geocoding\Guard\GeocodingRateLimits;
 use App\Geocoding\Guard\UpstreamTokenBucket;
-use App\Geocoding\Photon\PhotonClient;
-use App\Geocoding\Photon\PhotonResponseMapper;
+use App\Geocoding\Nominatim\NominatimClient;
+use App\Geocoding\Nominatim\NominatimResponseMapper;
 use App\Geocoding\Query\GeocodeReverseQuery;
 use App\Geocoding\Query\GeocodeSearchQuery;
 use Psr\Log\LoggerInterface;
@@ -23,7 +23,7 @@ use Symfony\Component\Lock\LockInterface;
 /**
  * Geocoding proxy flow (model 4.4 + addendum):
  *   enabled? -> caller limits (before the cache, hits count) -> [controller validates] -> cache
- *   -> miss: circuit closed? -> global token bucket -> concurrency slot -> Photon -> normalize -> cache.
+ *   -> miss: circuit closed? -> global token bucket -> concurrency slot -> Nominatim -> normalize -> cache.
  *
  * Logs (GEO-31/33): endpoint, cache hit/miss, query length, outcome and duration. Never the query, the
  * coordinates, a hash of them, the URL or anything from the upstream answer.
@@ -40,8 +40,8 @@ final readonly class GeocodingService
         private CircuitBreaker $breaker,
         private UpstreamTokenBucket $bucket,
         private ConcurrencyLimiter $concurrency,
-        private PhotonClient $photon,
-        private PhotonResponseMapper $mapper,
+        private NominatimClient $nominatim,
+        private NominatimResponseMapper $mapper,
         private LoggerInterface $logger,
     ) {
     }
@@ -68,8 +68,8 @@ final readonly class GeocodingService
             'search',
             $caller,
             mb_strlen($query->text, 'UTF-8'),
-            fn (): string => $this->cacheKey->forSearch($query, PhotonClient::SEARCH_LIMIT),
-            fn (): array => $this->mapper->map($this->photon->search($query), PhotonClient::SEARCH_LIMIT),
+            fn (): string => $this->cacheKey->forSearch($query, NominatimClient::SEARCH_LIMIT),
+            fn (): array => $this->mapper->map($this->nominatim->search($query), NominatimClient::SEARCH_LIMIT),
         );
     }
 
@@ -80,7 +80,7 @@ final readonly class GeocodingService
             $caller,
             0,
             fn (): string => $this->cacheKey->forReverse($query),
-            fn (): array => $this->mapper->map($this->photon->reverse($query), 1),
+            fn (): array => $this->mapper->map($this->nominatim->reverse($query), 1),
         );
 
         return $results[0] ?? null;
@@ -109,7 +109,7 @@ final readonly class GeocodingService
             return $cached;
         }
 
-        // G1-R01: a caller that produced too many timeouts waits, without reaching Photon or the breaker.
+        // G1-R01: a caller that produced too many timeouts waits, without reaching Nominatim or the breaker.
         $penalty = $this->breaker->penalty($caller->instanceId, $caller->userId);
         if ($penalty !== null) {
             $this->log($endpoint, 'miss', $queryLength, 'timeout_penalty', $started);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 /**
- * K7: notes.view / notes.manage / wish.view in access_control.
+ * K7: notes.view / notes.manage in access_control.
  */
 final class PermissionAccessTest extends DashboardWebTestCase
 {
@@ -39,20 +39,6 @@ final class PermissionAccessTest extends DashboardWebTestCase
         self::assertCount(1, $this->json($this->api('GET', '/dashboard/notes', $token)));
         self::assertSame(204, $this->api('DELETE', '/dashboard/notes/' . $id, $token)->getStatusCode());
         self::assertCount(0, $this->json($this->api('GET', '/dashboard/notes', $token)));
-    }
-
-    public function testWishSearchRequiresWishView(): void
-    {
-        $without = $this->token('u', ['dashboard.view']);
-        self::assertSame(403, $this->api('GET', '/dashboard/wish-search/topics', $without)->getStatusCode());
-        self::assertSame(403, $this->api('POST', '/dashboard/wish-search', $without, ['topic' => 'x'])->getStatusCode());
-
-        $with = $this->token('u', ['dashboard.view', 'wish.view']);
-        self::assertSame(200, $this->api('GET', '/dashboard/wish-search/topics', $with)->getStatusCode());
-        $missing = $this->api('POST', '/dashboard/wish-search', $with, []);
-        self::assertSame(422, $missing->getStatusCode());
-        self::assertSame('topic', $this->json($missing)['violations'][0]['propertyPath']);
-        self::assertSame(422, $this->api('POST', '/dashboard/wish-search', $with, ['topic' => 'does-not-exist'])->getStatusCode());
     }
 
     public function testTodosCrud(): void

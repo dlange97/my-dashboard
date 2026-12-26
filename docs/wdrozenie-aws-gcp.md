@@ -4,7 +4,9 @@ Stan cen i stosu: **2026-12-26**. Uzupełnia [deploy.md](deploy.md) (runbook apl
 
 ## 1. Wynik
 
-**Rekomendacja (kilka–kilkadziesiąt użytkowników): AWS Lightsail 8 GB, Linux, Frankfurt (`eu-central-1`), Docker Compose, ok. 47 USD/mies. netto.**
+**Aktualizacja po usunięciu Photona (2026-12-26):** bez własnego geokodera zapotrzebowanie spadło. Dla 2–5 użytkowników orientacyjnie **2 vCPU i 4 GB RAM + 4 GB swap** (pomiar na dev w spoczynku: ok. 1,6 GiB, 2.2). Koszty w rozdziale 4 policzono dla maszyn 8 GB z Photonem i nie zostały przeliczone; cenę pakietu 4 GB potwierdź w cenniku.
+
+**Rekomendacja z zapasem (kilka–kilkadziesiąt użytkowników): AWS Lightsail 8 GB, Linux, Frankfurt (`eu-central-1`), Docker Compose, ok. 47 USD/mies. netto.**
 
 - Najtańszy wariant AWS/GCP z 8 GB RAM: ok. 40% taniej niż VM na EC2 albo Compute Engine.
 - Stos działa bez zmian w kodzie (`docker-compose.prod.yml` i runbook zakładają jeden host).
@@ -25,38 +27,34 @@ Stan cen i stosu: **2026-12-26**. Uzupełnia [deploy.md](deploy.md) (runbook apl
 
 ### 2.1. Kontenery w produkcji
 
-5× PHP-FPM, 3× scheduler, 2× worker, `live-publisher` (razem 11 kontenerów PHP), MySQL 8.4, RabbitMQ, nginx, frontend (statyczny), hub Mercure, Photon i `photon-gateway`, plus jednorazowe migracje i import.
+5× PHP-FPM, 3× scheduler, 2× worker, `live-publisher` (razem 11 kontenerów PHP), MySQL 8.4, RabbitMQ, nginx, frontend (statyczny), hub Mercure, plus jednorazowe migracje.
 
 ### 2.2. RAM i CPU
 
 | Składnik | Zmierzone (dev) | Limit prod |
 |---|---|---|
 | MySQL | 563 MiB | brak |
-| RabbitMQ | 116 MiB | brak |
-| 5× PHP-FPM | 58–145 MiB każdy, razem ok. 444 MiB | 512 MiB i 1 CPU każdy |
-| 6× worker/scheduler/publisher | 18–29 MiB każdy, razem ok. 126 MiB | 512 MiB każdy |
-| nginx, Mercure | 9 i 11 MiB | 256 MiB każdy |
-| frontend | 77 MiB (Vite dev; w prod statyczny nginx, mniej) | 128 MiB |
-| Photon | ok. 0,4 GiB w spoczynku (pomiar z deploy.md 8.6) | 3 GiB, 1,5 CPU |
-| Import Photona (raz w miesiącu) | szczyt 3,97 GiB | 5,5 GiB |
+| RabbitMQ | 99 MiB | brak |
+| 5× PHP-FPM | 96–127 MiB każdy, razem ok. 543 MiB | 512 MiB i 1 CPU każdy |
+| 6× worker/scheduler/publisher | 19–39 MiB każdy, razem ok. 166 MiB | 512 MiB każdy |
+| nginx, Mercure | 14 i 47 MiB | 256 MiB każdy |
+| frontend | 231 MiB (Vite dev; w prod statyczny nginx, mniej) | 128 MiB |
 
-- Suma zmierzona: ok. 1,35 GiB bez Photona, ok. 1,75 GiB z Photonem.
-- Szacunek dla prod pod małym ruchem: 2,5–3 GiB z systemem; w szczycie 5–6 GiB.
-- Suma limitów (ok. 9 GiB) przekracza 8 GB. To sufity, nie rezerwacje, ale przy jednoczesnym obciążeniu trzeba pilnować pamięci.
-- CPU w spoczynku: ułamek jednego rdzenia. Szczyty: build obrazów, import Photona.
-- **Wniosek: 2 vCPU i 8 GB RAM + 4 GB swap na hoście.** 4 GB RAM nie wystarczy.
+- Suma zmierzona 2026-12-26 (dev, bez ruchu, MySQL 525 MiB): ok. 1,6 GiB z frontendem deweloperskim.
+- Orientacyjnie dla 2–5 użytkowników: **2 vCPU i 4 GB RAM + 4 GB swap**. To nie jest pomiar produkcji: nie sprawdzono obciążenia ani budowania obrazów na takiej maszynie (przy kłopotach z `dc build` weź 8 GB albo buduj obrazy w CI).
+- Suma limitów kontenerów przekracza 4 GB. To sufity, nie rezerwacje.
 
 ### 2.3. Dysk
 
 | Co | Rozmiar |
 |---|---|
-| Indeks Photona (Polska) | 3,0 GB; przy imporcie skrypt wymaga ≥ 20 GB wolnego |
+| Cache geokodowania | tabela w MySQL, pomijalny |
 | Wolumen MySQL (dev) | 1,1 GB |
 | Obrazy (2 ostatnie wydania) | ok. 3–5 GB |
 | Cache buildów | do ok. 9 GB (można czyścić) |
 | System, swap, logi | ok. 15 GB |
 
-Minimum 80 GB SSD; Lightsail 8 GB daje 160 GB.
+Minimum 60 GB SSD.
 
 ### 2.4. Architektura procesora
 
@@ -71,7 +69,7 @@ Zostajemy przy **x86_64**: obraz huba Mercure buduje CI na `ubuntu-latest` (tylk
 | Mercure, transport `local` | 1 replika | `min=max=1` | hub się nie skaluje |
 | Workery i schedulery | usługi 24/7 | worker pools / rozliczanie instancyjne | płaci się cały czas; schedulera nie wolno zdublować |
 | RabbitMQ | Amazon MQ | brak usługi Google (VM, GKE lub dostawca zewnętrzny) | |
-| Photon (indeks Lucene 3 GB) | pobieranie indeksu przy starcie albo EC2; sieciowy system plików to zły wybór dla indeksu | indeks w obrazie lub osobna VM | najtrudniejszy element |
+| Geokodowanie (publiczny Nominatim) | tylko ruch wychodzący | jak obok | limit 1 żądanie/s wymaga 1 repliki events |
 | Lock i limiter (`flock`, cache plikowy) | przy > 1 replice potrzebny Redis | jak obok | zmiana konfiguracji i kodu, dodatkowy koszt |
 | Sekrety jako pliki, sieci `internal`, `read_only` | trzeba odtworzyć (Secrets Manager, security groups) | Secret Manager, VPC | ryzyko osłabienia izolacji przy przenoszeniu |
 
@@ -98,7 +96,7 @@ Założenia: do 50 użytkowników, 20 GB ruchu wychodzącego/mies., dane MySQL <
 
 ### 4.2. Wariant B: VM + zarządzana baza
 
-VM zostaje 8 GB (Photon wyznacza rozmiar, więc wyniesienie MySQL jej nie zmniejsza).
+Poniższe kwoty dotyczą VM 8 GB.
 
 | Pozycja | Lightsail + Lightsail DB 2 GB | EC2 + RDS `db.t4g.small` | GCE + Cloud SQL `db-g1-small` |
 |---|---|---|---|
@@ -143,10 +141,10 @@ CX33 (4 vCPU, 8 GB, 80 GB, Niemcy): 8,49 EUR/mies. netto, z IPv4 i kopiami ok. 1
 
 | Sygnał | Działanie | Koszt |
 |---|---|---|
-| RAM > 80% stale, OOM Photona lub PHP | Lightsail 16 GB (4 vCPU) ze snapshotu | 84 |
+| RAM > 80% stale, OOM PHP lub MySQL | Lightsail 16 GB (4 vCPU) ze snapshotu | 84 |
 | CPU stale > 30% albo pojemność burst regularnie < 20% | jak wyżej lub EC2 `m7i-flex.large` | 84 / ~100 |
 | Płacący klienci, wymagane RPO < 24 h lub SLA | wariant B (EC2 + RDS Multi-AZ) | ~135+ |
-| Wdrożenia bez przerwy, ≥ 2 repliki, ponad ok. 200 jednocześnie aktywnych użytkowników (próg szacunkowy) | wariant C; wcześniej Redis dla locków i limiterów (deploy.md 7.5 i 8.5) | 250–350 |
+| Wdrożenia bez przerwy, ≥ 2 repliki, ponad ok. 200 jednocześnie aktywnych użytkowników (próg szacunkowy) | wariant C; wcześniej Redis dla locków i limiterów (deploy.md 7.5 i 8.1) | 250–350 |
 
 ## 6. Warunki przed produkcją
 
@@ -162,10 +160,10 @@ Blokujące:
 Do sprawdzenia:
 
 - [ ] `docker/nginx/prod.conf` i mapa subdomen zakładają `mydashboard.com`. Przy innej domenie blok 443 nadal jest domyślny, ale sprawdź funkcje zależne od subdomen i w razie potrzeby zmień konfigurację przez PR.
-- [ ] Wyjątki Trivy dla Photona wygasają **2027-01-23** (deploy.md 8.3).
+- [ ] `GEOCODING_OPERATOR_CONTACT` ustawiony (deploy.md 8.1).
 - [ ] Umowa powierzenia z dostawcą chmury i e-mail, polityka prywatności, rejestr czynności (deploy.md 2.2a).
-- [ ] Przy przenoszeniu istniejących danych: zapytanie z deploy.md 8.7 i backfill 3.3.
-- [ ] Ryzyko przyjęte: kontenery w sieci `mydashboard` mogą otworzyć FastCGI innych serwisów (deploy.md 8.1).
+- [ ] Przy przenoszeniu istniejących danych: zapytanie z deploy.md 8.3 i backfill 3.3.
+- [ ] Ryzyko przyjęte: kontenery w sieci `mydashboard` mogą otworzyć FastCGI innych serwisów (W10-03).
 
 ## 7. Instrukcja: Lightsail 8 GB
 
@@ -249,7 +247,7 @@ MERCURE_ISSUER=https://app.example.com
 MERCURE_RESOURCE_IDENTIFIER=https://app.example.com/.well-known/mercure
 MERCURE_IMAGE=ghcr.io/<owner>/mydashboard-mercure@sha256:<digest>
 TLS_CERT_DIR=./secrets/tls
-GEOCODING_ENABLED=false            # true dopiero po imporcie (7.5); przykład ma false
+
 GEOCODING_OPERATOR_CONTACT=<adres funkcyjny>
 GEOCODING_CACHE_KEY_SECRET=<openssl rand -hex 32>
 IMAGE_TAG=<sha>
@@ -313,13 +311,7 @@ export IMAGE_TAG=$(git rev-parse --short=12 HEAD)
 export APP_VERSION=$(git describe --tags --exact-match 2>/dev/null | sed -n "s/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p")
 dc config --quiet && dc build
 
-# Geokoder: 30+ minut na małej maszynie, przy spokojnym dysku (deploy.md 8.2 i 8.6)
-dc --profile geo-import build photon-import
-dc --profile geo-import run --rm photon-import
-sed -i 's/^GEOCODING_ENABLED=.*/GEOCODING_ENABLED=true/' .env.prod   # + GEOCODING_DATASET_VERSION=release-YYMMDD
-
 dc up -d --wait mysql rabbitmq          # świeży wolumen tworzy bazy i użytkowników per serwis
-dc up -d --wait photon photon-gateway
 ```
 
 Na tym hoście zawsze używaj powyższej funkcji `dc` (z `docker-compose.host.yml`), nie tej z deploy.md: inaczej nginx straci montowanie webroot i odnawianie certyfikatu przestanie działać.
@@ -331,7 +323,7 @@ Po starcie:
 ```bash
 certbot certonly --webroot -w /var/www/certbot -d app.example.com --cert-name app.example.com --force-renewal
 certbot renew --dry-run
-dc exec auth-php php bin/console app:generate-checkout-link   # jednorazowy link: pierwsza instancja; traktuj jak sekret
+dc exec auth-php php bin/console app:create-instance --name "Dom" --subdomain app --email <konto-operatora>   # pierwsza instancja i administrator; hasło (min. 12 znaków) z ukrytego promptu
 dc exec auth-php php bin/console app:platform:grant <konto-operatora>   # deploy.md 3.6
 ```
 
@@ -364,15 +356,15 @@ echo '30 2 * * * root /usr/local/sbin/mydashboard-backup 2>&1 | logger -t mydash
 /usr/local/sbin/mydashboard-backup
 ```
 
-Odtworzenie (ćwicz co kwartał na osobnej, odizolowanej instancji): pobierz plik kontem administratora, `age -d -i backup.key plik | gunzip | docker compose ... exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot'`. Indeksu Photona nie kopiujemy (można zaimportować ponownie).
+Odtworzenie (ćwicz co kwartał na osobnej, odizolowanej instancji): pobierz plik kontem administratora, `age -d -i backup.key plik | gunzip | docker compose ... exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot'`.
 
 ### 7.7. Monitoring
 
 - Alarmy Lightsail z powiadomieniem e-mail: `StatusCheckFailed`, `CPUUtilization`, `BurstCapacityPercentage` < 20%.
 - Zewnętrzny monitor dostępności co 1–5 min: `https://app.example.com/auth/health` i pozostałe `/<svc>/health` (nie otwieraj `/ready`).
 - Cron co 5 min z alertem: kontenery `unhealthy`/restartujące się, dysk > 80%, `messenger:failed:show` niepuste, brak świeżej kopii.
-- Logi i alarmy aplikacyjne: deploy.md 4, 8.5, 9.6. Logi zostają na hoście; przed wysyłką na zewnątrz zamaskuj dane (9.6).
-- Co miesiąc: aktualizacja danych Photona (8.3), aktualizacje systemu i restart, przegląd skanów Trivy.
+- Logi i alarmy aplikacyjne: deploy.md 4, 8.2, 9.6. Logi zostają na hoście; przed wysyłką na zewnątrz zamaskuj dane (9.6).
+- Co miesiąc: aktualizacje systemu i restart, przegląd skanów Trivy.
 
 ### 7.8. Kolejne wydania i rollback
 
@@ -405,4 +397,4 @@ Zewnętrzne (dla stawek regionalnych GCP, niepotwierdzone w cenniku Google dla W
 
 **Szacunki, nie cennik:** dysk i kopie Cloud SQL oraz snapshoty GCE w Warszawie, stawki GKE Autopilot w Warszawie, Lightsail DB 2 GB, liczba i rozmiar zadań w wariancie C, ruch 20 GB, progi z rozdziału 5.
 
-**Niesprawdzone w praktyce:** instrukcja z rozdziału 7 nie była uruchomiona w chmurze; czas buildu i importu Photona na CPU burstable 2 vCPU (import ma sztywny limit 30 s na paczkę, przy przerwaniu powtórz; deploy.md 8.6); zachowanie pod obciążeniem; zapotrzebowanie RAM w prod (pomiary pochodzą z dev bez ruchu). Przed zakupem potwierdź ceny w kalkulatorach dostawców.
+**Niesprawdzone w praktyce:** instrukcja z rozdziału 7 nie była uruchomiona w chmurze; czas buildu na CPU burstable 2 vCPU; zachowanie pod obciążeniem; działanie na 4 GB RAM; zapotrzebowanie RAM w prod (pomiary pochodzą z dev bez ruchu). Przed zakupem potwierdź ceny w kalkulatorach dostawców.

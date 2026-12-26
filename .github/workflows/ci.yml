@@ -112,18 +112,6 @@ jobs:
       BASE_URL: http://localhost
       DEFAULT_URI: http://localhost
       AUTH_SERVICE_URL: http://localhost
-      AI_PROVIDER: mock
-      AI_MODEL: ""
-      AI_SEARCH_DEFAULT_LIMIT: "5"
-      AI_SEARCH_MAX_LIMIT: "100"
-      ANTHROPIC_API_KEY: ""
-      ANTHROPIC_API_URL: https://api.anthropic.com/v1/messages
-      ANTHROPIC_MODEL: claude-3-5-sonnet-latest
-      AWS_BEDROCK_REGION: eu-central-1
-      AWS_BEDROCK_ACCESS_KEY_ID: ""
-      AWS_BEDROCK_SECRET_ACCESS_KEY: ""
-      AWS_BEDROCK_SESSION_TOKEN: ""
-      AWS_BEDROCK_MODEL: anthropic.claude-3-5-sonnet-20240620-v1:0
       NOTIFICATION_EMAIL_PROVIDER: log
       NOTIFICATION_EMAIL_API_URL: ""
       NOTIFICATION_EMAIL_API_KEY: ""
@@ -288,105 +276,6 @@ jobs:
 
       - name: Image size
         run: docker image ls mydashboard/${{ matrix.name }}:ci
-
-  # G1 (GEO-P27/P28/P29): own Photon image. Base pinned by digest, JAR pinned by SHA-256 (sha256sum -c), non-root,
-  # no curl/zstd in the runtime target; image incl. the bundled JAR (OpenSearch, Jetty, ...) scanned by Trivy, blocking
-  # on fixable CRITICAL. No data is downloaded here (the import job runs on the deploy host only).
-  photon:
-    needs: changes
-    if: needs.changes.outputs.infra == 'true'
-    runs-on: ubuntu-latest
-    env:
-      # aquasec/trivy 0.77.0, pinned by digest (container image instead of a third-party action).
-      TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Dockerfile pins (FROM by digest, JAR by SHA-256)
-        run: |
-          set -eu
-          grep -qE '^ARG PHOTON_SHA256=[0-9a-f]{64}$' docker/photon/Dockerfile
-          grep -q 'sha256sum -c -' docker/photon/Dockerfile
-          # Every FROM is either the digest-pinned Temurin base or an earlier stage.
-          if grep -E '^FROM ' docker/photon/Dockerfile | grep -vE '^FROM (eclipse-temurin:21-jre-[a-z]+@sha256:[0-9a-f]{64}|runtime) AS '; then
-            echo "::error file=docker/photon/Dockerfile::every FROM must be pinned by digest"; exit 1
-          fi
-
-      - name: A wrong JAR checksum must fail the build
-        run: |
-          set -u
-          if docker build -f docker/photon/Dockerfile --target fetch \
-               --build-arg PHOTON_SHA256=0000000000000000000000000000000000000000000000000000000000000000 . ; then
-            echo "::error::build succeeded with a wrong PHOTON_SHA256"; exit 1
-          fi
-
-      - name: Build photon (runtime, import)
-        run: |
-          set -eux
-          docker build -f docker/photon/Dockerfile --target runtime -t mydashboard/photon:ci .
-          docker build -f docker/photon/Dockerfile --target import -t mydashboard/photon-import:ci .
-
-      - name: Verify image hardening
-        run: |
-          set -eux
-          test "$(docker image inspect -f '{{.Config.User}}' mydashboard/photon:ci)" = "10001:10001"
-          test "$(docker run --rm --entrypoint id mydashboard/photon:ci -u)" = "10001"
-          if docker run --rm --entrypoint sh mydashboard/photon:ci -c 'command -v curl || command -v wget || command -v zstd'; then
-            echo "download tools in the runtime image" >&2; exit 1
-          fi
-          # No SUID/SGID binaries (G1-S11).
-          test -z "$(docker run --rm --user 0 --entrypoint find mydashboard/photon:ci / -xdev -type f \( -perm -4000 -o -perm -2000 \))"
-          # Serve command: no CORS, no update API, capped results and query time.
-          cmd="$(docker image inspect -f '{{json .Config.Cmd}}' mydashboard/photon:ci)"
-          case "$cmd" in *cors*|*enable-update-api*|*metrics-enable*) echo "unsafe serve flag: $cmd" >&2; exit 1;; esac
-          case "$cmd" in *"-max-results 5"*) ;; *) echo "missing -max-results 5" >&2; exit 1;; esac
-          case "$cmd" in *"-query-timeout 1 "*) ;; *) echo "missing -query-timeout 1" >&2; exit 1;; esac
-
-      - name: Compose isolation (GEO-P01/P02/P03)
-        env:
-          CORS_ALLOW_ORIGIN: '^https://app\.example\.com$'
-          MERCURE_ISSUER: https://auth.example.com
-          MERCURE_RESOURCE_IDENTIFIER: https://app.example.com/.well-known/mercure
-          MERCURE_IMAGE: registry.example.com/mydashboard/mercure@sha256:0000000000000000000000000000000000000000000000000000000000000000
-        run: |
-          set -euf  # -f: the profile wildcard below must reach compose, not the shell glob
-          # Every profile (G1-S03): `extends: events-php` would copy the geo network into e.g. events-migrate.
-          for args in "--profile *" "-f docker-compose.yml -f docker-compose.prod.yml --profile *"; do
-            # shellcheck disable=SC2086 # $args is an intentional word list of compose flags
-            cfg="$(docker compose $args --env-file .env.example config --format json)"
-            # Port 2322 is never published.
-            test "$(echo "$cfg" | jq '[.services[] | (.ports // [])[] | select(.target == 2322 or .published == "2322")] | length')" = 0
-            # `geo` (Photon side) and `geo_client` (events-php side) are internal; photon-gateway is the only link
-            # (G1-S04: Photon never shares a network with events-php, so it cannot reach FastCGI on :9000).
-            test "$(echo "$cfg" | jq -r '.networks.geo.internal')" = "true"
-            test "$(echo "$cfg" | jq -r '.networks.geo_client.internal')" = "true"
-            members() { echo "$cfg" | jq -c --arg n "$1" '[.services | to_entries[] | select((.value.networks // {}) | has($n)) | .key] | sort'; }
-            test "$(members geo)" = '["photon","photon-gateway"]'
-            test "$(members geo_client)" = '["events-php","photon-gateway"]'
-            # photon is in no other network; the import job never joins `geo`.
-            test "$(echo "$cfg" | jq -c '.services.photon.networks | keys')" = '["geo"]'
-            test "$(echo "$cfg" | jq -c '.services["photon-import"].networks | keys')" = '["photon_egress"]'
-            for svc in photon photon-gateway; do
-              test "$(echo "$cfg" | jq -r --arg s "$svc" '.services[$s].read_only')" = "true"
-              test "$(echo "$cfg" | jq -c --arg s "$svc" '.services[$s].cap_drop')" = '["ALL"]'
-            done
-            # events-php must start without Photon (GEO-P32).
-            test "$(echo "$cfg" | jq '(.services["events-php"].depends_on // {}) | has("photon") or has("photon-gateway")')" = "false"
-          done
-
-      - name: Trivy (image + bundled JAR, blocking on fixable CRITICAL)
-        run: |
-          set -eux
-          # Exceptions: docker/photon/trivyignore.yaml (justified, path-scoped, expiring; an expired entry fails again).
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$PWD/docker/photon/trivyignore.yaml:/trivyignore.yaml:ro" "$TRIVY_IMAGE" image \
-            --timeout 20m --scanners vuln --severity CRITICAL --ignore-unfixed --ignorefile /trivyignore.yaml \
-            --exit-code 1 --no-progress mydashboard/photon:ci
-          # Report only: HIGH (JRE / OpenSearch in the JAR move with Photon releases, tracked in docs/deploy.md).
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
-            --timeout 20m --scanners vuln --severity HIGH --exit-code 0 --no-progress mydashboard/photon:ci
 
   frontend:
     needs: changes

@@ -14,7 +14,6 @@ jest.mock("../api/api", () => ({
     login: jest.fn(),
     logout: jest.fn().mockResolvedValue(null),
     getMyInstances: jest.fn().mockResolvedValue([]),
-    requestAccess: jest.fn(),
     me: jest.fn().mockResolvedValue(null),
   },
   setOnSessionExpired: jest.fn(),
@@ -25,7 +24,6 @@ jest.mock("../api/api", () => ({
 
 import api from "../api/api";
 const mockLogin = api.login as jest.Mock;
-const mockRequestAccess = api.requestAccess as jest.Mock;
 
 jest.setTimeout(60000);
 
@@ -46,10 +44,10 @@ describe("LoginScreen – render", () => {
     expect(getByText("Password")).toBeTruthy();
   });
 
-  it("shows Sign In and Request Access buttons", async () => {
-    const { getByText } = await renderWithProviders(<LoginScreen />);
+  it("shows the Sign In button and no access request entry", async () => {
+    const { getByText, queryByText } = await renderWithProviders(<LoginScreen />);
     expect(getByText("Sign In")).toBeTruthy();
-    expect(getByText("Request Access")).toBeTruthy();
+    expect(queryByText("Request Access")).toBeNull();
   });
 });
 
@@ -99,99 +97,6 @@ describe("LoginScreen – login flow", () => {
     });
 
     await findByText(/Cannot reach server/);
-  });
-});
-
-describe("LoginScreen – request access flow", () => {
-  it("switches to request access view and back", async () => {
-    const { getByText, queryByText } = await renderWithProviders(<LoginScreen />);
-    fireEvent.press(getByText("Request Access"));
-    expect(getByText("← Back to login")).toBeTruthy();
-    fireEvent.press(getByText("← Back to login"));
-    expect(queryByText("← Back to login")).toBeNull();
-  });
-
-  it("shows error when request access is submitted without email", async () => {
-    const { getByText, findByText } = await renderWithProviders(<LoginScreen />);
-    fireEvent.press(getByText("Request Access"));
-    await act(async () => {
-      fireEvent.press(getByText("Send Request"));
-    });
-    await findByText(/Enter your email/i);
-  });
-});
-
-describe("LoginScreen – request access (K9)", () => {
-  async function openRequestForm() {
-    const utils = await renderWithProviders(<LoginScreen />);
-    fireEvent.press(utils.getByText("Request Access"));
-    return utils;
-  }
-
-  it("always shows the workspace (subdomain) field", async () => {
-    const { getByText, getByPlaceholderText } = await openRequestForm();
-    expect(getByText("Workspace name *")).toBeTruthy();
-    expect(getByPlaceholderText("acme")).toBeTruthy();
-  });
-
-  it("requires the workspace name before sending", async () => {
-    const { getByText, getByPlaceholderText, findByText } = await openRequestForm();
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    await act(async () => {
-      fireEvent.press(getByText("Send Request"));
-    });
-    await findByText("Enter the workspace name.");
-    expect(mockRequestAccess).not.toHaveBeenCalled();
-  });
-
-  it("sends the normalised subdomain and shows a neutral message", async () => {
-    mockRequestAccess.mockResolvedValue({ message: "ok" });
-    const { getByText, getByPlaceholderText, findByText } = await openRequestForm();
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(getByPlaceholderText("acme"), "  ACME ");
-    await act(async () => {
-      fireEvent.press(getByText("Send Request"));
-    });
-    expect(mockRequestAccess).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "a@b.com", subdomain: "acme" }),
-    );
-    await findByText(/If the workspace exists/);
-  });
-
-  it("maps 422 violations to the fields", async () => {
-    const { ApiError } = jest.requireActual("../api/errors");
-    mockRequestAccess.mockRejectedValue(
-      new ApiError({
-        status: 422,
-        message: "Validation failed",
-        violations: [
-          { propertyPath: "email", message: "This value is not a valid email address." },
-          { propertyPath: "subdomain", message: "This value is not valid." },
-        ],
-      }),
-    );
-    const { getByText, getByPlaceholderText, findByText } = await openRequestForm();
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(getByPlaceholderText("acme"), "acme");
-    await act(async () => {
-      fireEvent.press(getByText("Send Request"));
-    });
-    await findByText("This value is not a valid email address.");
-    await findByText("This value is not valid.");
-  });
-
-  it("shows the rate limit message for 429", async () => {
-    const { ApiError } = jest.requireActual("../api/errors");
-    mockRequestAccess.mockRejectedValue(
-      new ApiError({ status: 429, code: "rate_limited", message: "x", retryAfter: 20 }),
-    );
-    const { getByText, getByPlaceholderText, findByText } = await openRequestForm();
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(getByPlaceholderText("acme"), "acme");
-    await act(async () => {
-      fireEvent.press(getByText("Send Request"));
-    });
-    await findByText(/Try again in 20 s/);
   });
 });
 

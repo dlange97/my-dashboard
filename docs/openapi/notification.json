@@ -419,140 +419,6 @@
                 }
             }
         },
-        "/notification/settings/template/request-access": {
-            "get": {
-                "tags": [
-                    "Templates"
-                ],
-                "summary": "The request-access template (legacy path)",
-                "description": "Requires `settings.view`. Same as GET /notification/settings/templates/request-access.",
-                "operationId": "get_notification_request_access_template_get",
-                "parameters": [
-                    {
-                        "name": "X-Instance-Id",
-                        "in": "header",
-                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Template.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TemplateView"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing, invalid or expired access token.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Missing permission or no access to the instance/resource.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "put": {
-                "tags": [
-                    "Templates"
-                ],
-                "summary": "Update the request-access template (legacy path)",
-                "description": "Requires `platform.manage` (global resource, SEC-02).",
-                "operationId": "put_notification_request_access_template_update",
-                "parameters": [
-                    {
-                        "name": "X-Instance-Id",
-                        "in": "header",
-                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": false,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/TemplateUpdateInput"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Updated.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TemplateView"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Malformed JSON or invalid request.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Validation failed (see `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing, invalid or expired access token.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Missing permission or no access to the instance/resource.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/notification/settings/templates": {
             "get": {
                 "tags": [
@@ -1201,19 +1067,19 @@
                     "type": {
                         "type": "string",
                         "nullable": true,
-                        "default": "request-access",
+                        "default": "system",
                         "maxLength": 100
                     },
                     "title": {
                         "type": "string",
                         "nullable": true,
-                        "default": "Request access",
+                        "default": "Notification",
                         "maxLength": 255
                     },
                     "body": {
                         "type": "string",
                         "nullable": true,
-                        "default": "User requested access."
+                        "default": "Test notification."
                     },
                     "payload": {
                         "type": "object",
@@ -1370,7 +1236,7 @@
                 "properties": {
                     "key": {
                         "type": "string",
-                        "example": "request-access"
+                        "example": "resource-shared-note"
                     },
                     "channels": {
                         "description": "Per channel (`inbox`, `email`, `push`): `{enabled, title, body}`.",

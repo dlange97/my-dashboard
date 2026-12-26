@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use MyDashboard\Shared\Message\AccessRequested;
-use MyDashboard\Shared\Message\RequestAccessNotificationMessage;
 use MyDashboard\Shared\Message\ResourceShared;
 use MyDashboard\Shared\Message\UserInvited;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
@@ -62,29 +60,19 @@ final class IntegrationEventHandlingTest extends NotificationWebTestCase
         self::assertSame('018f0000-0000-7000-8000-0000000000aa', $inbox['items'][0]['payload']['resourceId']);
     }
 
-    public function testUserInvitedAndAccessRequestedCarryInstances(): void
+    public function testUserInvitedCarriesTheInstance(): void
     {
         $this->bus()->dispatch(new UserInvited('user-c', 'c@example.com', 'ref-1', 'http://app/invite/x', [
             'userId' => 'user-a', 'email' => 'a@example.com', 'firstName' => 'A', 'lastName' => 'Admin',
         ], self::INSTANCE_B));
 
-        $this->bus()->dispatch(new AccessRequested(
-            ['email' => 'new@example.com', 'firstName' => 'New', 'lastName' => 'User', 'message' => 'hi'],
-            [
-                ['id' => 'admin-a', 'email' => 'a@example.com', 'instanceId' => self::INSTANCE_A],
-                ['id' => 'admin-b', 'email' => 'b@example.com', 'instanceId' => self::INSTANCE_B],
-            ],
-        ));
-
         $rows = $this->em()->getConnection()->fetchAllKeyValue(
             'SELECT recipient_user_id, instance_id FROM inbox_notification ORDER BY recipient_user_id',
         );
         self::assertSame([
-            'admin-a' => self::INSTANCE_A,
-            'admin-b' => self::INSTANCE_B,
             'user-c' => self::INSTANCE_B,
         ], $rows);
-        self::assertSame(2, $this->countRows('SELECT COUNT(*) FROM processed_message'));
+        self::assertSame(1, $this->countRows('SELECT COUNT(*) FROM processed_message'));
     }
 
     public function testInvalidEventIsUnrecoverableAndLeavesNoMarker(): void
@@ -112,16 +100,6 @@ final class IntegrationEventHandlingTest extends NotificationWebTestCase
 
         self::assertSame(0, $this->countRows('SELECT COUNT(*) FROM processed_message'), 'marker rolled back => retry is possible');
         self::assertSame(0, $this->countRows('SELECT COUNT(*) FROM inbox_notification'));
-    }
-
-    public function testLegacyRequestAccessMessageIsStillHandled(): void
-    {
-        $this->bus()->dispatch(new RequestAccessNotificationMessage(
-            ['email' => 'old@example.com'],
-            [['id' => 'admin-a', 'email' => 'a@example.com']],
-        ));
-
-        self::assertSame(1, $this->countRows('SELECT COUNT(*) FROM inbox_notification'));
     }
 
     public function testInternalHttpEndpointsAreGone(): void

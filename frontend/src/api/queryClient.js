@@ -60,7 +60,6 @@ export const queryKeys = {
   users: (instanceId) => ["users", instanceId ?? null],
   // K30 "Changed by X": names of the users of the instance (GET /auth/users/options, first page).
   userOptions: (instanceId) => ["user-options", instanceId ?? null],
-  accessRequestsCount: (instanceId) => ["access-requests-count", instanceId ?? null],
   aiIntegrations: (instanceId) => ["ai-integrations", instanceId],
   aiIntegrationAudit: (instanceId, page) => ["ai-integrations", instanceId, "audit", page],
 };

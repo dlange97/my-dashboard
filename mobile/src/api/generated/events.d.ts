@@ -142,8 +142,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Address search (autocomplete)
-         * @description Up to 5 places for a free-text query (Poland). Send after a 300 ms debounce, from 3 characters, one request in flight per field. Limits: 60/min and 2000/day per user, 20000/day per instance, 120/min per IP; cache hits count.
+         * Address search
+         * @description Up to 5 places for a free-text query. Send only on an explicit user action (Enter or button), never while typing (usage policy of the upstream OSM service). The application sends at most 1 upstream request per second (else 503 with Retry-After). Limits: 60/min and 2000/day per user, 20000/day per instance, 90/min per IP; cache hits count.
          */
         get: operations["get_events_geocode_search"];
         put?: never;
@@ -163,7 +163,7 @@ export interface paths {
         };
         /**
          * Place at a point
-         * @description The nearest place within 1 km, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 120/min per IP; cache hits count.
+         * @description The place at the point, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 90/min per IP; cache hits count.
          */
         get: operations["get_events_geocode_reverse"];
         put?: never;
@@ -466,6 +466,8 @@ export interface components {
         };
         EventView: {
             id: number;
+            /** L2 (SR-L18): change counter of this aggregate, +1 per committed change; live events carry the same number. */
+            version: number;
             title: string;
             description?: string | null;
             /** Format: date-time */
@@ -576,11 +578,6 @@ export interface components {
             attribution: string;
             /** @example https://www.openstreetmap.org/copyright */
             attributionUrl: string;
-            /**
-             * @description Version of the served data set.
-             * @example release-261220
-             */
-            datasetVersion: string;
         };
         GeocodeReverseView: {
             item: components["schemas"]["GeocodeItemView"] | (never | null);
@@ -588,11 +585,11 @@ export interface components {
             attribution: string;
             /** @example https://www.openstreetmap.org/copyright */
             attributionUrl: string;
-            /** @example release-261220 */
-            datasetVersion: string;
         };
         MapPointView: {
             id: number;
+            /** L2 (SR-L18): change counter of this aggregate, +1 per committed change; live events carry the same number. */
+            version: number;
             name: string;
             description?: string | null;
             /** Format: float */
@@ -606,6 +603,8 @@ export interface components {
         };
         RouteView: {
             id: number;
+            /** L2 (SR-L18): change counter of this aggregate, +1 per committed change; live events carry the same number. */
+            version: number;
             name: string;
             description?: string | null;
             geoJson: {
@@ -1248,7 +1247,7 @@ export interface operations {
     get_events_geocode_search: {
         parameters: {
             query: {
-                /** @description Text, 3-200 characters after normalization, at least 2 letters or digits. */
+                /** @description Text, 3-100 characters after normalization, at most 10 words of at most 40 characters each, at least 2 letters or digits; longer is 400 query_too_long. */
                 q: string;
                 lang?: "pl" | "en";
                 /** @description Location bias (map centre), together with lon; rounded to 2 decimals. */

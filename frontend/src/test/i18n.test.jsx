@@ -24,7 +24,6 @@ vi.mock("../api/api", () => ({
   default: {
     getTranslations: (...args) => getTranslationsMock(...args),
     login: vi.fn(),
-    requestAccess: vi.fn(),
   },
 }));
 

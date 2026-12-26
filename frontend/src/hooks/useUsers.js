@@ -58,18 +58,6 @@ export function useUserMutations() {
   return { create, update, deactivate, resend };
 }
 
-/** Pending access requests (banner on the users page); `enabled` = users.create or users.assign_roles. */
-export function useAccessRequestCount(enabled) {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["access-requests-count", user?.instanceId ?? null],
-    queryFn: async () => Number((await api.getAccessRequestCount())?.pending ?? 0) || 0,
-    enabled: Boolean(enabled && user?.instanceId),
-    staleTime: 60_000,
-    retry: false,
-  });
-}
-
 /** Role slugs offered in forms (GET /auth/settings/access → roles). */
 export function useRoleOptions(enabled = true) {
   const { user } = useAuth();

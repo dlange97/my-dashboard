@@ -124,14 +124,6 @@ updates:
   - package-ecosystem: docker
     directory: /frontend
     schedule: { interval: weekly, day: monday }
-  # G1: Photon image (Temurin 21 JRE base, pinned by digest). The JAR version/SHA-256 are bumped by hand (docs/deploy.md).
-  - package-ecosystem: docker
-    directory: /docker/photon
-    schedule: { interval: weekly, day: monday }
-    ignore:
-      # Java 25 only after Photon + embedded OpenSearch are confirmed on it (addendum 4.5).
-      - dependency-name: "eclipse-temurin"
-        update-types: [version-update:semver-major]
   # Desktop (D1, Tauri): Rust crates of desktop/src-tauri. tauri, tauri-build and the plugins are pinned exactly (=)
   # and move together with TAURI_CLI_VERSION in desktop.yml (D0 1.4, 3.8): one grouped PR, reviewed by hand.
   # D1-09: `ignore` also applies to security updates (GitHub docs, dependabot-options-reference: `ignore` carries

@@ -86,18 +86,18 @@ describe("event location (mobile)", () => {
     open.mockRestore();
   });
 
-  it("suggests places after typing and changes coordinates only when one is picked", async () => {
+  it("searches only on submit and changes coordinates only when one is picked", async () => {
     search.mockResolvedValue({
       items: [{ lat: 54.35, lon: 18.65, displayName: "<img src=x onerror=alert(1)> Gdańsk", type: "city" }],
       attribution: "Dane © OpenStreetMap contributors, ODbL",
       attributionUrl: "https://www.openstreetmap.org/copyright",
-      datasetVersion: "release-261220",
     });
     await openNewForm();
     fireEvent.changeText(screen.getByTestId("location-search-input"), "Gdańsk");
-    await tick(299);
+    await tick(2000);
     expect(search).not.toHaveBeenCalled();
-    await tick(1);
+    fireEvent(screen.getByTestId("location-search-input"), "submitEditing");
+    await tick(0);
     expect(search).toHaveBeenCalledWith({ q: "Gdańsk", lang: "pl" }, expect.any(AbortSignal));
 
     // The suggestion is plain text; the coordinates are still empty.
@@ -122,7 +122,8 @@ describe("event location (mobile)", () => {
     fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
     fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
     fireEvent.changeText(screen.getByTestId("location-search-input"), "Park Skaryszewski");
-    await tick(300);
+    fireEvent.press(screen.getByTestId("location-search-button"));
+    await tick(0);
     expect(screen.getByText(/Address suggestions are turned off/)).toBeTruthy();
     fireEvent.changeText(screen.getByPlaceholderText("52.2297"), "52.2441");
     fireEvent.changeText(screen.getByPlaceholderText("21.0122"), "21.0567");
@@ -164,6 +165,35 @@ describe("event location (mobile)", () => {
     fireEvent.press(screen.getByText("✏️"));
     await tick(2000);
     expect(screen.getByTestId("location-search-input").props.value).toBe("Pałac Kultury");
+    expect(search).not.toHaveBeenCalled();
+  });
+});
+
+describe("event location without coordinates (mobile)", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    (api.getEvents as jest.Mock).mockResolvedValue([]);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps the typed place name and sends the start with a zone", async () => {
+    createEvent.mockResolvedValue({ ...EVENT, id: "8" });
+    await openNewForm();
+    fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
+    fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
+    fireEvent.changeText(screen.getByTestId("location-search-input"), "U babci");
+    await act(async () => {
+      fireEvent.press(screen.getByText("Add Event"));
+    });
+    expect(createEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        location: { lat: null, lon: null, display_name: "U babci" },
+        startAt: new Date(2026, 11, 31).toISOString(),
+      }),
+    );
     expect(search).not.toHaveBeenCalled();
   });
 });

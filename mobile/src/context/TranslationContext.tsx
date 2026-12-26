@@ -57,7 +57,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Screens before login: the public catalog (auth., common., login.,
-  // setPassword., checkout.), cached with its ETag so a later start costs a 304.
+  // setPassword.), cached with its ETag so a later start costs a 304.
   useEffect(() => {
     let cancelled = false;
     (async () => {

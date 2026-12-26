@@ -85,7 +85,7 @@ describe("checklist screens on sync-core (FakeServer)", () => {
   it("index lists the run in progress and the template from the change feed", async () => {
     renderApp("/checklists");
     expect(await screen.findByRole("heading", { level: 1, name: "Checklists" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /Trip: May/ })).toHaveAttribute("href", "/checklists/runs/r1");
+    expect(await screen.findByRole("link", { name: "Trip: May" })).toHaveAttribute("href", "/checklists/runs/r1");
     expect(screen.getByRole("link", { name: /^Trip\b(?!:)/ })).toHaveAttribute("href", "/checklists/t1");
   });
 
@@ -95,8 +95,8 @@ describe("checklist screens on sync-core (FakeServer)", () => {
     const passport = await screen.findByRole("checkbox", { name: /Passport/ });
     await user.click(passport);
     expect(passport).toBeChecked(); // optimistic
-    await user.click(screen.getByRole("button", { name: "Skip: Tickets" }));
-    expect(screen.getByRole("button", { name: "Skip: Tickets" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Actions: Tickets" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Skip" }));
 
     await waitFor(() => expect(lastPushOps().map((op) => [op.type, op.entityId, op.payload.state, op.expected?.state])).toEqual(
       expect.arrayContaining([
@@ -116,12 +116,12 @@ describe("checklist screens on sync-core (FakeServer)", () => {
     server.serverEdit(INST, "ri1", { state: "skipped" });
     await user.click(passport);
     expect(await screen.findByText(/Marked as Skipped meanwhile/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Skip: Passport" })).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(document.getElementById("run-item-ri1")).toHaveClass("checklists-run-item--skipped"));
     expect(server.records.get("ri1").fields.state).toBe("skipped");
   });
 
   it.each([
-    ["/checklists/runs/r1", 'Actions for run "Trip: May"', /Abandon run/],
+    ["/checklists/runs/r1", 'Actions for "Trip: May"', /Abandon/],
     ["/checklists/t1", 'Actions for checklist "Trip"', /Move to trash/],
   ])("the actions menu on %s is an icon button with the label as its name only", async (path, name, item) => {
     const user = userEvent.setup();
@@ -150,7 +150,7 @@ describe("checklist screens on sync-core (FakeServer)", () => {
     renderApp("/checklists/t1");
     expect(await screen.findByRole("heading", { level: 1, name: "Trip" })).toBeInTheDocument();
     expect(screen.getByText(/View only/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Start a run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Start/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Delete "Passport"/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Add section/ })).not.toBeInTheDocument();
   });
@@ -183,7 +183,7 @@ describe("checklist screens on sync-core (FakeServer)", () => {
   it.each(["light", "dark"])("index and run have no axe violations in the %s theme", async (theme) => {
     document.documentElement.dataset.theme = theme;
     const first = renderApp("/checklists");
-    await screen.findByRole("link", { name: /Trip: May/ });
+    await screen.findByRole("link", { name: "Trip: May" });
     expect(await axe(first.container)).toHaveNoViolations();
     first.unmount();
     const second = renderApp("/checklists/runs/r1");

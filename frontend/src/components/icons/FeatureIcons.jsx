@@ -237,23 +237,6 @@ export function UsersIcon(props) {
   );
 }
 
-export function WishIcon(props) {
-  return (
-    <BaseIcon {...props}>
-      <path
-        d="M12 4.2 13.6 8l3.8 1.6-3.8 1.6L12 15l-1.6-3.8L6.6 9.6 10.4 8 12 4.2z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M18.2 4.8 19 6.7l1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8.8-1.9zM6 15.8l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1 1-2.3z"
-        fill="currentColor"
-      />
-    </BaseIcon>
-  );
-}
-
 export function SettingsIcon(props) {
   return (
     <BaseIcon {...props}>

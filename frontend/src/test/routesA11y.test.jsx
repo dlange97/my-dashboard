@@ -14,7 +14,6 @@ import CalendarPage from "../pages/CalendarPage";
 import MapPage from "../pages/MapPage";
 import SettingsPage from "../pages/SettingsPage";
 import UsersPage from "../pages/UsersPage";
-import WishSearchPage from "../pages/WishSearchPage";
 import NotesPage from "../pages/NotesPage";
 
 /**
@@ -30,7 +29,6 @@ const DATA = {
   getUsers: { items: [{ id: "me", firstName: "Anna", lastName: "K", email: "anna@example.com", roles: ["ROLE_ADMIN"], status: "active" }], pagination: { page: 1, perPage: 20, total: 1, totalPages: 1 } },
   getAccessSettings: { permissions: ["todos.view", "todos.manage"], roleDefinitions: [{ id: 1, name: "Admin", slug: "ROLE_ADMIN", permissions: ["todos.view"], isSystem: true, assignedUsersCount: 1 }] },
   getNotificationTemplates: { items: [] },
-  getWishTopics: { topics: [{ key: "books", label: "Books", icon: "📚", fields: [{ name: "genre", label: "Genre", type: "text" }] }], config: { provider: "mock", maxLimit: 10 } },
   getMyDashboardLayout: { items: [] },
 };
 
@@ -83,7 +81,6 @@ const ROUTES = [
   ["/settings/:section?", "settings/access", <SettingsPage />],
   ["/users/:userId?", "users", <UsersPage />],
   ["/notes/:noteId?", "notes/3", <NotesPage />],
-  ["/wish-search", "wish-search", <WishSearchPage />],
 ];
 
 afterEach(() => {

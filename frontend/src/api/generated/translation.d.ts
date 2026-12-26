@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Public translations (before login)
-         * @description No authentication and no instance. Only keys with an allow-listed prefix (`auth.`, `common.`, `login.`, `setPassword.`, `checkout.`). Cacheable: `ETag` + `Cache-Control: public, max-age=300`; send `If-None-Match` to get 304.
+         * @description No authentication and no instance. Only keys with an allow-listed prefix (`auth.`, `common.`, `login.`, `setPassword.`). Cacheable: `ETag` + `Cache-Control: public, max-age=300`; send `If-None-Match` to get 304.
          */
         get: operations["get_translation_public"];
         put?: never;

@@ -5,7 +5,6 @@ import type { LatLon } from "../components/map/mapBridge";
 import {
   DEFAULT_GEOCODE_ATTRIBUTION,
   GEOCODE_CACHE_SIZE,
-  GEOCODE_DEBOUNCE_MS,
   GEOCODE_MAX_PER_MINUTE,
   geocodePauseSeconds,
   isSearchableQuery,
@@ -44,8 +43,9 @@ interface Result {
 const MINUTE_MS = 60_000;
 
 /**
- * Address suggestions through our proxy (GEO-P10…P13): 300 ms debounce after
- * the last keystroke, at least 3 characters (2 letters or digits), the text
+ * Address search through our proxy (GEO-P10…P13). The upstream OSM service
+ * forbids autocomplete, so `text` is what the user explicitly submitted (never
+ * the text being typed); `attempt` sends the same text again. At least 3 characters (2 letters or digits), the text
  * normalised and cut to 100 characters, one request in flight (the previous
  * one is aborted, late answers ignored), the last 20 answers cached, at most
  * 30 requests per minute for this field, and Retry-After honoured after a 429
@@ -56,9 +56,9 @@ const MINUTE_MS = 60_000;
  */
 export function useGeocodeSuggestions(
   text: string,
-  options: { enabled: boolean; lang?: "pl" | "en"; bias?: LatLon | null },
+  options: { enabled: boolean; lang?: "pl" | "en"; bias?: LatLon | null; attempt?: number },
 ) {
-  const { enabled, lang } = options;
+  const { enabled, lang, attempt } = options;
   const key = normalizeGeocodeQuery(text);
   const cache = useRef(new Map<string, { places: GeocodePlace[]; attribution: GeocodeAttribution }>());
   const sentAt = useRef<number[]>([]);
@@ -77,81 +77,78 @@ export function useGeocodeSuggestions(
     const report = (partial: Partial<Result> & { status: GeocodeStatus }) =>
       setResult({ key, places: [], attribution: DEFAULT_GEOCODE_ATTRIBUTION, retryInSeconds: null, ...partial });
 
-    const timer = setTimeout(
-      async () => {
-        if (cached) {
-          report({ status: "ready", places: cached.places, attribution: cached.attribution });
+    const timer = setTimeout(async () => {
+      if (cached) {
+        report({ status: "ready", places: cached.places, attribution: cached.attribution });
+        return;
+      }
+      if (invalidKeys.current.has(key)) {
+        report({ status: "invalid" });
+        return;
+      }
+      const now = Date.now();
+      const pause = pausedUntil.current;
+      if (pause && now < pause.until) {
+        report({ status: pause.status, retryInSeconds: Math.ceil((pause.until - now) / 1000) });
+        return;
+      }
+      sentAt.current = sentAt.current.filter((t) => now - t < MINUTE_MS);
+      if (sentAt.current.length >= GEOCODE_MAX_PER_MINUTE) {
+        const freeAt = sentAt.current[0] + MINUTE_MS;
+        report({ status: "rate_limited", retryInSeconds: Math.ceil((freeAt - now) / 1000) });
+        return;
+      }
+
+      sentAt.current.push(now);
+      report({ status: "loading" });
+      try {
+        const params: { q: string; lang?: "pl" | "en"; lat?: number; lon?: number } = { q: key };
+        if (lang) params.lang = lang;
+        if (bias.current) {
+          params.lat = bias.current.lat;
+          params.lon = bias.current.lon;
+        }
+        const data = await api.geocodeSearch(params, controller.signal);
+        if (controller.signal.aborted) return;
+        const entry = { places: parseGeocodeItems(data), attribution: parseGeocodeAttribution(data) };
+        cache.current.delete(key);
+        cache.current.set(key, entry);
+        while (cache.current.size > GEOCODE_CACHE_SIZE) {
+          cache.current.delete(cache.current.keys().next().value as string);
+        }
+        report({ status: "ready", ...entry });
+      } catch (err: unknown) {
+        if (controller.signal.aborted) return;
+        const e = err as { status?: number; code?: string | null; retryAfter?: unknown };
+        if (e?.status === 503 && e.code === API_CODES.GEOCODING_DISABLED) {
+          setBlocked("disabled");
           return;
         }
-        if (invalidKeys.current.has(key)) {
+        if (e?.status === 403) {
+          setBlocked("forbidden");
+          return;
+        }
+        if (e?.status === 429 || e?.status === 503) {
+          const seconds = geocodePauseSeconds(e.retryAfter);
+          const status = e.status === 429 ? "rate_limited" : "unavailable";
+          pausedUntil.current = { until: Date.now() + seconds * 1000, status };
+          report({ status, retryInSeconds: seconds });
+          return;
+        }
+        if (e?.status === 400) {
+          invalidKeys.current.add(key);
           report({ status: "invalid" });
           return;
         }
-        const now = Date.now();
-        const pause = pausedUntil.current;
-        if (pause && now < pause.until) {
-          report({ status: pause.status, retryInSeconds: Math.ceil((pause.until - now) / 1000) });
-          return;
-        }
-        sentAt.current = sentAt.current.filter((t) => now - t < MINUTE_MS);
-        if (sentAt.current.length >= GEOCODE_MAX_PER_MINUTE) {
-          const freeAt = sentAt.current[0] + MINUTE_MS;
-          report({ status: "rate_limited", retryInSeconds: Math.ceil((freeAt - now) / 1000) });
-          return;
-        }
-
-        sentAt.current.push(now);
-        report({ status: "loading" });
-        try {
-          const params: { q: string; lang?: "pl" | "en"; lat?: number; lon?: number } = { q: key };
-          if (lang) params.lang = lang;
-          if (bias.current) {
-            params.lat = bias.current.lat;
-            params.lon = bias.current.lon;
-          }
-          const data = await api.geocodeSearch(params, controller.signal);
-          if (controller.signal.aborted) return;
-          const entry = { places: parseGeocodeItems(data), attribution: parseGeocodeAttribution(data) };
-          cache.current.delete(key);
-          cache.current.set(key, entry);
-          while (cache.current.size > GEOCODE_CACHE_SIZE) {
-            cache.current.delete(cache.current.keys().next().value as string);
-          }
-          report({ status: "ready", ...entry });
-        } catch (err: unknown) {
-          if (controller.signal.aborted) return;
-          const e = err as { status?: number; code?: string | null; retryAfter?: unknown };
-          if (e?.status === 503 && e.code === API_CODES.GEOCODING_DISABLED) {
-            setBlocked("disabled");
-            return;
-          }
-          if (e?.status === 403) {
-            setBlocked("forbidden");
-            return;
-          }
-          if (e?.status === 429 || e?.status === 503) {
-            const seconds = geocodePauseSeconds(e.retryAfter);
-            const status = e.status === 429 ? "rate_limited" : "unavailable";
-            pausedUntil.current = { until: Date.now() + seconds * 1000, status };
-            report({ status, retryInSeconds: seconds });
-            return;
-          }
-          if (e?.status === 400) {
-            invalidKeys.current.add(key);
-            report({ status: "invalid" });
-            return;
-          }
-          report({ status: "error" });
-        }
-      },
-      cached ? 0 : GEOCODE_DEBOUNCE_MS,
-    );
+        report({ status: "error" });
+      }
+    }, 0);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [key, enabled, blocked, lang]);
+  }, [key, enabled, blocked, lang, attempt]);
 
   if (!enabled) return { query: key, places: [], attribution: DEFAULT_GEOCODE_ATTRIBUTION, status: "idle" as GeocodeStatus, retryInSeconds: null };
   if (blocked) return { query: key, places: [], attribution: DEFAULT_GEOCODE_ATTRIBUTION, status: blocked as GeocodeStatus, retryInSeconds: null };

@@ -23,7 +23,7 @@ services:
       - "../src/Entity/"
       - "../src/Kernel.php"
 
-  App\Service\RequestAccessTemplateUpdater:
+  App\Service\TemplateUpdater:
     arguments:
       $channelUpdaters:
         - '@App\Service\TemplateUpdate\InboxTemplateChannelUpdater'

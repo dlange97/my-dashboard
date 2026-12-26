@@ -11,7 +11,6 @@ const ENTITY_OF = Object.freeze({
   "map-point": "mapPoint",
   route: "route",
   users: "user",
-  "access-requests": "accessRequest",
 });
 
 const RESOURCE_EVENTS = new Set([
@@ -63,9 +62,9 @@ export function planEnvelope(envelope, { activeInstanceId, isOwn, cachedVersion 
   const entityType = ENTITY_OF[envelope.resourceType];
   if (!entityType) return { kind: "ignore", reason: "unknown_resource" };
   if (event === "InstanceDirectoryChanged") {
-    // K34: only the user list and access requests are live.
-    if (entityType !== "user" && entityType !== "accessRequest") return { kind: "ignore", reason: "not_live_view" };
-  } else if (!RESOURCE_EVENTS.has(event) || entityType === "user" || entityType === "accessRequest") {
+    // K34: only the user list is live.
+    if (entityType !== "user") return { kind: "ignore", reason: "not_live_view" };
+  } else if (!RESOURCE_EVENTS.has(event) || entityType === "user") {
     return { kind: "ignore", reason: "unknown_event" };
   }
 

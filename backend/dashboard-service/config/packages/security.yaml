@@ -62,7 +62,7 @@ security:
         methods: [POST, PATCH, PUT, DELETE],
         allow_if: "user and 'shopping.manage' in user.getPermissions()",
       }
-    # K7: notes and wish search.
+    # K7: notes.
     - {
         path: ^/dashboard/notes,
         methods: [GET],
@@ -102,11 +102,6 @@ security:
     - {
         path: ^/dashboard/checklists,
         allow_if: "user and 'checklists.view' in user.getPermissions()",
-      }
-    # Wish search is read-only for the user (POST runs a search, it changes no data).
-    - {
-        path: ^/dashboard/wish-search,
-        allow_if: "user and 'wish.view' in user.getPermissions()",
       }
     - { path: ^/dashboard/, roles: ROLE_USER }
 

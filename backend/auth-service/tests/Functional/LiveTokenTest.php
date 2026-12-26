@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Entity\Instance;
 use App\Entity\User;
+use App\Live\SubscriberTokenRegistry;
 use App\Security\Session\AuthSessionService;
 use MyDashboard\Shared\Live\LiveTopic;
 use Symfony\Component\HttpFoundation\Response;
@@ -96,7 +97,6 @@ final class LiveTokenTest extends AuthApiTestCase
             '/u/' . $aliceId,
             '/i/' . $a . '/u/' . $aliceId,
             '/i/' . $a . '/perm/users.view',
-            '/i/' . $a . '/perm/access-requests',
         ], $alice);
         foreach ($alice as $topic) {
             self::assertTrue(LiveTopic::isValid($topic), $topic);
@@ -117,8 +117,8 @@ final class LiveTokenTest extends AuthApiTestCase
 
         self::assertSame([], $this->permTopics($this->topicsOf('user@example.com')));
         self::assertSame([], $this->permTopics($this->topicsOf('editor@example.com')));
-        // ROLE_MANAGER has users.view and users.create (= may handle access requests).
-        self::assertSame(['users.view', 'access-requests'], $this->permTopics($this->topicsOf('manager@example.com')));
+        // ROLE_MANAGER has users.view.
+        self::assertSame(['users.view'], $this->permTopics($this->topicsOf('manager@example.com')));
     }
 
     public function testAllInstancesOfTheUserAreCovered(): void
@@ -229,16 +229,21 @@ final class LiveTokenTest extends AuthApiTestCase
         self::assertArrayNotHasKey('token', $this->json($response));
     }
 
-    public function testAtMostEightValidTokensThenTheRateLimit(): void
+    public function testValidTokensAreCappedThenTheRateLimit(): void
     {
-        $this->member('greedy@example.com', ['ROLE_USER']);
+        $userId = $this->member('greedy@example.com', ['ROLE_USER']);
         $server = ['HTTP_AUTHORIZATION' => 'Bearer ' . $this->tokenFor('greedy@example.com')] + self::MOBILE;
 
-        for ($i = 1; $i <= 8; ++$i) {
-            self::assertSame(200, $this->issue($server)->getStatusCode(), 'token ' . $i);
+        // Fill all slots but one directly: the rate limiter (10/min) would stop the requests long before the cap.
+        $registry = static::getContainer()->get(SubscriberTokenRegistry::class);
+        self::assertInstanceOf(SubscriberTokenRegistry::class, $registry);
+        $now = time();
+        for ($i = 1; $i < SubscriberTokenRegistry::MAX_VALID; ++$i) {
+            self::assertNull($registry->reserve((string) $userId, 'held-' . $i, $now + 600, $now), 'slot ' . $i);
         }
-        // D-L14: the 9th and 10th valid token are refused (the hub limit counts per raw token, P4b).
-        for ($i = 9; $i <= 10; ++$i) {
+        self::assertSame(200, $this->issue($server)->getStatusCode(), 'the last free slot');
+        // D-L14: beyond MAX_VALID further tokens are refused (the hub limit counts per raw token, P4b).
+        for ($i = 2; $i <= 10; ++$i) {
             $refused = $this->issue($server);
             self::assertSame(429, $refused->getStatusCode());
             self::assertSame('live_token_limit', $this->json($refused)['code']);

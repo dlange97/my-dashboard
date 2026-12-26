@@ -10,7 +10,7 @@ use App\Repository\InboxNotificationRepository;
 use App\Repository\NotificationTemplateRepository;
 use App\Service\NotificationService;
 use App\Service\NotificationTransportService;
-use App\Service\RequestAccessTemplateUpdater;
+use App\Service\TemplateUpdater;
 use App\Service\TemplateSerialization\EmailTemplateChannelSerializer;
 use App\Service\TemplateSerialization\InboxTemplateChannelSerializer;
 use App\Service\TemplateSerialization\PushTemplateChannelSerializer;
@@ -39,7 +39,7 @@ class NotificationServiceTest extends TestCase
         $this->service = new NotificationService(
             $this->templateRepository,
             $this->inboxRepository,
-            new RequestAccessTemplateUpdater(
+            new TemplateUpdater(
                 [],
                 new TemplatePayloadNormalizer([
                     new ChannelsPayloadNormalizerStrategy(),
@@ -76,64 +76,6 @@ class NotificationServiceTest extends TestCase
         $this->assertSame('Tytul', $notification->getTitle());
         $this->assertSame('Tresc', $notification->getBody());
         $this->assertSame(['a' => 1], $notification->getPayload());
-    }
-
-    public function testCreateRequestAccessNotificationsReturnsZeroWhenInboxDisabled(): void
-    {
-        $template = (new NotificationTemplate())
-            ->setInboxEnabled(false);
-
-        $this->templateRepository->expects($this->once())
-            ->method('findByKey')
-            ->with(NotificationTemplate::REQUEST_ACCESS_KEY)
-            ->willReturn($template);
-
-        $this->inboxRepository->expects($this->never())->method('save');
-        $this->inboxRepository->expects($this->never())->method('flush');
-
-        $created = $this->service->createRequestAccessNotifications(
-            [['id' => 'u-1', 'email' => 'owner@example.com']],
-            ['email' => 'requester@example.com', 'firstName' => 'Jan', 'lastName' => 'Nowak', 'message' => 'Prosze o dostep'],
-        );
-
-        $this->assertSame(0, $created);
-    }
-
-    public function testCreateRequestAccessNotificationsCreatesMessagesFromTemplate(): void
-    {
-        $template = (new NotificationTemplate())
-            ->setInboxEnabled(true)
-            ->setInboxTitle('Wniosek od {{email}}')
-            ->setInboxBody('Autor: {{firstName}} {{lastName}}. {{message}}');
-
-        $this->templateRepository->expects($this->once())
-            ->method('findByKey')
-            ->with(NotificationTemplate::REQUEST_ACCESS_KEY)
-            ->willReturn($template);
-
-        $this->inboxRepository->expects($this->exactly(2))
-            ->method('save')
-            ->with(
-                $this->callback(function (InboxNotification $notification): bool {
-                    return str_contains($notification->getTitle(), 'requester@example.com')
-                        && str_contains($notification->getBody(), 'Jan Nowak')
-                        && str_contains($notification->getBody(), 'Prosze o dostep')
-                        && is_array($notification->getPayload())
-                        && isset($notification->getPayload()['requester']);
-                }),
-            );
-
-        $this->inboxRepository->expects($this->once())->method('flush');
-
-        $created = $this->service->createRequestAccessNotifications(
-            [
-                ['id' => 'u-1', 'email' => 'owner-1@example.com'],
-                ['id' => 'u-2', 'email' => 'owner-2@example.com'],
-            ],
-            ['email' => 'requester@example.com', 'firstName' => 'Jan', 'lastName' => 'Nowak', 'message' => 'Prosze o dostep'],
-        );
-
-        $this->assertSame(2, $created);
     }
 
     public function testCreateUserInvitedNotificationRendersInviteLink(): void
@@ -204,7 +146,7 @@ class NotificationServiceTest extends TestCase
             return true;
         });
         $transport->expects(self::never())->method('sendEmail');
-        $service = new NotificationService($this->templateRepository, $this->inboxRepository, new RequestAccessTemplateUpdater([], new TemplatePayloadNormalizer([new ChannelsPayloadNormalizerStrategy()])), [], $transport);
+        $service = new NotificationService($this->templateRepository, $this->inboxRepository, new TemplateUpdater([], new TemplatePayloadNormalizer([new ChannelsPayloadNormalizerStrategy()])), [], $transport);
 
         self::assertTrue($service->createResourceSharedNotification([
             'resourceType' => 'checklist',

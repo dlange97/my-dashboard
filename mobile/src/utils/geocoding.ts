@@ -8,7 +8,6 @@ import { OSM_ATTRIBUTION, OSM_COPYRIGHT_URL, isLat, isLon } from "../components/
 /** Server limit after G1-fix; the client trims to it before sending. */
 export const GEOCODE_MAX_QUERY = 100;
 export const GEOCODE_MIN_QUERY = 3;
-export const GEOCODE_DEBOUNCE_MS = 300;
 /** Hard client limit per field (GEO-P12). */
 export const GEOCODE_MAX_PER_MINUTE = 30;
 export const GEOCODE_CACHE_SIZE = 20;

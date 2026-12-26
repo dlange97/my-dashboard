@@ -23,8 +23,6 @@ final readonly class Schedule implements ScheduleProviderInterface
     public const JOBS = [
         // Expired and rotated refresh tokens (K1).
         'app:purge-refresh-tokens --older-than="7 days"' => '03:30',
-        // Access requests (K9): personal data of people without an account.
-        'app:purge-access-requests --older-than="90 days"' => '03:40',
     ];
 
     /** K33 / L2-04: UserDeactivated left in the outbox by a broker outage (UserDeactivationRelay). */

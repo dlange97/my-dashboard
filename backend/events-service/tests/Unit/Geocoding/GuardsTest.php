@@ -41,6 +41,22 @@ final class GuardsTest extends TestCase
         self::assertSame(20, $accepted, 'burst never exceeds the rate');
     }
 
+    /** Nominatim usage policy: one request per second for the whole application (services.yaml wires 1). */
+    public function testBucketAtOnePerSecond(): void
+    {
+        $clock = new MockClock('2026-12-24 12:00:00');
+        $bucket = new UpstreamTokenBucket(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $clock, 1);
+
+        self::assertTrue($bucket->tryConsume());
+        $clock->modify('+999 milliseconds');
+        self::assertFalse($bucket->tryConsume());
+        $clock->modify('+2 milliseconds');
+        self::assertTrue($bucket->tryConsume());
+        $clock->modify('+1 hour');
+        self::assertTrue($bucket->tryConsume());
+        self::assertFalse($bucket->tryConsume(), 'idle time never builds up a burst');
+    }
+
     public function testConcurrencyLimiterHandsOutAtMostNSlots(): void
     {
         $limiter = new ConcurrencyLimiter(new LockFactory(new InMemoryStore()), 4);

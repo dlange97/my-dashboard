@@ -16,6 +16,7 @@ import { format } from "date-fns";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { localParts, toInstant } from "../utils/eventTime";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
 import type { AppEvent } from "../types";
 import { useLiveResource } from "../live/useLiveResource";
@@ -57,7 +58,7 @@ export default function CalendarScreen() {
     > = {};
     for (const ev of events) {
       if (ev.startAt) {
-        const dateKey = ev.startAt.slice(0, 10);
+        const dateKey = localParts(ev.startAt).date;
         marks[dateKey] = { marked: true, dotColor: colors.primary };
       }
     }
@@ -74,7 +75,7 @@ export default function CalendarScreen() {
   }, [events, selectedDate]);
 
   const eventsForDate = useMemo(
-    () => events.filter((e) => e.startAt?.slice(0, 10) === selectedDate),
+    () => events.filter((e) => localParts(e.startAt).date === selectedDate),
     [events, selectedDate],
   );
 
@@ -92,7 +93,7 @@ export default function CalendarScreen() {
     }
     setCreateSaving(true);
     try {
-      const startAt = `${selectedDate}T${createTime}:00.000Z`;
+      const startAt = toInstant(selectedDate, createTime);
       const created = await api.createEvent({
         title: createTitle.trim(),
         description: createDesc.trim(),

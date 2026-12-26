@@ -71,8 +71,6 @@ export const INTEGRATIONS_MANAGE = 'integrations.manage';
 /** K7: notes have their own permissions (no longer `dashboard.view`). */
 export const NOTES_VIEW = 'notes.view';
 export const NOTES_MANAGE = 'notes.manage';
-/** K7: Wish Search (web only for now). */
-export const WISH_VIEW = 'wish.view';
 /** K8: viewing lists and ticking products off. */
 export const SHOPPING_VIEW = 'shopping.view';
 /** Creating, renaming, sharing and deleting lists and products. */

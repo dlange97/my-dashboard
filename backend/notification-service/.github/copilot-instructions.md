@@ -64,7 +64,7 @@ You are an expert Backend Architect specializing in PHP 8.3+, Symfony 7+, and Di
 
 - Treat this service as the owner of inbox notifications, notification templates, and async dispatch.
 - Validate both API behavior and worker behavior when message-handling logic is touched.
-- Preserve channel template payload shape expected by request-access and other upstream flows.
+- Preserve channel template payload shape expected by user-invited and other upstream flows.
 - Confirm inbox read/list/clear semantics remain stable after changes.
 
 # Backend Controller Rules
@@ -95,8 +95,8 @@ They must **not** contain business logic, SQL, data transformation, or validatio
 public function complete(string $hash, Request $request): JsonResponse
 {
     try {
-        $invite = $this->checkoutService->findValidInvite($hash);
-        $result = $this->checkoutService->completeCheckout($invite, json_decode($request->getContent(), true) ?? []);
+        $invite = $this->inviteService->findValidInvite($hash);
+        $result = $this->inviteService->acceptInvite($invite, json_decode($request->getContent(), true) ?? []);
     } catch (BadRequestHttpException $e) {
         return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
     }

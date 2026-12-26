@@ -14,7 +14,6 @@ const ENTITY_OF: Partial<Record<LiveEnvelope["resourceType"], string>> = {
   route: "route",
   users: "user",
   // the pending-requests banner lives on the user list screen
-  "access-requests": "user",
 };
 
 const RESOURCE_EVENTS = new Set([
@@ -63,7 +62,7 @@ export function planEnvelope(envelope: LiveEnvelope, { activeInstanceId, isOwn, 
 
   const entityType = ENTITY_OF[envelope.resourceType];
   if (!entityType) return { kind: "ignore", reason: "unknown_resource" };
-  const directory = envelope.resourceType === "users" || envelope.resourceType === "access-requests";
+  const directory = envelope.resourceType === "users";
   if (event === "InstanceDirectoryChanged" ? !directory : !RESOURCE_EVENTS.has(event) || directory) {
     return { kind: "ignore", reason: "unknown_event" };
   }

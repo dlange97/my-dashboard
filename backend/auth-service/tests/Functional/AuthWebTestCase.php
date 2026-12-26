@@ -29,11 +29,9 @@ abstract class AuthWebTestCase extends WebTestCase
     protected const SAME_ORIGIN = ['HTTP_SEC_FETCH_SITE' => 'same-origin'];
 
     private const DATA_TABLES = [
-        'access_request',
         'refresh_token',
         'user_instance',
         'user_invite',
-        'checkout_invite',
         '`user`',
         'instance',
         'jwt_session_setting',

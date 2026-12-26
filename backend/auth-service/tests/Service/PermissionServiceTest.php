@@ -255,8 +255,8 @@ final class PermissionServiceTest extends TestCase
         );
     }
 
-    /** K7: notes and wish search permissions are granted to every system role (no behaviour change). */
-    public function testEverySystemRoleHasNotesAndWishPermissions(): void
+    /** K7: notes permissions are granted to every system role (no behaviour change). */
+    public function testEverySystemRoleHasNotesPermissions(): void
     {
         $roles = [
             PermissionService::ROLE_ADMIN,
@@ -266,7 +266,7 @@ final class PermissionServiceTest extends TestCase
         ];
 
         foreach ($roles as $role) {
-            foreach (['notes.view', 'notes.manage', 'wish.view'] as $permission) {
+            foreach (['notes.view', 'notes.manage'] as $permission) {
                 $this->assertTrue(
                     $this->service->userHasPermission($this->makeUser($role), $permission),
                     sprintf('%s must have %s', $role, $permission),
@@ -274,7 +274,7 @@ final class PermissionServiceTest extends TestCase
             }
         }
 
-        $this->assertContains('wish.view', $this->service->getAllPermissions());
+        $this->assertNotContains('wish.view', $this->service->getAllPermissions());
     }
 
     /** C-backend (P1): checklists.view and checklists.manage for every system role (the feature is new, nobody loses access). */

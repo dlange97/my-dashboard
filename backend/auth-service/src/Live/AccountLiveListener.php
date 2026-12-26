@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Live;
 
-use App\Entity\AccessRequest;
 use App\Entity\Instance;
 use App\Entity\RoleDefinition;
 use App\Entity\User;
@@ -28,7 +27,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * - E10 PermissionsChanged  the user's roles, or the permissions / slug of a held role -> `/u/{user}`
  * - E11 MembershipChanged   instance added or removed, account status changed          -> `/u/{user}`
  * - E12 UserDeactivated     status became inactive                                       -> `/u/{user}`
- * - E13 InstanceDirectoryChanged  the user list or the access requests of an instance  -> `/i/{i}/perm/{users.view|access-requests}`
+ * - E13 InstanceDirectoryChanged  the user list of an instance                          -> `/i/{i}/perm/users.view`
  *
  * No field values, names or e-mails leave: only the event and the type (SR-L15). `actorId` is always null for these.
  * K33 enforcement itself (UserDeactivated over Messenger, refusal of old JWTs) does not depend on this push.
@@ -42,8 +41,6 @@ final class AccountLiveListener implements ResetInterface
     private array $users = [];
     /** @var array<string, true> instance ids whose user list changed */
     private array $directories = [];
-    /** @var array<string, true> instance ids whose access requests changed */
-    private array $accessRequests = [];
     /** @var array<string, true> role slugs whose permissions changed */
     private array $roles = [];
 
@@ -62,16 +59,12 @@ final class AccountLiveListener implements ResetInterface
             foreach ($uow->getScheduledEntityInsertions() as $entity) {
                 if ($entity instanceof User) {
                     $this->directory($entity->getInstanceIds());
-                } elseif ($entity instanceof AccessRequest) {
-                    $this->accessRequests[$entity->getInstanceId()] = true;
                 }
             }
             foreach ($uow->getScheduledEntityUpdates() as $entity) {
                 $changes = $uow->getEntityChangeSet($entity);
                 if ($entity instanceof User) {
                     $this->userUpdated($entity, $changes);
-                } elseif ($entity instanceof AccessRequest) {
-                    $this->accessRequests[$entity->getInstanceId()] = true;
                 } elseif ($entity instanceof RoleDefinition && (isset($changes['permissions']) || isset($changes['slug']))) {
                     $this->roles[$entity->getSlug()] = true;
                     if (isset($changes['slug']) && is_string($changes['slug'][0])) {
@@ -82,8 +75,6 @@ final class AccountLiveListener implements ResetInterface
             foreach ($uow->getScheduledEntityDeletions() as $entity) {
                 if ($entity instanceof User) {
                     $this->directory($entity->getInstanceIds());
-                } elseif ($entity instanceof AccessRequest) {
-                    $this->accessRequests[$entity->getInstanceId()] = true;
                 }
             }
             foreach ($uow->getScheduledCollectionUpdates() as $collection) {
@@ -100,7 +91,7 @@ final class AccountLiveListener implements ResetInterface
 
     public function postFlush(PostFlushEventArgs $args): void
     {
-        [$users, $directories, $accessRequests, $roles] = [$this->users, $this->directories, $this->accessRequests, $this->roles];
+        [$users, $directories, $roles] = [$this->users, $this->directories, $this->roles];
         $this->reset();
         try {
             foreach (array_keys($roles) as $slug) {
@@ -124,9 +115,6 @@ final class AccountLiveListener implements ResetInterface
             foreach (array_keys($directories) as $instanceId) {
                 array_push($changes, ...$this->factory->forPermission(LiveEnvelope::TYPE_USERS, (string) $instanceId, LiveTopic::PERM_USERS_VIEW));
             }
-            foreach (array_keys($accessRequests) as $instanceId) {
-                array_push($changes, ...$this->factory->forPermission(LiveEnvelope::TYPE_ACCESS_REQUESTS, (string) $instanceId, LiveTopic::PERM_ACCESS_REQUESTS));
-            }
             /** @var list<LiveChange> $changes */
             $this->dispatcher->queue($changes);
         } catch (\Throwable $e) {
@@ -138,7 +126,6 @@ final class AccountLiveListener implements ResetInterface
     {
         $this->users = [];
         $this->directories = [];
-        $this->accessRequests = [];
         $this->roles = [];
     }
 

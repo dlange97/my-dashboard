@@ -19,7 +19,7 @@ framework:
       limit: 5
       interval: "60 seconds"
 
-    # Registration / request-access — 10 per hour per IP
+    # Registration — 10 per hour per IP
     register:
       policy: sliding_window
       limit: 10
