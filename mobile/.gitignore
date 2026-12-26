@@ -48,3 +48,6 @@ yarn-error.*
 .env.*
 !.env.example
 !.env*.example
+
+# screenshots from .\dev.cmd emulator -Shot
+.shots/

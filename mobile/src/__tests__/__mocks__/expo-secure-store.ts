@@ -1,3 +1,6 @@
+export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = 6;
+export const AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY = 7;
+
 const store: Record<string, string> = {};
 
 export const getItemAsync = jest.fn((key: string) =>

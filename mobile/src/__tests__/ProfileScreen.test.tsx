@@ -67,7 +67,10 @@ jest.mock("../api/api", () => ({
       },
     ]),
   },
-  setOnUnauthorized: jest.fn(),
+  setOnSessionExpired: jest.fn(),
+  setOnInstanceInvalid: jest.fn(),
+  refreshSession: jest.fn().mockResolvedValue(false),
+  refreshSessionOutcome: jest.fn().mockResolvedValue('rejected'),
 }));
 
 jest.mock("../context/AuthContext", () => ({
@@ -142,6 +145,7 @@ describe("ProfileScreen", () => {
     const { findByText } = renderProfile();
     const btn = await findByText("Sign out");
     fireEvent.press(btn);
-    expect(mockLogout).toHaveBeenCalledTimes(1);
+    // no unsent checklist changes: signs out at once (after the async check of the offline queue)
+    await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
   });
 });

@@ -14,23 +14,40 @@ import {
   Linking,
   ActivityIndicator,
 } from "react-native";
-import MapView, { Marker, type Region } from "react-native-maps";
 import { format } from "date-fns";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { apiErrorMessage } from "../api/errors";
+import { fillTemplate, useDeleteWithUndo } from "../hooks/useDeleteWithUndo";
 import { Button, Pagination, ShareUserModal } from "../components/ui";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
+import { useScreenInsets } from "../hooks/useScreenInsets";
 import type { AppEvent } from "../types";
+import { useLiveResource } from "../live/useLiveResource";
+import { LIVE } from "../live/invalidate";
+import RemoteChangeNotice from "../components/ui/RemoteChangeNotice";
+import { localized } from "../utils/shoppingCategories";
+import LeafletMap from "../components/map/LeafletMap";
+import LocationSearchField from "../components/map/LocationSearchField";
+import { buildMapsUrl } from "../components/map/mapLinks";
+import type { LatLon } from "../components/map/mapBridge";
+import { reverseGeocodeName } from "../utils/reverseGeocode";
+import { cleanDisplayName, formatCoords } from "../utils/geocoding";
 
-const DEFAULT_PICKER_REGION: Region = {
-  latitude: 52.2297,
-  longitude: 21.0122,
-  latitudeDelta: 4,
-  longitudeDelta: 4,
-};
+interface PickerView extends LatLon {
+  zoom: number;
+}
+
+const DEFAULT_PICKER_VIEW: PickerView = { lat: 52.2297, lon: 21.0122, zoom: 6 };
+const PICKED_ZOOM = 14;
+
+const geocodeLang = (locale: string | undefined): "pl" | "en" =>
+  String(locale ?? "").toLowerCase().startsWith("pl") ? "pl" : "en";
 
 function parseLatLon(latRaw: unknown, lonRaw: unknown) {
+  // Empty or missing values are "no location", not 0,0 (Number("") === 0).
+  if (String(latRaw ?? "").trim() === "" || String(lonRaw ?? "").trim() === "") return null;
   const lat = Number(
     String(latRaw ?? "")
       .trim()
@@ -71,13 +88,8 @@ function EventDetailModal({
 
   const openMaps = () => {
     if (!parsedLocation) return;
-    const lat = parsedLocation.lat;
-    const lon = parsedLocation.lon;
-    const label = encodeURIComponent(event.title);
-    const url = Platform.select({
-      ios: `maps:0,0?q=${label}@${lat},${lon}`,
-      android: `geo:${lat},${lon}?q=${lat},${lon}(${label})`,
-    });
+    // K25: coordinates only, the event title never leaves the app.
+    const url = buildMapsUrl(parsedLocation.lat, parsedLocation.lon, Platform.OS);
     if (url) Linking.openURL(url).catch(() => {});
   };
 
@@ -164,32 +176,27 @@ function EventDetailModal({
                 </Text>
 
                 {hasLocation && lat != null && lon != null && (
-                  <TouchableOpacity
-                    onPress={openMaps}
-                    activeOpacity={0.85}
-                    style={detailStyles.mapPreview}
-                  >
-                    <MapView
-                      style={StyleSheet.absoluteFillObject}
-                      pointerEvents="none"
-                      initialRegion={{
-                        latitude: lat,
-                        longitude: lon,
-                        latitudeDelta: 0.01,
-                        longitudeDelta: 0.01,
-                      }}
-                      scrollEnabled={false}
-                      zoomEnabled={false}
-                      rotateEnabled={false}
-                      pitchEnabled={false}
-                      toolbarEnabled={false}
+                  <>
+                    <LeafletMap
+                      style={detailStyles.mapPreview}
+                      center={{ lat, lon }}
+                      zoom={15}
+                      picked={{ lat, lon }}
+                      interactive={false}
+                      testID="event-detail-map"
+                      accessibilityLabel={t("events.previewLocation", "Location")}
+                    />
+                    <TouchableOpacity
+                      onPress={openMaps}
+                      activeOpacity={0.85}
+                      accessibilityRole="link"
+                      testID="event-open-in-maps"
                     >
-                      <Marker coordinate={{ latitude: lat, longitude: lon }} />
-                    </MapView>
-                    <Text style={detailStyles.openMapsHint}>
-                      {t("events.openInMaps", "Tap to open in Maps")}
-                    </Text>
-                  </TouchableOpacity>
+                      <Text style={detailStyles.openMapsHint}>
+                        {t("events.openInMaps", "Open in Maps")}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
                 )}
               </View>
             </View>
@@ -289,20 +296,20 @@ const detailStyles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   openMapsHint: {
-    fontSize: fontSize.xs,
-    color: colors.textMuted,
-    marginTop: spacing.xs,
+    fontSize: fontSize.sm,
+    color: colors.primary,
+    fontWeight: "600",
+    paddingVertical: spacing.sm,
     textAlign: "center",
+    minHeight: 44,
+    textAlignVertical: "center",
   },
   mapPreview: {
     marginTop: spacing.sm,
     height: 130,
     borderRadius: borderRadius.md,
-    overflow: "hidden",
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.background,
-    justifyContent: "flex-end",
   },
   actions: {
     flexDirection: "row",
@@ -312,20 +319,46 @@ const detailStyles = StyleSheet.create({
   },
 });
 
+/** The form values of an event: what "edited" (K30) and "changed elsewhere" are measured against. */
+function formValuesOf(event: AppEvent | null | undefined): string[] {
+  return [
+    event?.title ?? "",
+    event?.description ?? "",
+    event?.startAt?.slice(0, 10) ?? "",
+    event?.startAt?.slice(11, 16) ?? "",
+    event?.endAt?.slice(0, 10) ?? "",
+    event?.endAt?.slice(11, 16) ?? "",
+    event?.location?.display_name ?? "",
+    event?.location?.lat != null ? String(event.location.lat) : "",
+    event?.location?.lon != null ? String(event.location.lon) : "",
+  ];
+}
+
 // ── Event Form Modal ────────────────────────────────────────────────────
 
 function EventFormModal({
   visible,
   initial,
+  latest,
+  removed = false,
+  onAdopt,
   onSave,
   onCancel,
 }: {
   visible: boolean;
   initial?: AppEvent | null;
+  /** The event as the API returns it now (live refresh); undefined while unknown. */
+  latest?: AppEvent;
+  /** K31: deleted or access revoked while editing: the typed text stays to copy, saving is blocked. */
+  removed?: boolean;
+  onAdopt?: (event: AppEvent) => void;
   onSave: (data: Partial<AppEvent>) => void;
   onCancel: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const { hasPermission } = useAuth();
+  const canGeocode = hasPermission("events.manage");
+  const lang = geocodeLang(locale);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -333,143 +366,92 @@ function EventFormModal({
   const [endDate, setEndDate] = useState("");
   const [endTime, setEndTime] = useState("");
   const [locationName, setLocationName] = useState("");
+  /** Whether the name was filled from a suggestion/map lookup (then a new lookup may replace it). */
+  const [nameFromGeocode, setNameFromGeocode] = useState(false);
   const [locationLat, setLocationLat] = useState("");
   const [locationLon, setLocationLon] = useState("");
-  const [geocoding, setGeocoding] = useState(false);
-  const [pickedRegion, setPickedRegion] = useState<Region | null>(null);
-  const [pickedLat, setPickedLat] = useState<number | null>(null);
-  const [pickedLon, setPickedLon] = useState<number | null>(null);
+  const [pickerView, setPickerView] = useState<PickerView>(DEFAULT_PICKER_VIEW);
+  const [picked, setPicked] = useState<LatLon | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [resolvingName, setResolvingName] = useState(false);
+  // Remounts the location field (and its suggestion state) per form session.
+  const [fieldSession, setFieldSession] = useState(0);
 
   useEffect(() => {
-    if (initial) {
-      setTitle(initial.title ?? "");
-      setDescription(initial.description ?? "");
-      setStartDate(initial.startAt?.slice(0, 10) ?? "");
-      setStartTime(initial.startAt?.slice(11, 16) ?? "");
-      setEndDate(initial.endAt?.slice(0, 10) ?? "");
-      setEndTime(initial.endAt?.slice(11, 16) ?? "");
-      setLocationName(initial.location?.display_name ?? "");
-      setLocationLat(
-        initial.location?.lat != null ? String(initial.location.lat) : "",
-      );
-      setLocationLon(
-        initial.location?.lon != null ? String(initial.location.lon) : "",
-      );
-      const initialCoords = parseLatLon(
-        initial.location?.lat,
-        initial.location?.lon,
-      );
-      if (initialCoords) {
-        const lat = initialCoords.lat;
-        const lon = initialCoords.lon;
-        setPickedLat(lat);
-        setPickedLon(lon);
-        setPickedRegion({
-          latitude: lat,
-          longitude: lon,
-          latitudeDelta: 0.06,
-          longitudeDelta: 0.06,
-        });
-      } else {
-        setPickedLat(null);
-        setPickedLon(null);
-        setPickedRegion(DEFAULT_PICKER_REGION);
-      }
-    } else {
-      setTitle("");
-      setDescription("");
-      setStartDate("");
-      setStartTime("");
-      setEndDate("");
-      setEndTime("");
-      setLocationName("");
-      setLocationLat("");
-      setLocationLon("");
-      setPickedLat(null);
-      setPickedLon(null);
-      setPickedRegion(DEFAULT_PICKER_REGION);
-    }
-    setGeocoding(false);
+    const initialCoords = initial
+      ? parseLatLon(initial.location?.lat, initial.location?.lon)
+      : null;
+    setTitle(initial?.title ?? "");
+    setDescription(initial?.description ?? "");
+    setStartDate(initial?.startAt?.slice(0, 10) ?? "");
+    setStartTime(initial?.startAt?.slice(11, 16) ?? "");
+    setEndDate(initial?.endAt?.slice(0, 10) ?? "");
+    setEndTime(initial?.endAt?.slice(11, 16) ?? "");
+    setLocationName(initial?.location?.display_name ?? "");
+    setNameFromGeocode(false);
+    setLocationLat(initial?.location?.lat != null ? String(initial.location.lat) : "");
+    setLocationLon(initial?.location?.lon != null ? String(initial.location.lon) : "");
+    setPicked(initialCoords);
+    setPickerView(initialCoords ? { ...initialCoords, zoom: PICKED_ZOOM } : DEFAULT_PICKER_VIEW);
     setPickerVisible(false);
+    setResolvingName(false);
+    setFieldSession((n) => n + 1);
   }, [initial, visible]);
 
+  const currentCoords = parseLatLon(locationLat, locationLon);
+
+  // K30 / AC-6: an untouched form follows the server in place; an edited one keeps the draft and says so.
+  const typed = [title, description, startDate, startTime, endDate, endTime, locationName, locationLat, locationLon];
+  const loaded = formValuesOf(initial);
+  const edited = typed.some((value, index) => value !== loaded[index]);
+  const stale = !!latest && !!initial && formValuesOf(latest).join("\u0000") !== loaded.join("\u0000");
   useEffect(() => {
-    const raw = locationName.trim();
-    if (raw.length < 3) return;
+    if (visible && stale && !edited && latest) onAdopt?.(latest);
+  }, [visible, stale, edited, latest, onAdopt]);
 
-    const timeout = setTimeout(async () => {
-      try {
-        setGeocoding(true);
-        const query = encodeURIComponent(raw);
-        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${query}`;
-        const res = await fetch(url, {
-          headers: {
-            Accept: "application/json",
-            "User-Agent": "my-dashboard-mobile",
-          },
-        });
-        const data: Array<{ lat: string; lon: string; display_name?: string }> =
-          await res.json();
-        if (!Array.isArray(data) || data.length === 0) return;
-
-        const lat = Number(data[0].lat);
-        const lon = Number(data[0].lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-
-        setLocationLat(String(lat));
-        setLocationLon(String(lon));
-        setPickedLat(lat);
-        setPickedLon(lon);
-        setPickedRegion({
-          latitude: lat,
-          longitude: lon,
-          latitudeDelta: 0.06,
-          longitudeDelta: 0.06,
-        });
-      } catch {
-        // silent geocode failure
-      } finally {
-        setGeocoding(false);
-      }
-    }, 500);
-
-    return () => clearTimeout(timeout);
-  }, [locationName]);
+  // GEO-P13: coordinates change only when the user picks a suggestion.
+  const applyPlace = (place: { lat: number; lon: number; displayName: string }) => {
+    setLocationName(place.displayName);
+    setNameFromGeocode(true);
+    setLocationLat(String(place.lat));
+    setLocationLon(String(place.lon));
+    setPicked({ lat: place.lat, lon: place.lon });
+    setPickerView({ lat: place.lat, lon: place.lon, zoom: PICKED_ZOOM });
+  };
 
   const openMapPicker = () => {
-    const coords = parseLatLon(locationLat, locationLon);
-
-    if (coords) {
-      setPickedLat(coords.lat);
-      setPickedLon(coords.lon);
-      setPickedRegion({
-        latitude: coords.lat,
-        longitude: coords.lon,
-        latitudeDelta: 0.06,
-        longitudeDelta: 0.06,
-      });
-    } else if (!pickedRegion) {
-      setPickedRegion(DEFAULT_PICKER_REGION);
+    if (currentCoords) {
+      setPicked(currentCoords);
+      setPickerView({ ...currentCoords, zoom: PICKED_ZOOM });
     }
     setPickerVisible(true);
   };
 
-  const confirmPickedLocation = () => {
-    if (pickedLat == null || pickedLon == null) {
+  const confirmPickedLocation = async () => {
+    if (!picked) {
       Alert.alert(
         t("common.validation", "Validation"),
         t("events.form.tapMapFirst", "Tap on the map to choose location."),
       );
       return;
     }
-    setLocationLat(String(pickedLat));
-    setLocationLon(String(pickedLon));
+    const point = picked;
+    setLocationLat(String(point.lat));
+    setLocationLon(String(point.lon));
     setPickerVisible(false);
+    // Reverse lookup only fills a name the user did not type themselves.
+    if (!canGeocode || (locationName.trim() && !nameFromGeocode)) return;
+    setResolvingName(true);
+    const name = await reverseGeocodeName(point.lat, point.lon, { lang });
+    setResolvingName(false);
+    if (name) {
+      setLocationName(name);
+      setNameFromGeocode(true);
+    }
   };
 
   const handleSave = () => {
-    if (!title.trim() || !startDate) return;
+    if (removed || !title.trim() || !startDate) return;
     const latRaw = locationLat.trim().replace(",", ".");
     const lonRaw = locationLon.trim().replace(",", ".");
     const hasAnyCoord = latRaw.length > 0 || lonRaw.length > 0;
@@ -498,10 +480,11 @@ function EventFormModal({
         );
         return;
       }
+      const displayName = cleanDisplayName(locationName);
       location = {
         lat: coords.lat,
         lon: coords.lon,
-        ...(locationName.trim() ? { display_name: locationName.trim() } : {}),
+        ...(displayName ? { display_name: displayName } : {}),
       };
     }
 
@@ -593,18 +576,20 @@ function EventFormModal({
               </View>
             </View>
 
-            <Text style={formStyles.label}>
-              {t("events.form.locationNameLabel", "Location name")}
-            </Text>
-            <TextInput
-              style={formStyles.input}
+            <LocationSearchField
+              key={fieldSession}
+              label={t("events.form.locationNameLabel", "Location name")}
               value={locationName}
-              onChangeText={setLocationName}
-              placeholder={t(
-                "events.form.locationNamePlaceholder",
-                "e.g. Main Square",
-              )}
-              placeholderTextColor={colors.textMuted}
+              onChangeText={(text) => {
+                setLocationName(text);
+                setNameFromGeocode(false);
+              }}
+              onPick={applyPlace}
+              canGeocode={canGeocode}
+              lang={lang}
+              bias={currentCoords}
+              placeholder={t("events.form.locationNamePlaceholder", "e.g. Main Square")}
+              t={t}
             />
             <View style={formStyles.locationActionsRow}>
               <TouchableOpacity
@@ -616,7 +601,7 @@ function EventFormModal({
                   {t("events.form.pickFromMap", "Pick from map")}
                 </Text>
               </TouchableOpacity>
-              {geocoding && (
+              {resolvingName && (
                 <View style={formStyles.geocodeIndicator}>
                   <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={formStyles.geocodeText}>
@@ -682,6 +667,27 @@ function EventFormModal({
               </View>
             </View>
 
+            {removed && (
+              <Text style={formStyles.label} accessibilityRole="alert" testID="event-removed">
+                {t(
+                  "live.removedOrNoAccessEvent",
+                  localized(
+                    locale,
+                    "This event was deleted or you no longer have access to it. It can't be saved; you can still copy your text.",
+                    "To wydarzenie zostało usunięte albo nie masz już do niego dostępu. Nie da się go zapisać; możesz skopiować swój tekst.",
+                  ),
+                )}
+              </Text>
+            )}
+            {!removed && stale && edited && latest && (
+              <RemoteChangeNotice
+                resourceType="event"
+                resourceId={latest.id}
+                onReload={() => onAdopt?.(latest)}
+                testID="event-remote-changed"
+              />
+            )}
+
             <View style={formStyles.actions}>
               <Button
                 title={t("common.cancel", "Cancel")}
@@ -695,6 +701,7 @@ function EventFormModal({
                     : t("events.add", "Add Event")
                 }
                 onPress={handleSave}
+                disabled={removed}
               />
             </View>
           </View>
@@ -705,7 +712,10 @@ function EventFormModal({
         visible={pickerVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setPickerVisible(false)}
+        onRequestClose={() => {
+          setPicked(currentCoords);
+          setPickerVisible(false);
+        }}
       >
         <View style={pickerStyles.overlay}>
           <View style={pickerStyles.sheet}>
@@ -719,27 +729,22 @@ function EventFormModal({
               )}
             </Text>
 
-            {pickedRegion && (
-              <MapView
+            {pickerVisible && (
+              <LeafletMap
                 style={pickerStyles.map}
-                initialRegion={pickedRegion}
-                onPress={(ev) => {
-                  setPickedLat(ev.nativeEvent.coordinate.latitude);
-                  setPickedLon(ev.nativeEvent.coordinate.longitude);
-                }}
-              >
-                {pickedLat != null && pickedLon != null && (
-                  <Marker
-                    coordinate={{ latitude: pickedLat, longitude: pickedLon }}
-                  />
-                )}
-              </MapView>
+                center={pickerView}
+                zoom={pickerView.zoom}
+                picked={picked}
+                onPress={setPicked}
+                testID="event-location-picker-map"
+                accessibilityLabel={t("events.form.pickFromMap", "Pick from map")}
+              />
             )}
 
             <View style={pickerStyles.coordsRow}>
               <Text style={pickerStyles.coordsText}>
-                {pickedLat != null && pickedLon != null
-                  ? `${pickedLat.toFixed(5)}, ${pickedLon.toFixed(5)}`
+                {picked
+                  ? formatCoords(picked.lat, picked.lon)
                   : t("events.form.noLocationPicked", "No point selected")}
               </Text>
             </View>
@@ -748,7 +753,10 @@ function EventFormModal({
               <Button
                 title={t("common.cancel", "Cancel")}
                 variant="secondary"
-                onPress={() => setPickerVisible(false)}
+                onPress={() => {
+                  setPicked(currentCoords);
+                  setPickerVisible(false);
+                }}
               />
               <Button
                 title={t("common.apply", "Apply")}
@@ -890,14 +898,21 @@ const pickerStyles = StyleSheet.create({
 // ── Events List Screen ──────────────────────────────────────────────────
 
 const PAGE_SIZE = 10;
+const NO_EVENTS: AppEvent[] = [];
+const EVENT_KEYS = [LIVE.events];
 
 export default function EventsScreen() {
+  const insets = useScreenInsets();
   const { user, hasPermission } = useAuth();
   const { t } = useTranslation();
   const canManage = hasPermission("events.manage");
-  const [events, setEvents] = useState<AppEvent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const deleteWithUndo = useDeleteWithUndo();
+  // L0: first load shows "Loading", later refreshes are silent and keep the list (useLiveResource)
+  const resource = useLiveResource<AppEvent[]>({ keys: EVENT_KEYS, fetch: async () => (await api.getEvents()) ?? [] });
+  const events = resource.data ?? NO_EVENTS;
+  const { mutate, refreshing, refresh: handleRefresh } = resource;
+  const setEvents = useCallback((update: (prev: AppEvent[]) => AppEvent[]) => mutate((prev) => update(prev ?? [])), [mutate]);
+  const loading = resource.initialLoading;
   const [page, setPage] = useState(1);
 
   // Form
@@ -910,26 +925,6 @@ export default function EventsScreen() {
   // Share
   const [shareTarget, setShareTarget] = useState<AppEvent | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const data = await api.getEvents();
-      setEvents(data ?? []);
-    } catch {
-      // silent
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
 
   const handleSave = async (data: Partial<AppEvent>) => {
     try {
@@ -945,7 +940,7 @@ export default function EventsScreen() {
       setFormVisible(false);
       setEditEvent(null);
     } catch (err: unknown) {
-      Alert.alert("Error", err instanceof Error ? err.message : "Failed");
+      Alert.alert(t("common.error", "Error"), apiErrorMessage(err, "Failed"));
     }
   };
 
@@ -959,13 +954,36 @@ export default function EventsScreen() {
           text: t("common.delete", "Delete"),
           style: "destructive",
           onPress: async () => {
+            // K6: to the trash, "Undo" restores the event.
             try {
-              await api.deleteEvent(event.id);
-              setEvents((prev) => prev.filter((e) => e.id !== event.id));
+              await deleteWithUndo<AppEvent>({
+                resource: "events",
+                id: event.id,
+                remove: () => api.deleteEvent(event.id),
+                onRemoved: () =>
+                  setEvents((prev) => prev.filter((e) => e.id !== event.id)),
+                onRestored: (restored) =>
+                  setEvents((prev) =>
+                    prev.some((e) => e.id === restored.id)
+                      ? prev
+                      : [...prev, restored],
+                  ),
+                message: fillTemplate(
+                  t("events.toast.deleted", "Deleted “{name}”."),
+                  { name: event.title },
+                ),
+                restoreErrorMessage: t(
+                  "events.restoreError",
+                  "Couldn't restore the event.",
+                ),
+              });
             } catch (err: unknown) {
               Alert.alert(
-                "Error",
-                err instanceof Error ? err.message : "Failed",
+                t("common.error", "Error"),
+                apiErrorMessage(
+                  err,
+                  t("events.deleteError", "Couldn't delete the event."),
+                ),
               );
             }
           },
@@ -981,15 +999,19 @@ export default function EventsScreen() {
       setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       setShareTarget(null);
     } catch (err: unknown) {
-      Alert.alert(
-        "Error",
-        err instanceof Error ? err.message : "Failed to share",
-      );
+      Alert.alert(t("common.error", "Error"), apiErrorMessage(err, "Failed to share"));
     }
   };
 
   const totalPages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
-  const paged = events.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // a background refresh that removed items must not leave an empty page behind
+  const shownPage = Math.min(page, totalPages);
+  const paged = events.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE);
+
+  // the open views follow the refreshed list
+  const latestEdited = editEvent ? events.find((e) => e.id === editEvent.id) : undefined;
+  const editedRemoved = formVisible && !!editEvent && resource.data !== undefined && !latestEdited;
+  const shownDetail = detailEvent ? (events.find((e) => e.id === detailEvent.id) ?? detailEvent) : null;
 
   const renderItem = ({ item }: { item: AppEvent }) => {
     const startDate = item.startAt ? new Date(item.startAt) : null;
@@ -1043,9 +1065,16 @@ export default function EventsScreen() {
             >
               <Text style={styles.actionIcon}>✏️</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => handleDelete(item)}>
-              <Text style={styles.actionIcon}>🗑</Text>
-            </TouchableOpacity>
+            {item.ownerId === user?.id && (
+              <TouchableOpacity
+                onPress={() => handleDelete(item)}
+                accessibilityRole="button"
+                accessibilityLabel={t("common.delete", "Delete")}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Text style={styles.actionIcon}>🗑</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </TouchableOpacity>
@@ -1054,7 +1083,7 @@ export default function EventsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: spacing.lg + insets.top }]}>
         <Text style={styles.headerTitle}>{t("nav.events", "Events")}</Text>
       </View>
 
@@ -1093,7 +1122,7 @@ export default function EventsScreen() {
         }
         ListFooterComponent={
           <Pagination
-            page={page}
+            page={shownPage}
             totalPages={totalPages}
             onPageChange={setPage}
           />
@@ -1101,12 +1130,12 @@ export default function EventsScreen() {
       />
 
       <EventDetailModal
-        event={detailEvent}
+        event={shownDetail}
         visible={!!detailEvent}
         onClose={() => setDetailEvent(null)}
         canManage={canManage}
         onEdit={() => {
-          setEditEvent(detailEvent);
+          setEditEvent(shownDetail);
           setDetailEvent(null);
           setFormVisible(true);
         }}
@@ -1115,6 +1144,9 @@ export default function EventsScreen() {
       <EventFormModal
         visible={formVisible}
         initial={editEvent}
+        latest={latestEdited}
+        removed={editedRemoved}
+        onAdopt={setEditEvent}
         onSave={handleSave}
         onCancel={() => {
           setFormVisible(false);

@@ -13,14 +13,43 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useRoute } from "@react-navigation/native";
+import {
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { apiErrorMessage } from "../api/errors";
+import { NOTES_MANAGE } from "../auth/permissions";
+import { fillTemplate, useDeleteWithUndo } from "../hooks/useDeleteWithUndo";
 import { colors, spacing, fontSize, borderRadius, shadows } from "../theme";
+import NoteRichEditor, {
+  editorCanRoundTrip,
+  type NoteRichEditorHandle,
+} from "../components/notes/NoteRichEditor";
+import RichTextView from "../components/notes/RichTextView";
+import {
+  htmlToPlainText,
+  isEmptyHtml,
+  plainTextToHtml,
+  toEditorHtml,
+} from "../utils/richText";
 import type { Note } from "../types";
 import type { RouteProp } from "@react-navigation/native";
 import type { MoreStackParamList } from "../navigation/types";
+import { reuseUnchanged } from "../live/reuse";
+import { knownIn, subscribeLive } from "../live/liveBus";
+import RemoteChangeNotice from "../components/ui/RemoteChangeNotice";
+import { localized } from "../utils/shoppingCategories";
+import { LIVE } from "../live/invalidate";
+
+/** A server version of a note as the editor sees it (L0: did it change while the note is open?). */
+function noteStamp(note: Note | null | undefined): string {
+  return note ? JSON.stringify([note.updatedAt ?? null, note.title ?? "", note.color ?? null, note.content ?? ""]) : "";
+}
 
 const DEFAULT_NOTE_COLOR = "#fef3c7";
 const NOTE_COLORS = [
@@ -34,13 +63,6 @@ const NOTE_COLORS = [
   "#fde68a",
 ];
 
-// Strip HTML tags for plain-text preview
-function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -79,7 +101,7 @@ function NoteItem({
   compact: boolean;
   onPress: () => void;
 }) {
-  const preview = stripHtml(note.content ?? "");
+  const preview = htmlToPlainText(note.content ?? "");
   const color = normalizeColor(note.color);
   const titleColor = getTextColorForBackground(color);
   return (
@@ -120,9 +142,12 @@ export default function NotesScreen() {
   const { width } = useWindowDimensions();
   const isPhoneLayout = width < 860;
   const { hasPermission } = useAuth();
-  const { t } = useTranslation();
-  const canManage =
-    hasPermission("notes.manage") || hasPermission("dashboard.view");
+  const { t, locale } = useTranslation();
+  // K7: editing needs notes.manage; notes.view alone is read-only.
+  const canManage = hasPermission(NOTES_MANAGE);
+  const deleteWithUndo = useDeleteWithUndo();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<MoreStackParamList>>();
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,29 +157,74 @@ export default function NotesScreen() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   // Editor state
   const [draftTitle, setDraftTitle] = useState("");
-  const [draftContent, setDraftContent] = useState("");
+  // Sanitized HTML the editor was opened with (stored HTML, or legacy plain
+  // text turned into paragraphs). The editor is remounted per note.
+  const [editorDoc, setEditorDoc] = useState<{ id: number | null; html: string }>({
+    id: null,
+    html: "",
+  });
   const [draftColor, setDraftColor] = useState(DEFAULT_NOTE_COLOR);
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState("");
   const [newColor, setNewColor] = useState(DEFAULT_NOTE_COLOR);
 
-  // Track if editor has unsaved changes
+  // Unsaved changes: title/colour edits (meta) and editor content.
+  const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
+  const metaDirtyRef = useRef(false);
+  const contentDirtyRef = useRef(false);
+  const editorRef = useRef<NoteRichEditorHandle>(null);
+  const notesRef = useRef<Note[]>([]);
   const activeIdRef = useRef<number | null>(null);
   const draftTitleRef = useRef("");
-  const draftContentRef = useRef("");
   const draftColorRef = useRef(DEFAULT_NOTE_COLOR);
+  // L0: what the editor shows came from this server version; a background refresh compares against it
+  const openedRef = useRef<{ id: number | null; stamp: string }>({ id: null, stamp: "" });
+  const saveEpoch = useRef(0);
+  const titleFocused = useRef(false);
+  const [remoteChanged, setRemoteChanged] = useState(false);
+  const remoteChangedRef = useRef(false);
+  remoteChangedRef.current = remoteChanged;
+  // K31: the open note is gone (deleted or access revoked); the unsaved text stays in memory only, to copy.
+  const [lost, setLost] = useState<{ title: string; text: string } | null>(null);
+  const lostRef = useRef(false);
+  lostRef.current = lost !== null;
+  const deletingRef = useRef<number | null>(null);
+  const savingRef = useRef(false);
+  const refetchAfterSave = useRef(false);
+
+  const syncDirty = useCallback(() => {
+    const next = metaDirtyRef.current || contentDirtyRef.current;
+    dirtyRef.current = next;
+    setDirty(next);
+  }, []);
+  const markMetaDirty = useCallback(() => {
+    metaDirtyRef.current = true;
+    syncDirty();
+  }, [syncDirty]);
+  const handleContentDirty = useCallback(
+    (isDirty: boolean) => {
+      contentDirtyRef.current = isDirty;
+      syncDirty();
+    },
+    [syncDirty],
+  );
+  const clearDirty = useCallback(() => {
+    metaDirtyRef.current = false;
+    contentDirtyRef.current = false;
+    syncDirty();
+  }, [syncDirty]);
 
   // Keep refs in sync
   useEffect(() => {
     activeIdRef.current = activeId;
   }, [activeId]);
   useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
+  useEffect(() => {
     draftTitleRef.current = draftTitle;
   }, [draftTitle]);
-  useEffect(() => {
-    draftContentRef.current = draftContent;
-  }, [draftContent]);
   useEffect(() => {
     draftColorRef.current = draftColor;
   }, [draftColor]);
@@ -169,7 +239,7 @@ export default function NotesScreen() {
         setNotes(list);
         if (route.params?.noteId != null) {
           const requested = list.find(
-            (note) => note.id === route.params.noteId,
+            (note) => note.id === route.params?.noteId,
           );
           if (requested) {
             setActiveId(requested.id);
@@ -182,52 +252,219 @@ export default function NotesScreen() {
       .finally(() => setLoading(false));
   }, [route.params?.noteId]);
 
+  // L0 background refresh (coming back from the trash, live bus): the list updates in place. The open note:
+  // - clean editor without focus: the newer server version is shown in place (no remount);
+  // - edited or focused: the draft stays and a subtle notice says the note changed elsewhere.
+  /** Closes the editor of a note that can't be saved any more; nothing of the draft is sent or stored. */
+  const loseOpenNote = useCallback(
+    async (id: number) => {
+      const unsaved = dirtyRef.current;
+      let html = "";
+      if (unsaved) {
+        try {
+          html = (await editorRef.current?.getHtml()) ?? notesRef.current.find((n) => n.id === id)?.content ?? "";
+        } catch {
+          html = notesRef.current.find((n) => n.id === id)?.content ?? "";
+        }
+      }
+      if (activeIdRef.current !== id) return;
+      clearDirty();
+      activeIdRef.current = null;
+      openedRef.current = { id: null, stamp: "" };
+      setActiveId(null);
+      setLost({ title: draftTitleRef.current, text: unsaved ? htmlToPlainText(html) : "" });
+    },
+    [clearDirty],
+  );
+
+  const refetchNotes = useCallback(async () => {
+    // a save in flight would look like somebody else's change: read after it
+    if (savingRef.current) {
+      refetchAfterSave.current = true;
+      return;
+    }
+    const epoch = saveEpoch.current;
+    let data: Note[] | null = null;
+    try {
+      data = await api.getNotes();
+    } catch {
+      return; // keep what is on screen
+    }
+    // a save finished meanwhile: this answer may predate it
+    if (!Array.isArray(data) || epoch !== saveEpoch.current) return;
+    const fresh = data;
+    const id = activeIdRef.current;
+    const server = id == null ? undefined : fresh.find((n) => n.id === id);
+    if (id != null && !server && openedRef.current.id === id && deletingRef.current !== id) {
+      await loseOpenNote(id);
+    }
+    setNotes((prev) => reuseUnchanged(prev, fresh));
+    if (!server || openedRef.current.id !== id) return;
+    const stamp = noteStamp(server);
+    if (stamp === openedRef.current.stamp) return;
+    const editor = editorRef.current;
+    if (dirtyRef.current || titleFocused.current || editor?.isFocused()) {
+      setRemoteChanged(true);
+      return;
+    }
+    openedRef.current = { id: server.id, stamp };
+    const html = toEditorHtml(server.content);
+    setDraftTitle(server.title ?? "");
+    setDraftColor(normalizeColor(server.color));
+    editor?.replaceContent(html);
+    setEditorDoc({ id: server.id, html });
+    setRemoteChanged(false);
+  }, [loseOpenNote]);
+
+  /** K30 "Load their version": the draft gives way to the newest server version of the open note. */
+  const loadTheirs = useCallback(() => {
+    const server = notesRef.current.find((n) => n.id === activeIdRef.current);
+    if (!server) return;
+    clearDirty();
+    openedRef.current = { id: server.id, stamp: noteStamp(server) };
+    const html = toEditorHtml(server.content);
+    setDraftTitle(server.title ?? "");
+    setDraftColor(normalizeColor(server.color));
+    editorRef.current?.replaceContent(html);
+    setEditorDoc({ id: server.id, html });
+    setRemoteChanged(false);
+  }, [clearDirty]);
+
+  const focusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusedOnce.current) {
+        focusedOnce.current = true;
+        return;
+      }
+      void refetchNotes();
+    }, [refetchNotes]),
+  );
+  useEffect(() => subscribeLive(
+    [LIVE.notes],
+    () => {
+      void refetchNotes();
+    },
+    (id) => knownIn(notesRef.current, id),
+  ), [refetchNotes]);
+
   // ── Sync editor when active note changes ────────────────────────────
 
   useEffect(() => {
     const note = notes.find((n) => n.id === activeId) ?? null;
-    const plain = stripHtml(note?.content ?? "");
     setDraftTitle(note?.title ?? "");
-    setDraftContent(plain);
+    setEditorDoc({ id: activeId, html: toEditorHtml(note?.content) });
     setDraftColor(normalizeColor(note?.color));
-    dirtyRef.current = false;
+    clearDirty();
+    openedRef.current = { id: activeId, stamp: noteStamp(note) };
+    setRemoteChanged(false);
+    if (activeId !== null) setLost(null); // K31: the lost text goes with its view
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (route.params?.noteId == null) return;
-    const requested = notes.find((note) => note.id === route.params.noteId);
+    const requested = notes.find((note) => note.id === route.params?.noteId);
     if (!requested || requested.id === activeId) return;
     setActiveId(requested.id);
   }, [activeId, notes, route.params?.noteId]);
 
   // ── Auto-save ───────────────────────────────────────────────────────
 
-  const flushSave = useCallback(async () => {
-    if (!dirtyRef.current || !activeIdRef.current) return;
-    const id = activeIdRef.current;
-    const title =
-      draftTitleRef.current.trim() || t("notes.untitled", "Untitled");
-    const content = draftContentRef.current;
-    setSaving(true);
-    try {
-      const updated = await api.updateNote(id, {
-        title,
-        content,
-        color: normalizeColor(draftColorRef.current),
-      });
-      setNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
-      dirtyRef.current = false;
-    } catch {
-      // silent
-    } finally {
-      setSaving(false);
-    }
-  }, [t]);
+  // Returns true when there is nothing left unsaved. Content comes from the
+  // editor as sanitized HTML; a note opened without the editor (read-only
+  // construct) keeps its stored content untouched.
+  const flushSave = useCallback(
+    async (explicit = false): Promise<boolean> => {
+      if (!dirtyRef.current || !activeIdRef.current) return true;
+      const id = activeIdRef.current;
+      const title =
+        draftTitleRef.current.trim() || t("notes.untitled", "Untitled");
+      setSaving(true);
+      savingRef.current = true;
+      saveEpoch.current += 1;
+      try {
+        const handle = editorRef.current;
+        const content = handle
+          ? await handle.getHtml()
+          : (notesRef.current.find((n) => n.id === id)?.content ?? "");
+        const updated = await api.updateNote(id, {
+          title,
+          content,
+          color: normalizeColor(draftColorRef.current),
+        });
+        setNotes((prev) =>
+          prev.map((n) => (n.id === updated.id ? updated : n)),
+        );
+        handle?.markSaved(content);
+        clearDirty();
+        if (activeIdRef.current === updated.id) {
+          openedRef.current = { id: updated.id, stamp: noteStamp(updated) };
+          setRemoteChanged(false);
+        }
+        saveEpoch.current += 1;
+        return true;
+      } catch (err: unknown) {
+        const status = (err as { status?: number })?.status;
+        if (status === 403 || status === 404) {
+          await loseOpenNote(id); // K31: no more saving, the text stays to copy
+          setNotes((prev) => prev.filter((n) => n.id !== id));
+          return false;
+        }
+        if (explicit) {
+          Alert.alert(
+            t("common.error", "Error"),
+            apiErrorMessage(err, t("notes.saveError", "Couldn't save the note.")),
+          );
+        }
+        return false;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+        if (refetchAfterSave.current) {
+          refetchAfterSave.current = false;
+          void refetchNotes();
+        }
+      }
+    },
+    [t, clearDirty, loseOpenNote, refetchNotes],
+  );
+
+  // Warn about unsaved changes when leaving the screen.
+  useEffect(() => {
+    return navigation.addListener("beforeRemove", (e) => {
+      if (!dirtyRef.current) return;
+      e.preventDefault();
+      Alert.alert(
+        t("notes.unsaved.title", "Unsaved changes"),
+        t("notes.unsaved.message", "This note has changes that are not saved yet."),
+        [
+          { text: t("notes.unsaved.stay", "Keep editing"), style: "cancel" },
+          {
+            text: t("notes.unsaved.discard", "Discard"),
+            style: "destructive",
+            onPress: () => {
+              clearDirty();
+              navigation.dispatch(e.data.action);
+            },
+          },
+          {
+            text: t("common.save", "Save"),
+            onPress: () => {
+              void flushSave(true).then((ok) => {
+                if (ok) navigation.dispatch(e.data.action);
+              });
+            },
+          },
+        ],
+      );
+    });
+  }, [navigation, t, flushSave, clearDirty]);
 
   // Auto-save every 3 seconds when dirty
   useEffect(() => {
     const timer = setInterval(() => {
-      if (dirtyRef.current) flushSave();
+      // K30: with somebody else's newer version pending, only the user decides to overwrite it
+      if (dirtyRef.current && !remoteChangedRef.current) flushSave();
     }, 3000);
     return () => clearInterval(timer);
   }, [flushSave]);
@@ -235,28 +472,51 @@ export default function NotesScreen() {
   // ── Switch tab ──────────────────────────────────────────────────────
 
   const switchNote = useCallback(
-    (id: number) => {
-      void flushSave();
+    async (id: number) => {
+      if (id === activeIdRef.current) return;
       Keyboard.dismiss();
-      setActiveId(id);
+      // Save first: the editor is unmounted by the switch.
+      const saved = await flushSave();
+      if (saved) {
+        setActiveId(id);
+        return;
+      }
+      if (lostRef.current) return; // K31: the notice with the text is on screen
+      Alert.alert(
+        t("notes.unsaved.title", "Unsaved changes"),
+        t("notes.unsaved.saveFailed", "Couldn't save this note. Discard the changes?"),
+        [
+          { text: t("notes.unsaved.stay", "Keep editing"), style: "cancel" },
+          {
+            text: t("notes.unsaved.discard", "Discard"),
+            style: "destructive",
+            onPress: () => {
+              clearDirty();
+              setActiveId(id);
+            },
+          },
+        ],
+      );
     },
-    [flushSave],
+    [flushSave, clearDirty, t],
   );
 
   // ── Create ──────────────────────────────────────────────────────────
 
   const handleCreate = async () => {
-    await flushSave();
+    if (!(await flushSave(true))) return;
     try {
       setCreating(true);
       const created = await api.createNote({
         title: newTitle.trim() || t("notes.untitled", "Untitled"),
-        content: newContent,
+        // Same HTML shape as the web editor: one paragraph per line.
+        content: plainTextToHtml(newContent),
         color: normalizeColor(newColor),
       });
       setNewTitle("");
       setNewContent("");
       setNewColor(DEFAULT_NOTE_COLOR);
+      saveEpoch.current += 1; // an older list answer does not know this note
       setNotes((prev) => [created, ...prev]);
       setActiveId(created.id);
       if (isPhoneLayout) {
@@ -284,17 +544,46 @@ export default function NotesScreen() {
           text: t("common.delete", "Delete"),
           style: "destructive",
           onPress: async () => {
+            // K6: the note goes to the trash (30 days); "Undo" restores it.
+            deletingRef.current = note.id;
             try {
-              await api.deleteNote(note.id);
-              const updated = notes.filter((n) => n.id !== note.id);
-              setNotes(updated);
-              if (activeId === note.id) {
-                setActiveId(updated[0]?.id ?? null);
-              }
+              await deleteWithUndo<Note>({
+                resource: "notes",
+                id: note.id,
+                remove: () => api.deleteNote(note.id),
+                onRemoved: () => {
+                  saveEpoch.current += 1;
+                  clearDirty();
+                  const updated = notes.filter((n) => n.id !== note.id);
+                  setNotes(updated);
+                  if (activeId === note.id) {
+                    setActiveId(updated[0]?.id ?? null);
+                  }
+                },
+                onRestored: (restored) => {
+                  setNotes((prev) =>
+                    prev.some((n) => n.id === restored.id)
+                      ? prev
+                      : [restored, ...prev],
+                  );
+                  setActiveId(restored.id);
+                },
+                message: fillTemplate(
+                  t(
+                    "notes.toast.trashed",
+                    "Moved “{name}” to the trash for 30 days.",
+                  ),
+                  { name: note.title || t("notes.untitled", "Untitled") },
+                ),
+                restoreErrorMessage: t(
+                  "notes.restoreError",
+                  "Couldn't restore the note.",
+                ),
+              });
             } catch (err: unknown) {
               Alert.alert(
-                "Error",
-                err instanceof Error ? err.message : "Failed",
+                t("common.error", "Error"),
+                apiErrorMessage(err, t("notes.deleteError", "Couldn't delete the note.")),
               );
             }
           },
@@ -324,6 +613,18 @@ export default function NotesScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>{t("nav.notes", "Notes")}</Text>
         <View style={styles.headerRight}>
+          {canManage && (
+            <TouchableOpacity
+              onPress={() => navigation.navigate("NotesTrash")}
+              accessibilityRole="button"
+              accessibilityLabel={t("notes.trash.title", "Trash (30 days)")}
+              style={styles.trashLink}
+            >
+              <Text style={styles.trashLinkText}>
+                {t("notes.trash.open", "Trash")}
+              </Text>
+            </TouchableOpacity>
+          )}
           {saving && (
             <ActivityIndicator
               size="small"
@@ -444,17 +745,29 @@ export default function NotesScreen() {
               <View style={styles.editorHeader}>
                 <TextInput
                   style={styles.titleInput}
+                  editable={canManage}
                   value={draftTitle}
+                  onFocus={() => {
+                    titleFocused.current = true;
+                  }}
+                  onBlur={() => {
+                    titleFocused.current = false;
+                  }}
                   onChangeText={(v) => {
                     setDraftTitle(v);
-                    dirtyRef.current = true;
+                    markMetaDirty();
                   }}
                   placeholder={t("notes.untitled", "Untitled")}
                   placeholderTextColor={colors.textMuted}
                   returnKeyType="next"
                 />
                 {canManage && (
-                  <TouchableOpacity onPress={() => handleDelete(activeNote)}>
+                  <TouchableOpacity
+                    onPress={() => handleDelete(activeNote)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("common.delete", "Delete")}
+                    style={styles.deleteBtn}
+                  >
                     <Text style={styles.deleteIcon}>🗑</Text>
                   </TouchableOpacity>
                 )}
@@ -462,26 +775,53 @@ export default function NotesScreen() {
               <Text style={styles.editorDate}>
                 {formatDate(activeNote.createdAt)}
               </Text>
-              <TextInput
-                style={styles.contentInput}
-                value={draftContent}
-                onChangeText={(v) => {
-                  setDraftContent(v);
-                  dirtyRef.current = true;
-                }}
-                placeholder={t("notes.placeholder", "Start writing…")}
-                placeholderTextColor={colors.textMuted}
-                multiline
-                textAlignVertical="top"
-              />
+              {remoteChanged && (
+                <RemoteChangeNotice
+                  resourceType="note"
+                  resourceId={activeNote.id}
+                  onReload={loadTheirs}
+                  testID="note-remote-changed"
+                />
+              )}
+              {canManage && editorCanRoundTrip(editorDoc.html) ? (
+                editorDoc.id === activeNote.id && (
+                  <NoteRichEditor
+                    key={activeNote.id}
+                    ref={editorRef}
+                    initialHtml={editorDoc.html}
+                    t={t}
+                    onDirtyChange={handleContentDirty}
+                  />
+                )
+              ) : (
+                <ScrollView
+                  style={styles.readOnlyBody}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {canManage && (
+                    <Text style={styles.readOnlyNotice} accessibilityRole="alert">
+                      {t(
+                        "notes.editor.webOnly",
+                        "This note has a code block or a horizontal rule. Edit it in the web app; title and colour can still be changed here.",
+                      )}
+                    </Text>
+                  )}
+                  <RichTextView html={activeNote.content ?? ""} />
+                </ScrollView>
+              )}
               <View style={styles.colorRow}>
                 {NOTE_COLORS.map((color) => (
                   <TouchableOpacity
                     key={color}
+                    disabled={!canManage}
                     onPress={() => {
                       setDraftColor(color);
-                      dirtyRef.current = true;
+                      markMetaDirty();
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t("notes.color", "Note colour")} ${color}`}
+                    accessibilityState={{ selected: draftColor === color }}
+                    hitSlop={10}
                     style={[
                       styles.colorSwatch,
                       { backgroundColor: color },
@@ -491,23 +831,69 @@ export default function NotesScreen() {
                 ))}
                 <TextInput
                   value={draftColor}
+                  editable={canManage}
                   onChangeText={(value) => {
                     setDraftColor(value);
-                    dirtyRef.current = true;
+                    markMetaDirty();
                   }}
                   style={styles.colorHexInput}
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
               </View>
-              {canManage && dirtyRef.current && (
-                <TouchableOpacity style={styles.saveBtn} onPress={flushSave}>
+              {canManage && dirty && (
+                <TouchableOpacity
+                  style={styles.saveBtn}
+                  onPress={() => void flushSave(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common.save", "Save")}
+                >
                   <Text style={styles.saveBtnText}>
                     {t("common.save", "Save")}
                   </Text>
                 </TouchableOpacity>
               )}
             </>
+          ) : lost ? (
+            <View style={styles.noNote} testID="note-lost">
+              <Text style={styles.noNoteText} accessibilityRole="alert">
+                {t(
+                  "live.removedOrNoAccess",
+                  localized(
+                    locale,
+                    "This note was deleted or you no longer have access to it. It can't be saved.",
+                    "Ta notatka została usunięta albo nie masz już do niej dostępu. Nie da się jej zapisać.",
+                  ),
+                )}
+              </Text>
+              {lost.text ? (
+                <>
+                  <Text style={styles.lostHint}>
+                    {t(
+                      "live.copyUnsaved",
+                      localized(
+                        locale,
+                        "Your unsaved text (press and hold to copy). It disappears when you close this.",
+                        "Twój niezapisany tekst (przytrzymaj, aby skopiować). Zniknie po zamknięciu.",
+                      ),
+                    )}
+                  </Text>
+                  <ScrollView style={styles.lostText}>
+                    <Text selectable>{lost.title ? `${lost.title}\n\n${lost.text}` : lost.text}</Text>
+                  </ScrollView>
+                </>
+              ) : null}
+              <TouchableOpacity
+                style={styles.saveBtn}
+                accessibilityRole="button"
+                onPress={() => {
+                  setLost(null);
+                  setActiveId(notesRef.current[0]?.id ?? null);
+                }}
+              >
+                <Text style={styles.saveBtnText}>{t("common.close", localized(locale, "Close", "Zamknij"))}</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={styles.noNote}>
               <Text style={styles.noNoteIcon}>📝</Text>
@@ -528,6 +914,8 @@ const SIDEBAR_W = 124;
 const SIDEBAR_COLLAPSED_W = 74;
 
 const styles = StyleSheet.create({
+  lostHint: { fontSize: fontSize.sm, color: colors.textSecondary, marginVertical: spacing.sm, textAlign: "center" },
+  lostText: { alignSelf: "stretch", maxHeight: 200, padding: spacing.sm },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -545,6 +933,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  trashLink: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  trashLinkText: {
+    color: colors.primary,
+    fontSize: fontSize.sm,
+    fontWeight: "600",
   },
   headerTitle: {
     fontSize: fontSize.xl,
@@ -749,6 +1147,20 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.text,
     padding: 0,
+  },
+  deleteBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  readOnlyBody: {
+    flex: 1,
+  },
+  readOnlyNotice: {
+    color: colors.textMuted,
+    fontSize: fontSize.sm,
+    marginBottom: spacing.md,
   },
   deleteIcon: {
     fontSize: 20,

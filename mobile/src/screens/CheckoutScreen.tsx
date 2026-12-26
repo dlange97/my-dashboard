@@ -10,14 +10,16 @@ import {
   Platform,
 } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import * as SecureStore from 'expo-secure-store';
+import { useAuth } from '../context/AuthContext';
 import api from '../api/api';
+import type { CheckoutResponse } from '../types';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../theme';
 import { Button } from '../components/ui';
 
 export default function CheckoutScreen() {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
+  const { login } = useAuth();
   const hash = route.params?.hash ?? '';
 
   const [validating, setValidating] = useState(true);
@@ -33,7 +35,7 @@ export default function CheckoutScreen() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState<{ subdomain: string; token: string } | null>(null);
+  const [success, setSuccess] = useState<CheckoutResponse | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -65,7 +67,7 @@ export default function CheckoutScreen() {
         adminLastName: adminLastName || undefined,
       });
 
-      setSuccess({ subdomain: data.subdomain, token: data.token });
+      setSuccess(data);
     } catch (err: any) {
       setError(err.message || 'Checkout failed. Please try again.');
     } finally {
@@ -75,7 +77,12 @@ export default function CheckoutScreen() {
 
   async function handleGoToDashboard() {
     if (!success) return;
-    await SecureStore.setItemAsync('dashboard_token', success.token);
+    await login({
+      token: success.token,
+      refresh_token: success.refresh_token,
+      user: success.user,
+      instanceId: success.instanceId,
+    });
     // Reset navigation to the root so AuthContext picks up the new token
     navigation.reset({ index: 0, routes: [{ name: 'Root' }] });
   }

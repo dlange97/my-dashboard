@@ -12,6 +12,7 @@ import api from "../api/api";
 import { colors, spacing, fontSize, borderRadius, shadows } from "../theme";
 import type { TodoItem, ShoppingList, AppEvent } from "../types";
 import { PageHeader, ScreenBackdrop, SurfaceCard } from "../components/ui";
+import { useLogoutGuard } from "../checklists/ui/Dialogs";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,8 @@ const sectionStyles = StyleSheet.create({
 
 export default function ProfileScreen() {
   const { user, logout, hasPermission } = useAuth();
+  // UX 2.5: unsent checklist changes are offered to be sent before signing out (every sign-out wipes them).
+  const logoutGuard = useLogoutGuard(logout, user?.id ?? null);
   const { t, locale, changeLocale } = useTranslation();
 
   const [todoStats, setTodoStats] = useState<{
@@ -323,11 +326,15 @@ export default function ProfileScreen() {
       {/* ── Logout ── */}
       <TouchableOpacity
         style={styles.logoutBtn}
-        onPress={logout}
+        onPress={() => {
+          logoutGuard.request().catch(() => {});
+        }}
         activeOpacity={0.8}
+        accessibilityRole="button"
       >
         <Text style={styles.logoutText}>{t("profile.logout", "Sign out")}</Text>
       </TouchableOpacity>
+      {logoutGuard.dialog}
     </ScreenBackdrop>
   );
 }

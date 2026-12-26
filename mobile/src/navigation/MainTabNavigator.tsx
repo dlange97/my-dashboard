@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useInbox } from "../context/InboxContext";
 import { useTranslation } from "../context/TranslationContext";
 import { colors, fontSize } from "../theme";
+import { useScreenInsets } from "../hooks/useScreenInsets";
 import type { MainTabParamList } from "./types";
 
 import DashboardScreen from "../screens/DashboardScreen";
@@ -24,6 +25,7 @@ export default function MainTabNavigator() {
   const { hasPermission } = useAuth();
   const { unreadCount } = useInbox();
   const { t } = useTranslation();
+  const { bottom } = useScreenInsets();
 
   return (
     <Tab.Navigator
@@ -35,9 +37,10 @@ export default function MainTabNavigator() {
         tabBarStyle: {
           borderTopColor: colors.border,
           backgroundColor: colors.surface,
-          height: 64,
+          // A fixed height replaces the navigator's own inset handling, so add it back (gesture bar).
+          height: 64 + bottom,
           paddingTop: 6,
-          paddingBottom: 8,
+          paddingBottom: 8 + bottom,
           shadowColor: "#000",
           shadowOffset: { width: 0, height: -2 },
           shadowOpacity: 0.08,

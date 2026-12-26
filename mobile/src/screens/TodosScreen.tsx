@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -12,11 +12,18 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { apiErrorMessage } from "../api/errors";
+import { fillTemplate, useDeleteWithUndo } from "../hooks/useDeleteWithUndo";
 import { Button, Pagination, ShareUserModal } from "../components/ui";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
+import { useScreenInsets } from "../hooks/useScreenInsets";
 import type { TodoItem } from "../types";
+import { useLiveResource } from "../live/useLiveResource";
+import { LIVE } from "../live/invalidate";
 
 const PAGE_SIZE = 10;
+const NO_TODOS: TodoItem[] = [];
+const TODO_KEYS = [LIVE.todos];
 
 function dueDateTime(item: TodoItem): number {
   if (!item?.dueDate) return Number.POSITIVE_INFINITY;
@@ -25,13 +32,18 @@ function dueDateTime(item: TodoItem): number {
 }
 
 export default function TodosScreen() {
+  const insets = useScreenInsets();
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const deleteWithUndo = useDeleteWithUndo();
+  // L0: first load shows "Loading", every later refresh is silent and keeps the list (useLiveResource)
+  const resource = useLiveResource<TodoItem[]>({ keys: TODO_KEYS, fetch: async () => (await api.getTodos()) ?? [] });
+  const todos = resource.data ?? NO_TODOS;
+  const { mutate } = resource;
+  const setTodos = useCallback((update: (prev: TodoItem[]) => TodoItem[]) => mutate((prev) => update(prev ?? [])), [mutate]);
+  const loading = resource.initialLoading;
+  const error = resource.data === undefined && resource.error ? apiErrorMessage(resource.error, "Failed to load") : "";
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
 
   // New todo form
   const [showForm, setShowForm] = useState(false);
@@ -41,27 +53,7 @@ export default function TodosScreen() {
   // Share
   const [shareTarget, setShareTarget] = useState<TodoItem | null>(null);
 
-  const load = async () => {
-    try {
-      const data = await api.getTodos();
-      setTodos(data ?? []);
-      setError("");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
+  const { refreshing, refresh: handleRefresh } = resource;
 
   const addTodo = async () => {
     if (!newText.trim()) return;
@@ -75,10 +67,7 @@ export default function TodosScreen() {
       setNewDueDate("");
       setShowForm(false);
     } catch (err: unknown) {
-      Alert.alert(
-        "Error",
-        err instanceof Error ? err.message : "Failed to create todo",
-      );
+      Alert.alert(t("common.error", "Error"), apiErrorMessage(err, "Failed to create todo"));
     }
   };
 
@@ -87,36 +76,37 @@ export default function TodosScreen() {
       const updated = await api.toggleTodo(item.id);
       setTodos((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     } catch (err: unknown) {
-      Alert.alert(
-        "Error",
-        err instanceof Error ? err.message : "Failed to toggle",
-      );
+      Alert.alert(t("common.error", "Error"), apiErrorMessage(err, "Failed to toggle"));
     }
   };
 
-  const deleteTodo = (item: TodoItem) => {
-    Alert.alert(
-      t("common.confirmDelete", "Delete"),
-      t("todo.confirmDelete", "Delete this task?"),
-      [
-        { text: t("common.cancel", "Cancel"), style: "cancel" },
-        {
-          text: t("common.delete", "Delete"),
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await api.deleteTodo(item.id);
-              setTodos((prev) => prev.filter((t) => t.id !== item.id));
-            } catch (err: unknown) {
-              Alert.alert(
-                "Error",
-                err instanceof Error ? err.message : "Failed",
-              );
-            }
-          },
-        },
-      ],
-    );
+  // K6: no confirmation – the task goes to the trash and "Undo" restores it
+  // (same pattern as the web).
+  const deleteTodo = async (item: TodoItem) => {
+    try {
+      await deleteWithUndo<TodoItem>({
+        resource: "todos",
+        id: item.id,
+        remove: () => api.deleteTodo(item.id),
+        onRemoved: () =>
+          setTodos((prev) => prev.filter((todo) => todo.id !== item.id)),
+        onRestored: (restored) =>
+          setTodos((prev) =>
+            prev.some((todo) => todo.id === restored.id)
+              ? prev
+              : [...prev, restored],
+          ),
+        message: fillTemplate(t("todo.toast.deleted", "Deleted “{name}”."), {
+          name: item.text,
+        }),
+        restoreErrorMessage: t("todo.restoreError", "Couldn't restore the task."),
+      });
+    } catch (err: unknown) {
+      Alert.alert(
+        t("common.error", "Error"),
+        apiErrorMessage(err, t("todo.deleteError", "Couldn't delete the task.")),
+      );
+    }
   };
 
   const handleShare = async (selectedUser: { id: string }) => {
@@ -126,10 +116,7 @@ export default function TodosScreen() {
       setTodos((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
       setShareTarget(null);
     } catch (err: unknown) {
-      Alert.alert(
-        "Error",
-        err instanceof Error ? err.message : "Failed to share",
-      );
+      Alert.alert(t("common.error", "Error"), apiErrorMessage(err, "Failed to share"));
     }
   };
 
@@ -166,16 +153,23 @@ export default function TodosScreen() {
             <Text style={styles.actionIcon}>👥</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity onPress={() => deleteTodo(item)}>
-          <Text style={styles.actionIcon}>🗑</Text>
-        </TouchableOpacity>
+        {item.ownerId === user?.id && (
+          <TouchableOpacity
+            onPress={() => deleteTodo(item)}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.delete", "Delete")}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Text style={styles.actionIcon}>🗑</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: spacing.lg + insets.top }]}>
         <Text style={styles.title}>{t("todo.title", "To-Do")}</Text>
       </View>
 

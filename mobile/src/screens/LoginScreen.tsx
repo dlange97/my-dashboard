@@ -8,19 +8,47 @@ import {
   Platform,
   TouchableOpacity,
 } from "react-native";
-import { useAuth } from "../context/AuthContext";
+import { SESSION_NOTICE_EXPIRED, SESSION_NOTICE_OFFLINE_STORAGE, SignInBlockedError, useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import {
+  apiErrorMessage,
+  hasViolations,
+  rateLimitedMessage,
+  violationsToErrors,
+  type FieldErrors,
+} from "../api/errors";
 import {
   Button,
   PageHeader,
   ScreenBackdrop,
   SurfaceCard,
 } from "../components/ui";
-import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
+import { colors, borderRadius, fontSize, spacing } from "../theme";
+
+type RequestField = "email" | "subdomain" | "firstName" | "lastName" | "message";
+const REQUEST_FIELDS: readonly RequestField[] = [
+  "email",
+  "subdomain",
+  "firstName",
+  "lastName",
+  "message",
+];
+
+// Mirrors the backend pattern of RequestAccessInput.subdomain.
+const SUBDOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <Text style={styles.fieldError} accessibilityRole="alert">
+      {message}
+    </Text>
+  );
+}
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, sessionNotice } = useAuth();
   const { t } = useTranslation();
 
   const [view, setView] = useState<"login" | "request">("login");
@@ -29,11 +57,19 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [subdomain, setSubdomain] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<RequestField>>({});
   const [requestSuccess, setRequestSuccess] = useState("");
   const [error, setError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
+
+  // CM-03: the previous user's offline checklists could not be removed, so signing in is refused.
+  const offlineStorageText = t(
+    "login.offlineStorageError",
+    "Could not remove the offline data of the previous user from this device. Close the app, open it again and sign in.",
+  );
 
   async function handleLogin() {
     setError("");
@@ -42,13 +78,25 @@ export default function LoginScreen() {
 
     try {
       const data = await api.login(email.trim(), password);
-      await login(data.token, data.user ?? ({ email } as any));
+      await login(data);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : t("login.networkError", "Network error. Is the server running?"),
-      );
+      const status = (err as { status?: number })?.status;
+      if (err instanceof SignInBlockedError) {
+        setError(offlineStorageText);
+      } else if (status === 400 || status === 401 || status === 403 || status === 422) {
+        // W6 (SEC-04): never show the server `detail` on sign-in; one text for every rejection.
+        setError(t("login.invalidCredentials", "Incorrect email or password."));
+      } else if (status === 429) {
+        setError(rateLimitedMessage(err));
+      } else if (typeof status === "number" && status > 0) {
+        setError(t("error.generic", "Something went wrong. Please try again."));
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : t("login.networkError", "Network error. Is the server running?"),
+        );
+      }
     } finally {
       setLoginLoading(false);
     }
@@ -57,14 +105,29 @@ export default function LoginScreen() {
   async function handleRequestAccess() {
     setError("");
     setRequestSuccess("");
+    setFieldErrors({});
 
+    const normalizedSubdomain = subdomain.trim().toLowerCase();
+    const missing: FieldErrors<RequestField> = {};
     if (!email.trim()) {
-      setError(
-        t(
-          "login.emailRequired",
-          "Enter your email before sending request access.",
-        ),
+      missing.email = t(
+        "login.emailRequired",
+        "Enter your email before sending request access.",
       );
+    }
+    if (!normalizedSubdomain) {
+      missing.subdomain = t(
+        "login.subdomainRequired",
+        "Enter the workspace name.",
+      );
+    } else if (!SUBDOMAIN_PATTERN.test(normalizedSubdomain)) {
+      missing.subdomain = t(
+        "login.subdomainInvalid",
+        "Use lowercase letters, digits and hyphens only.",
+      );
+    }
+    if (Object.keys(missing).length > 0) {
+      setFieldErrors(missing);
       return;
     }
 
@@ -72,26 +135,39 @@ export default function LoginScreen() {
     try {
       await api.requestAccess({
         email: email.trim(),
+        subdomain: normalizedSubdomain,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         message: requestMessage.trim(),
       });
+      // K9: always 202, also for an unknown workspace: the text must not
+      // reveal whether the workspace exists.
       setRequestSuccess(
         t(
-          "login.requestSent",
-          "Request access sent. Admin will review your request.",
+          "login.requestAccepted",
+          "Thanks. If the workspace exists, its administrators will review your request.",
         ),
       );
       setView("login");
       setFirstName("");
       setLastName("");
       setRequestMessage("");
+      setSubdomain("");
     } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : t("login.requestFailed", "Failed to send request access."),
-      );
+      if (hasViolations(err)) {
+        const { fields, general } = violationsToErrors(err, {
+          known: REQUEST_FIELDS,
+        });
+        setFieldErrors(fields);
+        setError(general);
+      } else {
+        setError(
+          apiErrorMessage(
+            err,
+            t("login.requestFailed", "Failed to send request access."),
+          ),
+        );
+      }
     } finally {
       setRequestLoading(false);
     }
@@ -126,6 +202,19 @@ export default function LoginScreen() {
         <SurfaceCard style={styles.card}>
           {view === "login" ? (
             <>
+              {sessionNotice === SESSION_NOTICE_EXPIRED && !error && (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {t(
+                    "auth.sessionExpired",
+                    "Your session has expired. Please sign in again.",
+                  )}
+                </Text>
+              )}
+              {sessionNotice === SESSION_NOTICE_OFFLINE_STORAGE && !error && (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {offlineStorageText}
+                </Text>
+              )}
               {!!error && <Text style={styles.error}>{error}</Text>}
               {!!requestSuccess && (
                 <Text style={styles.success}>{requestSuccess}</Text>
@@ -160,6 +249,12 @@ export default function LoginScreen() {
                 <TouchableOpacity
                   style={styles.eyeBtn}
                   onPress={() => setShowPassword((p) => !p)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showPassword
+                      ? t("login.hidePassword", "Hide password")
+                      : t("login.showPassword", "Show password")
+                  }
                 >
                   <Text style={styles.eyeText}>
                     {showPassword ? "🙈" : "👁️"}
@@ -203,27 +298,64 @@ export default function LoginScreen() {
               <TouchableOpacity
                 onPress={() => {
                   setError("");
+                  setFieldErrors({});
                   setView("login");
                 }}
                 style={styles.backChip}
+                accessibilityRole="button"
+                accessibilityLabel={t("login.backToLogin", "← Back to login")}
               >
                 <Text style={styles.backLink}>
                   {t("login.backToLogin", "← Back to login")}
                 </Text>
               </TouchableOpacity>
 
-              {!!error && <Text style={styles.error}>{error}</Text>}
+              {!!error && (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {error}
+                </Text>
+              )}
 
               <Text style={styles.label}>{t("login.email", "Email")} *</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, !!fieldErrors.email && styles.inputInvalid]}
                 placeholder="you@example.com"
                 placeholderTextColor={colors.textMuted}
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
                 autoCapitalize="none"
+                accessibilityLabel={t("login.email", "Email")}
               />
+              <FieldError message={fieldErrors.email} />
+
+              <Text style={styles.label}>
+                {t("login.subdomain", "Workspace name")} *
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  !!fieldErrors.subdomain && styles.inputInvalid,
+                ]}
+                placeholder="acme"
+                placeholderTextColor={colors.textMuted}
+                value={subdomain}
+                onChangeText={setSubdomain}
+                autoCapitalize="none"
+                autoCorrect={false}
+                accessibilityLabel={t("login.subdomain", "Workspace name")}
+                accessibilityHint={t(
+                  "login.subdomainHint",
+                  "The subdomain of your organisation, e.g. acme for acme.example.com",
+                )}
+              />
+              <Text style={styles.hint}>
+                {t(
+                  "login.subdomainHint",
+                  "The subdomain of your organisation, e.g. acme for acme.example.com",
+                )}
+              </Text>
+              <FieldError message={fieldErrors.subdomain} />
 
               <View style={styles.row}>
                 <View style={styles.halfField}>
@@ -231,24 +363,34 @@ export default function LoginScreen() {
                     {t("login.firstName", "First name")}
                   </Text>
                   <TextInput
-                    style={styles.input}
+                    style={[
+                      styles.input,
+                      !!fieldErrors.firstName && styles.inputInvalid,
+                    ]}
                     placeholder="Jan"
                     placeholderTextColor={colors.textMuted}
                     value={firstName}
                     onChangeText={setFirstName}
+                    accessibilityLabel={t("login.firstName", "First name")}
                   />
+                  <FieldError message={fieldErrors.firstName} />
                 </View>
                 <View style={styles.halfField}>
                   <Text style={styles.label}>
                     {t("login.lastName", "Last name")}
                   </Text>
                   <TextInput
-                    style={styles.input}
+                    style={[
+                      styles.input,
+                      !!fieldErrors.lastName && styles.inputInvalid,
+                    ]}
                     placeholder="Kowalski"
                     placeholderTextColor={colors.textMuted}
                     value={lastName}
                     onChangeText={setLastName}
+                    accessibilityLabel={t("login.lastName", "Last name")}
                   />
+                  <FieldError message={fieldErrors.lastName} />
                 </View>
               </View>
 
@@ -256,14 +398,20 @@ export default function LoginScreen() {
                 {t("login.requestMessage", "Message")}
               </Text>
               <TextInput
-                style={[styles.input, styles.textarea]}
+                style={[
+                  styles.input,
+                  styles.textarea,
+                  !!fieldErrors.message && styles.inputInvalid,
+                ]}
                 placeholder="Write a short message…"
                 placeholderTextColor={colors.textMuted}
                 value={requestMessage}
                 onChangeText={setRequestMessage}
                 multiline
                 numberOfLines={3}
+                accessibilityLabel={t("login.requestMessage", "Message")}
               />
+              <FieldError message={fieldErrors.message} />
 
               <View style={styles.requestActions}>
                 <Button
@@ -319,6 +467,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     marginBottom: spacing.sm,
   },
+  inputInvalid: {
+    borderColor: colors.danger,
+  },
+  fieldError: {
+    color: colors.danger,
+    fontSize: fontSize.sm,
+    marginBottom: spacing.sm,
+  },
+  hint: {
+    fontSize: fontSize.xs,
+    color: colors.textMuted,
+    marginBottom: spacing.xs,
+  },
   textarea: {
     minHeight: 80,
     textAlignVertical: "top",
@@ -331,6 +492,10 @@ const styles = StyleSheet.create({
   },
   eyeBtn: {
     padding: spacing.sm,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   eyeText: {
     fontSize: fontSize.xl,
@@ -373,6 +538,8 @@ const styles = StyleSheet.create({
   },
   backChip: {
     alignSelf: "flex-start",
+    minHeight: 44,
+    justifyContent: "center",
     marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,

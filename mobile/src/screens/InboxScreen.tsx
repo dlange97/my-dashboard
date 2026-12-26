@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,16 @@ export default function InboxScreen() {
     clearAll,
   } = useInbox();
   const { t } = useTranslation();
+  // L0: the pull indicator belongs to the pull only; the background poll stays invisible
+  const [pulling, setPulling] = useState(false);
+  const pullRefresh = useCallback(async () => {
+    setPulling(true);
+    try {
+      await refresh();
+    } finally {
+      setPulling(false);
+    }
+  }, [refresh]);
 
   const handlePress = useCallback(
     (item: InboxNotification) => {
@@ -100,7 +110,7 @@ export default function InboxScreen() {
           renderItem={renderItem}
           contentContainerStyle={styles.list}
           refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={refresh} />
+            <RefreshControl refreshing={pulling} onRefresh={pullRefresh} />
           }
         />
       )}

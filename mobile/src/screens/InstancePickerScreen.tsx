@@ -7,25 +7,30 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
-import { useAuth } from "../context/AuthContext";
+import { INSTANCE_NOTICE_LOST, useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { apiErrorMessage } from "../api/errors";
 import type { Instance } from "../types";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
 import { PageHeader, ScreenBackdrop, SurfaceCard } from "../components/ui";
 
+function subdomainOf(instance: Instance): string {
+  return instance.subdomain ?? instance.slug ?? "";
+}
+
 export default function InstancePickerScreen() {
-  const { selectInstance, logout } = useAuth();
+  const { selectInstance, logout, instanceNotice } = useAuth();
   const { t } = useTranslation();
   const [instances, setInstances] = useState<Instance[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     api
       .getMyInstances()
       .then((data) => setInstances(data ?? []))
-      .catch((err) => setError(err.message))
+      .catch((err: unknown) => setError(err ?? new Error()))
       .finally(() => setLoading(false));
   }, []);
 
@@ -41,10 +46,23 @@ export default function InstancePickerScreen() {
       />
 
       <SurfaceCard style={styles.card}>
+        {instanceNotice === INSTANCE_NOTICE_LOST && (
+          <Text style={styles.notice} accessibilityRole="alert">
+            {t(
+              "instance.accessLost",
+              "You no longer have access to the selected instance. Choose another one.",
+            )}
+          </Text>
+        )}
         {loading ? (
           <ActivityIndicator color={colors.primary} style={styles.loader} />
         ) : error ? (
-          <Text style={styles.error}>{error}</Text>
+          <Text style={styles.error} accessibilityRole="alert">
+            {apiErrorMessage(
+              error,
+              t("instance.loadError", "Couldn't load your instances."),
+            )}
+          </Text>
         ) : (
           <FlatList
             data={instances}
@@ -53,17 +71,19 @@ export default function InstancePickerScreen() {
               <TouchableOpacity
                 style={styles.instanceRow}
                 onPress={() => selectInstance(item.id)}
+                accessibilityRole="button"
+                accessibilityLabel={item.name ?? subdomainOf(item)}
               >
                 <View style={styles.instanceIcon}>
                   <Text style={styles.instanceIconText}>
-                    {(item.name?.[0] ?? item.slug?.[0] ?? "?").toUpperCase()}
+                    {(item.name?.[0] ?? subdomainOf(item)[0] ?? "?").toUpperCase()}
                   </Text>
                 </View>
                 <View style={styles.instanceInfo}>
                   <Text style={styles.instanceName}>
-                    {item.name ?? item.slug}
+                    {item.name ?? subdomainOf(item)}
                   </Text>
-                  <Text style={styles.instanceSlug}>{item.slug}</Text>
+                  <Text style={styles.instanceSlug}>{subdomainOf(item)}</Text>
                 </View>
                 <Text style={styles.chevron}>›</Text>
               </TouchableOpacity>
@@ -94,6 +114,11 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginVertical: spacing.xxl,
+  },
+  notice: {
+    color: colors.warning,
+    marginBottom: spacing.md,
+    fontSize: fontSize.sm,
   },
   error: {
     color: colors.danger,

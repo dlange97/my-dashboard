@@ -29,10 +29,16 @@ export type MoreStackParamList = {
   Map: undefined;
   Inbox: undefined;
   Notes: { noteId?: number } | undefined;
+  NotesTrash: undefined;
   Users: undefined;
   UserManagement: undefined;
   Settings: undefined;
   Profile: undefined;
+  Checklists: undefined;
+  ChecklistTemplate: { templateId: string };
+  ChecklistEdit: { templateId?: string } | undefined;
+  ChecklistRun: { runId: string };
+  ChecklistTrash: undefined;
 };
 
 // ── Root Stack ──────────────────────────────────────────────────────────

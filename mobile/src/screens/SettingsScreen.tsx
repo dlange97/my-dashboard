@@ -16,6 +16,8 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { apiErrorMessage } from "../api/errors";
+import { PLATFORM_MANAGE } from "../auth/permissions";
 import { colors, spacing, fontSize, borderRadius, shadows } from "../theme";
 import {
   Button,
@@ -91,6 +93,8 @@ const sectionStyles = StyleSheet.create({
    ACCESS SETTINGS (Roles & Permissions)
    ═══════════════════════════════════════════════════ */
 function AccessSettingsContent() {
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission(PLATFORM_MANAGE);
   const [loading, setLoading] = useState(true);
   const [allPermissions, setAllPermissions] = useState<string[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
@@ -139,7 +143,7 @@ function AccessSettingsContent() {
             await api.deleteRole(role.id);
             setRoles((prev) => prev.filter((r) => r.id !== role.id));
           } catch (err: any) {
-            Alert.alert("Error", err.message || "Failed to remove role.");
+            Alert.alert("Error", apiErrorMessage(err, "Failed to remove role."));
           }
         },
       },
@@ -151,6 +155,11 @@ function AccessSettingsContent() {
 
   return (
     <View>
+      {!canManage && (
+        <Text style={s.roleMeta}>
+          Read-only: managing roles requires the platform permission (platform.manage).
+        </Text>
+      )}
       {roles.map((role) => (
         <View key={role.id ?? role.slug} style={s.roleCard}>
           <View style={s.roleHeader}>
@@ -187,7 +196,7 @@ function AccessSettingsContent() {
               </View>
             ))}
           </View>
-          {!role.isSystem && role.assignedUsersCount === 0 && (
+          {canManage && !role.isSystem && role.assignedUsersCount === 0 && (
             <TouchableOpacity
               onPress={() => handleDelete(role)}
               style={{ marginTop: spacing.sm }}
@@ -321,6 +330,8 @@ function JwtSessionContent() {
    NOTIFICATION SETTINGS
    ═══════════════════════════════════════════════════ */
 function NotificationSettingsContent() {
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission(PLATFORM_MANAGE);
   const [template, setTemplate] = useState<NotificationTemplate | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -370,7 +381,7 @@ function NotificationSettingsContent() {
       setTemplate(data ?? template);
       setSuccess("Template saved.");
     } catch (err: any) {
-      setError(err.message);
+      setError(apiErrorMessage(err, "Failed to save template."));
     } finally {
       setSaving(false);
     }
@@ -398,6 +409,7 @@ function NotificationSettingsContent() {
               <Text style={s.roleName}>{label}</Text>
               <Switch
                 value={!!ch?.enabled}
+                disabled={!canManage}
                 onValueChange={(v) => setChannel(key, "enabled", v)}
               />
             </View>
@@ -405,12 +417,14 @@ function NotificationSettingsContent() {
             <TextInput
               style={s.input}
               value={ch?.title ?? ""}
+              editable={canManage}
               onChangeText={(v) => setChannel(key, "title", v)}
             />
             <Text style={s.label}>Body</Text>
             <TextInput
               style={[s.input, { height: 80, textAlignVertical: "top" }]}
               value={ch?.body ?? ""}
+              editable={canManage}
               onChangeText={(v) => setChannel(key, "body", v)}
               multiline
             />
@@ -418,9 +432,15 @@ function NotificationSettingsContent() {
         );
       })}
 
-      <Button onPress={save} loading={saving} style={{ marginTop: spacing.md }}>
-        Save Template
-      </Button>
+      {canManage ? (
+        <Button onPress={save} loading={saving} style={{ marginTop: spacing.md }}>
+          Save Template
+        </Button>
+      ) : (
+        <Text style={s.roleMeta}>
+          Read-only: editing templates requires the platform.manage permission.
+        </Text>
+      )}
     </View>
   );
 }
@@ -590,12 +610,13 @@ function TranslationSettingsContent() {
    MAIN SETTINGS SCREEN
    ═══════════════════════════════════════════════════ */
 export default function SettingsScreen() {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const { t } = useTranslation();
   const [openSection, setOpenSection] = useState("access");
 
-  const isAdmin =
-    Array.isArray(user?.roles) && user!.roles.includes("ROLE_ADMIN");
+  // W6: session and translations are global resources: platform operator only
+  // (decided by the permission, never by a role name).
+  const isPlatform = hasPermission(PLATFORM_MANAGE);
 
   function toggle(id: string) {
     setOpenSection((prev) => (prev === id ? "" : id));
@@ -625,7 +646,7 @@ export default function SettingsScreen() {
           <AccessSettingsContent />
         </Section>
 
-        {isAdmin && (
+        {isPlatform && (
           <Section
             title={t("settings.jwtSession", "🪪 JWT Session")}
             subtitle={t(
@@ -651,7 +672,7 @@ export default function SettingsScreen() {
           <NotificationSettingsContent />
         </Section>
 
-        {isAdmin && (
+        {isPlatform && (
           <Section
             title={t("settings.translations", "🌐 Translations")}
             subtitle={t(

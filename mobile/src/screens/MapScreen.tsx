@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,72 +8,32 @@ import {
   Modal,
   TextInput,
   Alert,
-  ScrollView,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
-import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 import { format } from "date-fns";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
 import type { AppEvent, MapRoute, MapPoint } from "../types";
+import { useLiveResource } from "../live/useLiveResource";
+import { LIVE } from "../live/invalidate";
 
-const INITIAL_REGION: Region = {
-  latitude: 52.2297,
-  longitude: 21.0122,
-  latitudeDelta: 5,
-  longitudeDelta: 5,
-};
+const NO_EVENTS: AppEvent[] = [];
+const NO_ROUTES: MapRoute[] = [];
+const NO_POINTS: MapPoint[] = [];
+const EVENT_KEYS = [LIVE.events];
+const POINT_KEYS = [LIVE.mapPoints];
+const ROUTE_KEYS = [LIVE.mapRoutes];
+import LeafletMap from "../components/map/LeafletMap";
+import { mapId, toMapMarker, type LatLon, type MapMarker, type MapSelection } from "../components/map/mapBridge";
+import { routesToLines } from "../components/map/routeLines";
+import { formatCoords } from "../utils/geocoding";
+import { reverseGeocodeName } from "../utils/reverseGeocode";
 
-const ROUTE_COLORS = ["#2563eb", "#16a34a", "#ea580c", "#9333ea", "#dc2626"];
-
-// ── GeoJSON coordinate extractor ─────────────────────────────────────────────
-
-function extractPolylineCoords(
-  route: MapRoute,
-): Array<{ latitude: number; longitude: number }> {
-  const gj = route.geoJson as any;
-  if (gj) {
-    if (gj.type === "FeatureCollection" && Array.isArray(gj.features)) {
-      const result: Array<{ latitude: number; longitude: number }> = [];
-      for (const feature of gj.features) {
-        if (
-          feature?.geometry?.type === "LineString" &&
-          Array.isArray(feature.geometry.coordinates)
-        ) {
-          for (const [lon, lat] of feature.geometry.coordinates) {
-            if (typeof lat === "number" && typeof lon === "number") {
-              result.push({ latitude: lat, longitude: lon });
-            }
-          }
-        }
-      }
-      return result;
-    }
-    if (
-      gj.type === "Feature" &&
-      gj.geometry?.type === "LineString" &&
-      Array.isArray(gj.geometry.coordinates)
-    ) {
-      return (gj.geometry.coordinates as [number, number][]).map(
-        ([lon, lat]) => ({ latitude: lat, longitude: lon }),
-      );
-    }
-    if (gj.type === "LineString" && Array.isArray(gj.coordinates)) {
-      return (gj.coordinates as [number, number][]).map(([lon, lat]) => ({
-        latitude: lat,
-        longitude: lon,
-      }));
-    }
-  }
-  // Fallback: flat coordinates array (used in tests / legacy)
-  return (route.coordinates ?? []).map((c) => ({
-    latitude: c.lat,
-    longitude: c.lng,
-  }));
-}
+const INITIAL_CENTER: LatLon = { lat: 52.2297, lon: 21.0122 };
+const INITIAL_ZOOM = 6;
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -216,11 +176,14 @@ interface EventFormState {
 function EventFormModal({
   form,
   saving,
+  locationLabel,
   onChange,
   onSave,
   onClose,
 }: {
   form: EventFormState;
+  /** Place name (reverse lookup) or coordinates of the tapped point. */
+  locationLabel: string;
   saving: boolean;
   onChange: (f: EventFormState) => void;
   onSave: () => void;
@@ -242,6 +205,9 @@ function EventFormModal({
           <View style={sheetStyles.handle} />
           <Text style={sheetStyles.title}>
             {t("map.addEvent", "Add Event")}
+          </Text>
+          <Text style={sheetStyles.location} testID="map-event-location">
+            📍 {locationLabel}
           </Text>
           <TextInput
             style={sheetStyles.input}
@@ -330,6 +296,12 @@ const sheetStyles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.lg,
   },
+  location: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+    marginTop: -spacing.sm,
+    marginBottom: spacing.md,
+  },
   input: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -379,13 +351,26 @@ const sheetStyles = StyleSheet.create({
 export default function MapScreen() {
   const { hasPermission } = useAuth();
   const { t } = useTranslation();
-  const canManagePoints = hasPermission("events.view");
-  const canManageEvents = hasPermission("events.view");
+  const canManagePoints = hasPermission("events.manage");
+  const canManageEvents = hasPermission("events.manage");
+  // The geocoding proxy needs events.manage (G1); without it the name stays the coordinates.
+  const canGeocode = hasPermission("events.manage");
 
-  const [events, setEvents] = useState<AppEvent[]>([]);
-  const [routes, setRoutes] = useState<MapRoute[]>([]);
-  const [points, setPoints] = useState<MapPoint[]>([]);
-  const [loading, setLoading] = useState(true);
+  // L0: the map shows a spinner only before the first answer. Later refreshes keep the WebView and send it
+  // new layers only when something really changed (reuse.ts keeps unchanged arrays), so markers do not flash.
+  const canEvents = hasPermission("events.view");
+  const canRoutes = hasPermission("map.view") || canEvents;
+  const eventsRes = useLiveResource<AppEvent[]>({ keys: EVENT_KEYS, enabled: canEvents, fetch: async () => (await api.getEvents()) ?? [] });
+  const pointsRes = useLiveResource<MapPoint[]>({ keys: POINT_KEYS, enabled: canEvents, fetch: async () => (await api.getMapPoints()) ?? [] });
+  const routesRes = useLiveResource<MapRoute[]>({ keys: ROUTE_KEYS, enabled: canRoutes, fetch: async () => (await api.getRoutes()) ?? [] });
+  const events = eventsRes.data ?? NO_EVENTS;
+  const points = pointsRes.data ?? NO_POINTS;
+  const routes = routesRes.data ?? NO_ROUTES;
+  const mutateEvents = eventsRes.mutate;
+  const mutatePoints = pointsRes.mutate;
+  const setEvents = useCallback((update: (prev: AppEvent[]) => AppEvent[]) => mutateEvents((prev) => update(prev ?? [])), [mutateEvents]);
+  const setPoints = useCallback((update: (prev: MapPoint[]) => MapPoint[]) => mutatePoints((prev) => update(prev ?? [])), [mutatePoints]);
+  const loading = eventsRes.initialLoading || pointsRes.initialLoading || routesRes.initialLoading;
 
   // Selection state
   const [selectedEvent, setSelectedEvent] = useState<AppEvent | null>(null);
@@ -404,45 +389,29 @@ export default function MapScreen() {
   const [pointForm, setPointForm] = useState<PointFormState | null>(null);
   const [eventForm, setEventForm] = useState<EventFormState | null>(null);
   const [formSaving, setFormSaving] = useState(false);
-
-  useEffect(() => {
-    const promises: Promise<void>[] = [];
-    if (hasPermission("events.view")) {
-      promises.push(
-        api
-          .getEvents()
-          .then((d) => setEvents(d ?? []))
-          .catch(() => {}),
-      );
-      promises.push(
-        api
-          .getMapPoints()
-          .then((d) => setPoints(d ?? []))
-          .catch(() => {}),
-      );
-    }
-    if (hasPermission("map.view") || hasPermission("events.view")) {
-      promises.push(
-        api
-          .getRoutes()
-          .then((d) => setRoutes(d ?? []))
-          .catch(() => {}),
-      );
-    }
-    Promise.all(promises).finally(() => setLoading(false));
-  }, []);
+  // Place name at the tapped point (reverse lookup), null = use coordinates.
+  const [pendingName, setPendingName] = useState<string | null>(null);
+  // Height of the preview sheet, so the map attribution stays visible above it.
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const reverseSeq = useRef(0);
 
   // ── Map press handler ────────────────────────────────────────────────────
 
-  const handleMapPress = (e: any) => {
+  const handleMapPress = (coord: LatLon) => {
     if (!addMode) return;
-    const { latitude, longitude } = e.nativeEvent.coordinate;
-    const coord = { lat: latitude, lon: longitude };
     setPendingCoord(coord);
+    setPendingName(null);
     setAddMode(null);
     if (addMode === "point") {
       setPointForm({ id: null, name: "", description: "" });
     } else {
+      const seq = ++reverseSeq.current;
+      if (canGeocode) {
+        reverseGeocodeName(coord.lat, coord.lon).then((name) => {
+          // Ignored when another point was tapped or the form closed meanwhile.
+          if (seq === reverseSeq.current) setPendingName(name);
+        });
+      }
       setEventForm({
         title: "",
         description: "",
@@ -549,7 +518,7 @@ export default function MapScreen() {
         location: {
           lat: pendingCoord.lat,
           lon: pendingCoord.lon,
-          display_name: `${pendingCoord.lat.toFixed(4)}, ${pendingCoord.lon.toFixed(4)}`,
+          display_name: pendingName ?? formatCoords(pendingCoord.lat, pendingCoord.lon),
         },
       });
       setEvents((prev) => [created, ...prev]);
@@ -565,6 +534,45 @@ export default function MapScreen() {
     }
   };
 
+  // ── Map data (plain data for the WebView; titles are shown as text only) ──
+
+  const markers = useMemo<MapMarker[]>(() => {
+    const out: MapMarker[] = [];
+    for (const ev of events) {
+      if (!ev.location) continue;
+      const m = toMapMarker({ kind: "event", id: ev.id, lat: ev.location.lat, lon: ev.location.lon, title: ev.title, color: colors.primary });
+      if (m) out.push(m);
+    }
+    for (const pt of points) {
+      const m = toMapMarker({ kind: "point", id: pt.id, lat: pt.lat, lon: pt.lon, title: pt.name, color: colors.warning });
+      if (m) out.push(m);
+    }
+    return out;
+  }, [events, points]);
+
+  const lines = useMemo(() => routesToLines(routes), [routes]);
+
+  const selected = useMemo<MapSelection | null>(() => {
+    const id = selectedEvent ? mapId(selectedEvent.id) : selectedPoint ? mapId(selectedPoint.id) : null;
+    if (!id) return null;
+    return { kind: selectedEvent ? "event" : "point", id };
+  }, [selectedEvent, selectedPoint]);
+
+  const handleSelect = (selection: MapSelection) => {
+    if (addMode) return;
+    if (selection.kind === "event") {
+      const ev = events.find((e) => mapId(e.id) === selection.id);
+      if (!ev) return;
+      setSelectedPoint(null);
+      setSelectedEvent(ev);
+    } else {
+      const pt = points.find((p) => mapId(p.id) === selection.id);
+      if (!pt) return;
+      setSelectedEvent(null);
+      setSelectedPoint(pt);
+    }
+  };
+
   // ── Render ───────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -575,69 +583,23 @@ export default function MapScreen() {
     );
   }
 
-  const eventsWithLocation = events.filter(
-    (e) => e.location?.lat && e.location?.lon,
-  );
+  const previewOpen = !!(selectedEvent || selectedPoint);
 
   return (
     <View style={styles.container}>
-      <MapView
+      <LeafletMap
         testID="map-view"
         style={styles.map}
-        initialRegion={INITIAL_REGION}
-        showsUserLocation
+        center={INITIAL_CENTER}
+        zoom={INITIAL_ZOOM}
+        markers={markers}
+        lines={lines}
+        selected={selected}
         onPress={addMode ? handleMapPress : undefined}
-      >
-        {/* Event markers */}
-        {eventsWithLocation.map((ev) => (
-          <Marker
-            key={ev.id}
-            coordinate={{
-              latitude: Number(ev.location!.lat),
-              longitude: Number(ev.location!.lon),
-            }}
-            title={ev.title}
-            description={ev.location?.display_name?.split(",")[0]}
-            onPress={() => {
-              setSelectedPoint(null);
-              setSelectedEvent(ev);
-            }}
-            pinColor={colors.primary}
-          />
-        ))}
-
-        {/* Map Points (POIs) */}
-        {points.map((pt) => (
-          <Marker
-            key={`point-${pt.id}`}
-            coordinate={{ latitude: pt.lat, longitude: pt.lon }}
-            title={pt.name}
-            description={pt.description}
-            onPress={() => {
-              setSelectedEvent(null);
-              setSelectedPoint(pt);
-            }}
-            pinColor={colors.warning}
-          />
-        ))}
-
-        {/* Routes */}
-        {routes.map((route, index) => {
-          const coords = extractPolylineCoords(route);
-          if (coords.length < 2) return null;
-          return (
-            <Polyline
-              testID="map-polyline"
-              key={route.id}
-              coordinates={coords}
-              strokeColor={
-                route.color ?? ROUTE_COLORS[index % ROUTE_COLORS.length]
-              }
-              strokeWidth={3}
-            />
-          );
-        })}
-      </MapView>
+        onSelect={handleSelect}
+        attributionBottom={previewOpen ? sheetHeight : 0}
+        accessibilityLabel={t("nav.map", "Map")}
+      />
 
       {/* Hint banner (shown when in add mode) */}
       {addMode && (
@@ -682,7 +644,7 @@ export default function MapScreen() {
 
       {/* Event preview sheet */}
       {selectedEvent && (
-        <View style={styles.preview}>
+        <View style={styles.preview} onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}>
           <View style={styles.previewHeader}>
             <Text style={styles.previewTitle}>{selectedEvent.title}</Text>
             <TouchableOpacity onPress={() => setSelectedEvent(null)}>
@@ -707,7 +669,7 @@ export default function MapScreen() {
 
       {/* Point preview sheet */}
       {selectedPoint && (
-        <View style={styles.preview}>
+        <View style={styles.preview} onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}>
           <View style={styles.previewHeader}>
             <Text style={styles.previewTitle}>📌 {selectedPoint.name}</Text>
             <TouchableOpacity onPress={() => setSelectedPoint(null)}>
@@ -762,6 +724,9 @@ export default function MapScreen() {
         <EventFormModal
           form={eventForm}
           saving={formSaving}
+          locationLabel={
+            pendingCoord ? pendingName ?? formatCoords(pendingCoord.lat, pendingCoord.lon) : ""
+          }
           onChange={setEventForm}
           onSave={saveEvent}
           onClose={() => {

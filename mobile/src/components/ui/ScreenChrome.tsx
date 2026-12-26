@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../../theme";
+import { useScreenInsets } from "../../hooks/useScreenInsets";
 
 type ScreenBackdropProps = {
   children: React.ReactNode;
@@ -35,6 +36,7 @@ export function ScreenBackdrop({
   contentStyle,
   scrollProps,
 }: ScreenBackdropProps) {
+  const { top, bottom } = useScreenInsets();
   const content = scrollable ? (
     <ScrollView
       {...scrollProps}
@@ -49,7 +51,7 @@ export function ScreenBackdrop({
   );
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: top, paddingBottom: bottom }]}>
       <View style={styles.topBlob} />
       <View style={styles.bottomBlob} />
       {content}
