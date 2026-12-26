@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  GEO-P24: Photon (serve) logs without query content. Everything at WARN: no request lines from Javalin/Jetty and
+  no per-query messages from de.komoot.photon (the bundled config logs de.komoot.photon at INFO). stderr only, the
+  container log driver rotates it (compose: json-file max-size/max-file). Verified with a SENTINEL query (docs/deploy.md).
+-->
+<Configuration status="error">
+    <Appenders>
+        <Console name="stderr" target="SYSTEM_ERR">
+            <PatternLayout pattern="%d{ISO8601} %-5p %c{1.} - %m%n" />
+        </Console>
+    </Appenders>
+    <Loggers>
+        <Logger name="io.javalin" level="error"/>
+        <Logger name="org.eclipse.jetty" level="error"/>
+        <Root level="warn">
+            <AppenderRef ref="stderr" />
+        </Root>
+    </Loggers>
+</Configuration>

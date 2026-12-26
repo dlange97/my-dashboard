@@ -1,0 +1,3 @@
+subscriber {
+	jwt {env.MERCURE_SUBSCRIBER_JWT_KEY} ES256
+}

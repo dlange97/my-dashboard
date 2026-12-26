@@ -1,0 +1,159 @@
+# Dependency updates (W5). Grouped weekly PRs; security updates are raised immediately by GitHub.
+version: 2
+updates:
+  # GitHub Actions are pinned to commit SHAs: Dependabot bumps SHA + version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ["*"] }
+  # Composer: one entry per service + the shared bundle (path repository). (No YAML anchors: keep it explicit.)
+  - package-ecosystem: composer
+    directory: /backend/auth-service
+    schedule: { interval: weekly, day: monday }
+    groups:
+      symfony:
+        patterns: ["symfony/*"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      - dependency-name: "symfony/*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: composer
+    directory: /backend/dashboard-service
+    schedule: { interval: weekly, day: monday }
+    groups:
+      symfony:
+        patterns: ["symfony/*"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      - dependency-name: "symfony/*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: composer
+    directory: /backend/events-service
+    schedule: { interval: weekly, day: monday }
+    groups:
+      symfony:
+        patterns: ["symfony/*"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      - dependency-name: "symfony/*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: composer
+    directory: /backend/notification-service
+    schedule: { interval: weekly, day: monday }
+    groups:
+      symfony:
+        patterns: ["symfony/*"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      - dependency-name: "symfony/*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: composer
+    directory: /backend/translation-service
+    schedule: { interval: weekly, day: monday }
+    groups:
+      symfony:
+        patterns: ["symfony/*"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      - dependency-name: "symfony/*"
+        update-types: [version-update:semver-major]
+  - package-ecosystem: composer
+    directory: /backend/shared-bundle
+    schedule: { interval: weekly, day: monday }
+    groups:
+      symfony:
+        patterns: ["symfony/*"]
+        update-types: [minor, patch]
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      - dependency-name: "symfony/*"
+        update-types: [version-update:semver-major]
+
+  # npm
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 10
+    groups:
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 10
+    groups:
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Expo SDK upgrades (expo, react-native) are coordinated manually.
+      - dependency-name: "expo*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "react-native"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  # Base images in Dockerfiles.
+  - package-ecosystem: docker
+    directory: /backend/docker/php
+    schedule: { interval: weekly, day: monday }
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+  # G1: Photon image (Temurin 21 JRE base, pinned by digest). The JAR version/SHA-256 are bumped by hand (docs/deploy.md).
+  - package-ecosystem: docker
+    directory: /docker/photon
+    schedule: { interval: weekly, day: monday }
+    ignore:
+      # Java 25 only after Photon + embedded OpenSearch are confirmed on it (addendum 4.5).
+      - dependency-name: "eclipse-temurin"
+        update-types: [version-update:semver-major]
+  # Desktop (D1, Tauri): Rust crates of desktop/src-tauri. tauri, tauri-build and the plugins are pinned exactly (=)
+  # and move together with TAURI_CLI_VERSION in desktop.yml (D0 1.4, 3.8): one grouped PR, reviewed by hand.
+  # D1-09: `ignore` also applies to security updates (GitHub docs, dependabot-options-reference: `ignore` carries
+  # the security-updates mark), so only minor and major are ignored for tauri*: patch releases, which carry the
+  # security fixes, still arrive (version and security updates).
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule: { interval: weekly, day: monday }
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-build", "tauri-plugin-*"]
+      tauri-security:
+        applies-to: security-updates
+        patterns: ["tauri", "tauri-build", "tauri-plugin-*"]
+      cargo-minor:
+        patterns: ["*"]
+        exclude-patterns: ["tauri", "tauri-build", "tauri-plugin-*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "tauri"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "tauri-build"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "tauri-plugin-*"
+        update-types: [version-update:semver-major, version-update:semver-minor]

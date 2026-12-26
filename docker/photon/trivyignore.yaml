@@ -1,0 +1,29 @@
+# Trivy exceptions for mydashboard/photon (G1). Every entry needs: reason tied to our topology, the scoped path,
+# and an expiry (max 30 days) so the exception is re-reviewed with the monthly dataset update (docs/deploy.md 8.3).
+# Accepted by security-engineer (2026-12-24-przeglad-g1-bezpieczenstwo.md, section 3) under conditions: weekly scan
+# (.github/workflows/photon-scan.yml), OpenSearch ports on loopback only (docker/photon/test-isolation.sh), photon
+# only in the internal `geo` network and reachable only through photon-gateway (G1-S04, G1-R02). Void if Photon
+# ever gets TLS/mTLS or moves to another host (GEO-P05).
+# Remove the entry as soon as an upstream Photon release ships the fixed dependency.
+vulnerabilities:
+  - id: CVE-2026-75595
+    paths:
+      - "opt/photon/photon.jar"
+    statement: >-
+      netty-handler SNI routing bypass (TLS ClientHello). Netty is the transport of the embedded OpenSearch only,
+      which listens on loopback only (127.0.0.1/::1 ports 9201 HTTP and 9300 transport), without TLS and without
+      SslHandler/SniHandler. The only port reachable from the network is Jetty/Javalin on 2322, and only from
+      photon-gateway (nginx stream proxy with a fixed upstream) in the internal network `geo`; events-php reaches
+      it only through that gateway (network `geo_client`). No egress.
+      Fixed version is bundled in the upstream JAR; no patched Photon release yet.
+    expired_at: 2027-01-23
+  - id: CVE-2026-71290
+    paths:
+      - "opt/photon/photon.jar"
+    statement: >-
+      httpclient5 TLS hostname verification (async client). The async client is used only for loopback HTTP from
+      Photon to its embedded OpenSearch (127.0.0.1:9201), no TLS; the container has no route out (`geo` is
+      internal, its only peer is photon-gateway, no DNS, update API disabled). Fixed version is bundled in the
+      upstream JAR; no patched Photon
+      release yet.
+    expired_at: 2027-01-23

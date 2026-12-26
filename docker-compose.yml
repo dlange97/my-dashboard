@@ -1,7 +1,80 @@
 name: my-dashboard-app
 
+# Local development stack (W5). Production overrides: docker-compose.prod.yml (docs/deploy.md).
+#
+# PHP services share one image definition (backend/docker/php/Dockerfile, target `dev`), build
+# context ./backend. Code is bind-mounted; vendor/ lives in a named volume per service.
+# Every PHP-FPM container has a FastCGI liveness healthcheck (php-fpm-healthcheck -> /<svc>/health);
+# readiness with dependencies is /<svc>/ready (DB + AMQP).
+
+x-php-build: &php-build
+  context: ./backend
+  dockerfile: docker/php/Dockerfile
+  target: dev
+
+x-php-healthcheck: &php-healthcheck
+  test: ["CMD", "php-fpm-healthcheck"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  # First start runs composer install + migrations: give it time before failures count.
+  start_period: 300s
+
+x-worker-healthcheck: &worker-healthcheck
+  test: ["CMD-SHELL", "pgrep -f 'messenger:consume' >/dev/null"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 30s
+
+x-xdebug-env: &xdebug-env
+  XDEBUG_MODE: ${XDEBUG_MODE:-off}
+  XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
+  XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
+  XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
+  XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
+
+x-messenger-env: &messenger-env
+  MESSENGER_TRANSPORT_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/messages"
+  # L2 (K29): live-change envelopes, fanout exchange "live", consumed only by live-publisher.
+  MESSENGER_LIVE_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/live"
+  # L2 (K33/D-L10): user lifecycle events (UserDeactivated), fanout exchange "user_events", one queue per service.
+  MESSENGER_USER_EVENTS_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/user_events"
+
+# L2: hub identity shared by the token issuer (auth-php), the publisher (live-publisher) and the hub.
+# MERCURE_ISSUER = the Caddyfile "issuer" block id and the "iss" claim; MERCURE_RESOURCE_IDENTIFIER = the "aud".
+x-mercure-env: &mercure-env
+  MERCURE_ISSUER: ${MERCURE_ISSUER:-https://auth.mydashboard.internal}
+  MERCURE_RESOURCE_IDENTIFIER: "${MERCURE_RESOURCE_IDENTIFIER:-http://app.mydashboard.local/.well-known/mercure}"
+
+x-common-env: &common-env
+  APP_ENV: ${APP_ENV:-dev}
+  # Dev perf: Symfony debug mode re-validates ~170 container resources (ReflectionClassResource) on EVERY request,
+  # ~0.3 s per call. 0 = ~10x faster API; set APP_DEBUG=1 in .env when you need exception traces / auto-refresh of
+  # container config (otherwise `docker compose restart <svc>-php` after changing services/routes/mapping).
+  APP_DEBUG: ${APP_DEBUG:-0}
+  # D1: plus the Tauri webview origins (https://tauri.localhost on Windows with useHttpsScheme, tauri://localhost on macOS/Linux).
+  CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^(https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?|https://tauri\\.localhost|tauri://localhost)$$}"
+  LOCK_DSN: ${LOCK_DSN:-flock}
+  # SR-C32 / F7a: minimum client version (MAJOR.MINOR.PATCH), sent as X-Min-Client-Version; empty = none.
+  MIN_CLIENT_VERSION: ${MIN_CLIENT_VERSION:-}
+  # Verifiers get the public key only (jwt_public volume); auth-service overrides both.
+  JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
+  JWT_KEY_ROLE: verifier
+
+x-notification-env: &notification-env
+  APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required — copy .env.example to .env and set a strong value}
+  DATABASE_URL: "mysql://notification_svc:${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/notifications?serverVersion=8.4&charset=utf8mb4"
+  NOTIFICATION_EMAIL_PROVIDER: ${NOTIFICATION_EMAIL_PROVIDER:-log}
+  NOTIFICATION_EMAIL_API_URL: ${NOTIFICATION_EMAIL_API_URL:-}
+  NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
+  NOTIFICATION_PUSH_PROVIDER: ${NOTIFICATION_PUSH_PROVIDER:-log}
+  NOTIFICATION_PUSH_API_URL: ${NOTIFICATION_PUSH_API_URL:-}
+  NOTIFICATION_PUSH_API_KEY: ${NOTIFICATION_PUSH_API_KEY:-}
+  PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=notification-service}
+
 services:
-  # ─── MySQL 8.4 (shared instance, separate databases) ──────
+  # ─── MySQL 8.4 (shared instance, separate databases, one user per service) ──
   mysql:
     image: mysql:8.4
     container_name: mydashboard-mysql
@@ -10,11 +83,18 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required — copy .env.example to .env and set a strong value}
       MYSQL_USER: ${MYSQL_USER:-app}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required — copy .env.example to .env and set a strong value}
+      # Per-service users (docker/mysql/service-users.sh).
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required — run ./dev.sh or add it to .env}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD is required}
+      EVENTS_DB_PASSWORD: ${EVENTS_DB_PASSWORD:?EVENTS_DB_PASSWORD is required}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD is required}
+      TRANSLATION_DB_PASSWORD: ${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required}
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./docker/mysql/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - ./docker/mysql/service-users.sh:/docker-entrypoint-initdb.d/20-service-users.sh:ro
       - ./docker/mysql/my.cnf:/etc/mysql/conf.d/my.cnf:ro
     healthcheck:
       test:
@@ -52,69 +132,111 @@ services:
     networks:
       - mydashboard
 
-  # ─── Auth Service (PHP-FPM) ───────────────────────────────
+  # ─── Auth Service (PHP-FPM): the only JWT issuer ──────────
   auth-php:
     build:
-      context: ./backend/auth-service
-      dockerfile: Dockerfile
+      <<: *php-build
+      args:
+        SERVICE: auth
+    image: mydashboard/auth-php:dev
     container_name: mydashboard-auth-php
     restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
       rabbitmq:
-        condition: service_started
+        condition: service_healthy
     environment:
-      APP_ENV: ${APP_ENV:-dev}
+      <<: [*common-env, *messenger-env, *xdebug-env, *mercure-env]
       APP_SECRET: ${AUTH_APP_SECRET:?AUTH_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/auth?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://auth_svc:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/auth?serverVersion=8.4&charset=utf8mb4"
+      # The private key never leaves this service (jwt_keys volume); only public.pem is published
+      # to the jwt_public volume read by the other services.
+      JWT_KEY_ROLE: issuer
       JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
-      JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required — copy .env.example to .env and set a strong value}
-      JWT_TOKEN_TTL: "3600"
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?$$}"
+      # K1: short access token, refresh token session (30 days unless JwtSessionSetting overrides it).
+      JWT_TOKEN_TTL: ${JWT_TOKEN_TTL:-900}
+      JWT_SESSION_TTL: ${JWT_SESSION_TTL:-2592000}
       BASE_URL: "${APP_PUBLIC_URL:-http://app.mydashboard.local}"
-      NOTIFICATION_SERVICE_URL: "http://nginx"
-      INTERNAL_NOTIFICATION_TOKEN: ${INTERNAL_NOTIFICATION_TOKEN:?INTERNAL_NOTIFICATION_TOKEN is required — copy .env.example to .env and set a strong value}
-      MESSENGER_TRANSPORT_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/messages"
-      LOCK_DSN: ${LOCK_DSN:-flock}
-      XDEBUG_MODE: ${XDEBUG_MODE:-off}
-      XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
-      XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
-      XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
-      XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=auth-service}
+      # L2 (D-L5 b): ES256 subscriber key pair, generated by the dev entrypoint. The private key stays in the
+      # mercure_subscriber_key volume (auth-php only); the public key goes to mercure_subscriber_public (read by the hub).
+      MERCURE_KEY_ROLE: subscriber
+      MERCURE_SUBSCRIBER_KEY: /mercure-keys/subscriber.key
+      MERCURE_SUBSCRIBER_TOKEN_TTL: ${MERCURE_SUBSCRIBER_TOKEN_TTL:-600}
+      # Hub URL handed to the clients (same origin as the API, through nginx).
+      MERCURE_PUBLIC_URL: "${MERCURE_PUBLIC_URL:-/.well-known/mercure}"
     volumes:
       - ./backend/auth-service:/app
       - ./backend/shared-bundle:/shared-bundle
       - auth_vendor:/app/vendor
       - jwt_keys:/app/config/jwt
+      - jwt_public:/jwt-public
+      - mercure_subscriber_key:/mercure-keys
+      # L2-07: its own public-key volume (written only here, read-only in the hub).
+      - mercure_subscriber_public:/mercure-public
+    tmpfs:
+      - /app/var/cache:mode=1777
+    healthcheck: *php-healthcheck
+    networks:
+      - mydashboard
+
+  # Symfony Scheduler of auth-service (app:purge-refresh-tokens, see src/Schedule.php).
+  auth-scheduler:
+    image: mydashboard/auth-php:dev
+    pull_policy: never
+    container_name: mydashboard-auth-scheduler
+    restart: unless-stopped
+    depends_on:
+      auth-php:
+        condition: service_healthy
+    environment:
+      <<: [*common-env, *messenger-env]
+      APP_SECRET: ${AUTH_APP_SECRET:?AUTH_APP_SECRET is required}
+      DATABASE_URL: "mysql://auth_svc:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required}@mysql:3306/auth?serverVersion=8.4&charset=utf8mb4"
+      JWT_KEY_ROLE: issuer
+      JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
+      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
+      JWT_TOKEN_TTL: ${JWT_TOKEN_TTL:-900}
+      JWT_SESSION_TTL: ${JWT_SESSION_TTL:-2592000}
+      BASE_URL: "${APP_PUBLIC_URL:-http://app.mydashboard.local}"
+      XDEBUG_MODE: "off"
+    # Composer and migrations are done by auth-php; own var/ so the two never build the cache at once.
+    entrypoint: []
+    command: ["php", "bin/console", "messenger:consume", "scheduler_default", "--time-limit=3600", "--memory-limit=128M", "--no-interaction"]
+    volumes:
+      - ./backend/auth-service:/app
+      - ./backend/shared-bundle:/shared-bundle
+      - auth_vendor:/app/vendor
+      - auth_scheduler_var:/app/var
+      - jwt_keys:/app/config/jwt:ro
+    healthcheck: *worker-healthcheck
     networks:
       - mydashboard
 
   # ─── Dashboard Service (PHP-FPM) ──────────────────────────
   dashboard-php:
     build:
-      context: ./backend/dashboard-service
-      dockerfile: Dockerfile
+      <<: *php-build
+      args:
+        SERVICE: dashboard
+    image: mydashboard/dashboard-php:dev
     container_name: mydashboard-dashboard-php
     restart: unless-stopped
-    depends_on:
+    depends_on: &dashboard-depends
       mysql:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       auth-php:
-        condition: service_started
-    environment:
-      APP_ENV: ${APP_ENV:-dev}
+        condition: service_healthy
+    environment: &dashboard-env
+      <<: [*common-env, *messenger-env, *xdebug-env]
       APP_SECRET: ${DASHBOARD_APP_SECRET:?DASHBOARD_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/dashboard?serverVersion=8.4&charset=utf8mb4"
-      JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
-      JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
-      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?$$}"
-      AUTH_SERVICE_URL: "http://auth-php:9000"
-      NOTIFICATION_SERVICE_URL: "http://nginx"
-      INTERNAL_NOTIFICATION_TOKEN: ${INTERNAL_NOTIFICATION_TOKEN:?INTERNAL_NOTIFICATION_TOKEN is required}
+      DATABASE_URL: "mysql://dashboard_svc:${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/dashboard?serverVersion=8.4&charset=utf8mb4"
+      # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
+      AUTH_SERVICE_URL: "http://nginx:8081"
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       AI_MODEL: ${AI_MODEL:-}
       AI_SEARCH_DEFAULT_LIMIT: ${AI_SEARCH_DEFAULT_LIMIT:-5}
@@ -127,115 +249,158 @@ services:
       AWS_BEDROCK_SECRET_ACCESS_KEY: ${AWS_BEDROCK_SECRET_ACCESS_KEY:-}
       AWS_BEDROCK_SESSION_TOKEN: ${AWS_BEDROCK_SESSION_TOKEN:-}
       AWS_BEDROCK_MODEL: ${AWS_BEDROCK_MODEL:-anthropic.claude-3-5-sonnet-20240620-v1:0}
-      LOCK_DSN: ${LOCK_DSN:-flock}
-      XDEBUG_MODE: ${XDEBUG_MODE:-off}
-      XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
-      XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
-      XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
-      XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=dashboard-service}
     volumes:
       - ./backend/dashboard-service:/app
       - ./backend/shared-bundle:/shared-bundle
       - dashboard_vendor:/app/vendor
-      - jwt_keys:/app/config/jwt:ro
+      - jwt_public:/app/config/jwt:ro
+    # W9: encryption key of the stored AI API keys (compose secret FILE -> /run/secrets/AI_KEYS_ENCRYPTION_KEY).
+    # Only this container gets it: not the scheduler, not the migrations. Generated by dev.sh / dev.ps1.
+    secrets:
+      - AI_KEYS_ENCRYPTION_KEY
+    tmpfs:
+      - /app/var/cache:mode=1777
+    healthcheck: *php-healthcheck
+    networks:
+      - mydashboard
+
+  # Symfony Scheduler of dashboard-service (app:purge-trash, see src/Schedule.php) and K33 user_events (UserDeactivated).
+  dashboard-scheduler:
+    image: mydashboard/dashboard-php:dev
+    pull_policy: never
+    container_name: mydashboard-dashboard-scheduler
+    restart: unless-stopped
+    depends_on:
+      dashboard-php:
+        condition: service_healthy
+    environment:
+      <<: *dashboard-env
+      XDEBUG_MODE: "off"
+    entrypoint: []
+    command: ["php", "bin/console", "messenger:consume", "scheduler_default", "user_events", "--time-limit=3600", "--memory-limit=128M", "--no-interaction"]
+    volumes:
+      - ./backend/dashboard-service:/app
+      - ./backend/shared-bundle:/shared-bundle
+      - dashboard_vendor:/app/vendor
+      - dashboard_scheduler_var:/app/var
+      - jwt_public:/app/config/jwt:ro
+    healthcheck: *worker-healthcheck
     networks:
       - mydashboard
 
   # ─── Events Service (PHP-FPM) ──────────────────────────────
   events-php:
     build:
-      context: ./backend/events-service
-      dockerfile: Dockerfile
+      <<: *php-build
+      args:
+        SERVICE: events
+    image: mydashboard/events-php:dev
     container_name: mydashboard-events-php
     restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
-      auth-php:
-        condition: service_started
       rabbitmq:
-        condition: service_started
-    environment:
-      APP_ENV: ${APP_ENV:-dev}
+        condition: service_healthy
+      auth-php:
+        condition: service_healthy
+    environment: &events-env
+      <<: [*common-env, *messenger-env, *xdebug-env]
       APP_SECRET: ${EVENTS_APP_SECRET:?EVENTS_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/events?serverVersion=8.4&charset=utf8mb4"
-      JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
-      JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
-      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?$$}"
-      AUTH_SERVICE_URL: "http://auth-php:9000"
-      NOTIFICATION_SERVICE_URL: "http://nginx"
-      INTERNAL_NOTIFICATION_TOKEN: ${INTERNAL_NOTIFICATION_TOKEN:?INTERNAL_NOTIFICATION_TOKEN is required}
-      LOCK_DSN: ${LOCK_DSN:-flock}
-      XDEBUG_MODE: ${XDEBUG_MODE:-off}
-      XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
-      XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
-      XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
-      XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
+      DATABASE_URL: "mysql://events_svc:${EVENTS_DB_PASSWORD:?EVENTS_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/events?serverVersion=8.4&charset=utf8mb4"
+      # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
+      AUTH_SERVICE_URL: "http://nginx:8081"
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=events-service}
+      # G1: geocoding proxy -> Photon (network `geo`). Off by default in dev (503 geocoding_disabled); with the
+      # `geo` profile running set GEOCODING_ENABLED=true in .env. See .env.example and docs/deploy.md.
+      GEOCODING_ENABLED: ${GEOCODING_ENABLED:-false}
+      GEOCODING_URL: ${GEOCODING_URL:-http://photon:2322}
+      GEOCODING_ALLOWED_HOSTS: ${GEOCODING_ALLOWED_HOSTS:-photon}
+      GEOCODING_DATASET_VERSION: ${GEOCODING_DATASET_VERSION:-release-261220}
+      GEOCODING_OPERATOR_CONTACT: ${GEOCODING_OPERATOR_CONTACT:-}
+      GEOCODING_CACHE_KEY_SECRET: ${GEOCODING_CACHE_KEY_SECRET:-}
+      GEOCODING_UPSTREAM_RATE_PER_SECOND: ${GEOCODING_UPSTREAM_RATE_PER_SECOND:-20}
+      GEOCODING_MAX_CONCURRENCY: ${GEOCODING_MAX_CONCURRENCY:-4}
+      GEOCODING_SEARCH_PER_MINUTE: ${GEOCODING_SEARCH_PER_MINUTE:-60}
+      GEOCODING_SEARCH_PER_DAY: ${GEOCODING_SEARCH_PER_DAY:-2000}
+      GEOCODING_REVERSE_PER_MINUTE: ${GEOCODING_REVERSE_PER_MINUTE:-30}
+      GEOCODING_REVERSE_PER_DAY: ${GEOCODING_REVERSE_PER_DAY:-500}
+      GEOCODING_INSTANCE_PER_DAY: ${GEOCODING_INSTANCE_PER_DAY:-20000}
+      GEOCODING_IP_PER_MINUTE: ${GEOCODING_IP_PER_MINUTE:-90}
+      GEOCODING_CACHE_MAX_ENTRIES: ${GEOCODING_CACHE_MAX_ENTRIES:-200000}
     volumes:
       - ./backend/events-service:/app
       - ./backend/shared-bundle:/shared-bundle
       - events_vendor:/app/vendor
-      - jwt_keys:/app/config/jwt:ro
+      - jwt_public:/app/config/jwt:ro
+    tmpfs:
+      - /app/var/cache:mode=1777
+    healthcheck: *php-healthcheck
+    # No depends_on photon (GEO-P32): the `geo` profile may be off; readiness does not check Photon (GEO-P33).
+    # G1-S04: not in `geo` itself; `photon:2322` here is photon-gateway (alias in `geo_client`), so a compromised
+    # Photon cannot open FastCGI on events-php:9000.
+    networks:
+      - mydashboard
+      - geo_client
+
+  # Symfony Scheduler of events-service (app:purge-trash, see src/Schedule.php) and K33 user_events (UserDeactivated).
+  events-scheduler:
+    image: mydashboard/events-php:dev
+    pull_policy: never
+    container_name: mydashboard-events-scheduler
+    restart: unless-stopped
+    depends_on:
+      events-php:
+        condition: service_healthy
+    environment:
+      <<: *events-env
+      XDEBUG_MODE: "off"
+    entrypoint: []
+    command: ["php", "bin/console", "messenger:consume", "scheduler_default", "user_events", "--time-limit=3600", "--memory-limit=128M", "--no-interaction"]
+    volumes:
+      - ./backend/events-service:/app
+      - ./backend/shared-bundle:/shared-bundle
+      - events_vendor:/app/vendor
+      - events_scheduler_var:/app/var
+      - jwt_public:/app/config/jwt:ro
+    healthcheck: *worker-healthcheck
     networks:
       - mydashboard
 
   # ─── Notification Service (PHP-FPM) ───────────────────────
   notification-php:
     build:
-      context: ./backend
-      dockerfile: notification-service/Dockerfile
+      <<: *php-build
+      args:
+        SERVICE: notification
+    image: mydashboard/notification-php:dev
     container_name: mydashboard-notification-php
     restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       auth-php:
-        condition: service_started
+        condition: service_healthy
     environment:
-      APP_ENV: ${APP_ENV:-dev}
-      APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/notifications?serverVersion=8.4&charset=utf8mb4"
-      JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
-      JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
-      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?$$}"
-      INTERNAL_NOTIFICATION_TOKEN: ${INTERNAL_NOTIFICATION_TOKEN:?INTERNAL_NOTIFICATION_TOKEN is required}
-      MESSENGER_TRANSPORT_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/messages"
-      NOTIFICATION_EMAIL_PROVIDER: ${NOTIFICATION_EMAIL_PROVIDER:-log}
-      NOTIFICATION_EMAIL_API_URL: ${NOTIFICATION_EMAIL_API_URL:-}
-      NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
-      NOTIFICATION_PUSH_PROVIDER: ${NOTIFICATION_PUSH_PROVIDER:-log}
-      NOTIFICATION_PUSH_API_URL: ${NOTIFICATION_PUSH_API_URL:-}
-      NOTIFICATION_PUSH_API_KEY: ${NOTIFICATION_PUSH_API_KEY:-}
-      LOCK_DSN: ${LOCK_DSN:-flock}
-      XDEBUG_MODE: ${XDEBUG_MODE:-off}
-      XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
-      XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
-      XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
-      XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
-      PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=notification-service}
+      <<: [*common-env, *messenger-env, *xdebug-env, *notification-env]
     volumes:
       - ./backend/notification-service:/app
       - ./backend/shared-bundle:/shared-bundle
       - notification_vendor:/app/vendor
-      - jwt_keys:/app/config/jwt:ro
-    # php-fpm startuje dopiero po entrypoincie (composer, migracje, cache), więc to sygnał gotowości.
-    healthcheck:
-      test: ["CMD-SHELL", "pgrep php-fpm >/dev/null"]
-      interval: 5s
-      timeout: 3s
-      retries: 60
-      start_period: 30s
+      - jwt_public:/app/config/jwt:ro
+    tmpfs:
+      - /app/var/cache:mode=1777
+    healthcheck: *php-healthcheck
     networks:
       - mydashboard
 
+  # Consumes integration events (async, AMQP), the notification schedule (scheduler_default) and K33 user_events.
   notification-worker:
-    build:
-      context: ./backend
-      dockerfile: notification-service/Dockerfile
+    image: mydashboard/notification-php:dev
+    pull_policy: never
     container_name: mydashboard-notification-worker
     restart: unless-stopped
     depends_on:
@@ -246,30 +411,10 @@ services:
       notification-php:
         condition: service_healthy
     environment:
-      APP_ENV: ${APP_ENV:-dev}
-      APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required}
-      DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/notifications?serverVersion=8.4&charset=utf8mb4"
-      JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
-      JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
-      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?$$}"
-      INTERNAL_NOTIFICATION_TOKEN: ${INTERNAL_NOTIFICATION_TOKEN:?INTERNAL_NOTIFICATION_TOKEN is required}
-      MESSENGER_TRANSPORT_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/messages"
-      NOTIFICATION_EMAIL_PROVIDER: ${NOTIFICATION_EMAIL_PROVIDER:-log}
-      NOTIFICATION_EMAIL_API_URL: ${NOTIFICATION_EMAIL_API_URL:-}
-      NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
-      NOTIFICATION_PUSH_PROVIDER: ${NOTIFICATION_PUSH_PROVIDER:-log}
-      NOTIFICATION_PUSH_API_URL: ${NOTIFICATION_PUSH_API_URL:-}
-      NOTIFICATION_PUSH_API_KEY: ${NOTIFICATION_PUSH_API_KEY:-}
-      LOCK_DSN: ${LOCK_DSN:-flock}
-      XDEBUG_MODE: ${XDEBUG_MODE:-off}
-      XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
-      XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
-      XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
-      XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
-      PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=notification-service}
-    # Composer i migracje robi notification-php, więc worker pomija entrypoint.
-    # Ma własny var/ (wolumen), żeby nie generować cache Symfony równolegle z notification-php.
+      <<: [*common-env, *messenger-env, *notification-env]
+      XDEBUG_MODE: "off"
+    # Composer and migrations are done by notification-php, so the worker skips the entrypoint.
+    # It has its own var/ (volume), so it never builds the Symfony cache together with notification-php.
     entrypoint: []
     command:
       [
@@ -277,6 +422,8 @@ services:
         "bin/console",
         "messenger:consume",
         "async",
+        "scheduler_default",
+        "user_events",
         "--time-limit=3600",
         "--memory-limit=128M",
         "--no-interaction",
@@ -286,43 +433,69 @@ services:
       - ./backend/shared-bundle:/shared-bundle
       - notification_vendor:/app/vendor
       - notification_worker_var:/app/var
-      - jwt_keys:/app/config/jwt:ro
+      - jwt_public:/app/config/jwt:ro
+    healthcheck: *worker-healthcheck
     networks:
       - mydashboard
 
   # ─── Translation Service (PHP-FPM) ────────────────────────
   translation-php:
     build:
-      context: ./backend/translation-service
-      dockerfile: Dockerfile
+      <<: *php-build
+      args:
+        SERVICE: translation
+    image: mydashboard/translation-php:dev
     container_name: mydashboard-translation-php
     restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
       auth-php:
-        condition: service_started
+        condition: service_healthy
     environment:
-      APP_ENV: ${APP_ENV:-dev}
+      <<: [*common-env, *xdebug-env]
       APP_SECRET: ${TRANSLATION_APP_SECRET:?TRANSLATION_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://${MYSQL_USER:-app}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/translations?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://translation_svc:${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/translations?serverVersion=8.4&charset=utf8mb4"
       DEFAULT_URI: "${APP_PUBLIC_URL:-http://localhost}"
-      JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
-      JWT_PUBLIC_KEY: "%kernel.project_dir%/config/jwt/public.pem"
-      JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-^https?://(localhost|127\\.0\\.0\\.1|[a-z0-9-]+\\.mydashboard\\.(local|com))(:[0-9]+)?$$}"
-      LOCK_DSN: ${LOCK_DSN:-flock}
-      XDEBUG_MODE: ${XDEBUG_MODE:-off}
-      XDEBUG_START_WITH_REQUEST: ${XDEBUG_START_WITH_REQUEST:-trigger}
-      XDEBUG_CLIENT_HOST: ${XDEBUG_CLIENT_HOST:-host.docker.internal}
-      XDEBUG_CLIENT_PORT: ${XDEBUG_CLIENT_PORT:-9003}
-      XDEBUG_IDEKEY: ${XDEBUG_IDEKEY:-VSCODE}
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=translation-service}
     volumes:
       - ./backend/translation-service:/app
       - ./backend/shared-bundle:/shared-bundle
       - translation_vendor:/app/vendor
-      - jwt_keys:/app/config/jwt:ro
+      - jwt_public:/app/config/jwt:ro
+    tmpfs:
+      - /app/var/cache:mode=1777
+    healthcheck: *php-healthcheck
+    networks:
+      - mydashboard
+
+  # K33 / SR-L19 (L2-03): consumes user_events (UserDeactivated) into translations.revoked_user. The only translation
+  # container with broker credentials (translation-php publishes nothing). Own var/, like the other workers.
+  translation-worker:
+    image: mydashboard/translation-php:dev
+    pull_policy: never
+    container_name: mydashboard-translation-worker
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      translation-php:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+      APP_SECRET: ${TRANSLATION_APP_SECRET:?TRANSLATION_APP_SECRET is required}
+      DATABASE_URL: "mysql://translation_svc:${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required}@mysql:3306/translations?serverVersion=8.4&charset=utf8mb4"
+      DEFAULT_URI: "${APP_PUBLIC_URL:-http://localhost}"
+      MESSENGER_USER_EVENTS_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/user_events"
+      XDEBUG_MODE: "off"
+    entrypoint: []
+    command: ["php", "bin/console", "messenger:consume", "user_events", "--time-limit=3600", "--memory-limit=128M", "--no-interaction"]
+    volumes:
+      - ./backend/translation-service:/app
+      - ./backend/shared-bundle:/shared-bundle
+      - translation_vendor:/app/vendor
+      - translation_worker_var:/app/var
+    healthcheck: *worker-healthcheck
     networks:
       - mydashboard
 
@@ -332,17 +505,121 @@ services:
     container_name: mydashboard-nginx
     restart: unless-stopped
     depends_on:
-      - auth-php
-      - dashboard-php
-      - events-php
-      - notification-php
-      - translation-php
+      auth-php:
+        condition: service_healthy
+      dashboard-php:
+        condition: service_healthy
+      events-php:
+        condition: service_healthy
+      notification-php:
+        condition: service_healthy
+      translation-php:
+        condition: service_healthy
     ports:
       - "${HTTP_PORT:-80}:80"
     volumes:
+      # L2 (SR-L31): worker budget for the long-lived hub connections (see the comment in nginx.conf).
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/snippets:/etc/nginx/snippets:ro
+    ulimits:
+      nofile: { soft: 8192, hard: 8192 }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     networks:
       - mydashboard
+      # L2: the only way to the hub. No alias; the hub trusts X-Forwarded-For only from this subnet.
+      - live_edge
+
+  # ─── Mercure hub (L2, K29) ────────────────────────────────
+  # No ports, no egress: reachable from nginx (live_edge) and live-publisher (live_pub) only. Not a dependency
+  # of nginx: the gateway resolves "mercure" lazily, so the API also starts without the hub.
+  mercure:
+    build:
+      context: ./docker/mercure
+    image: mydashboard/mercure:dev
+    container_name: mydashboard-mercure
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /data:size=1m,uid=65534,gid=65534,mode=0700
+      - /config:size=1m,uid=65534,gid=65534,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+    depends_on:
+      auth-php:
+        condition: service_healthy
+      live-publisher:
+        condition: service_healthy
+    environment:
+      <<: *mercure-env
+      LIVE_EDGE_SUBNET: ${LIVE_EDGE_SUBNET:-172.31.250.0/29}
+      MERCURE_SUBSCRIPTION_TOTAL: ${MERCURE_SUBSCRIPTION_TOTAL:-1600}
+    volumes:
+      - ./docker/mercure/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      # Public keys only, the paths the Caddyfile reads. L2-07: one volume per key owner (auth-php, live-publisher),
+      # each mounted here read-only as a single file, so neither owner can replace the other's key.
+      - type: volume
+        source: mercure_subscriber_public
+        target: /run/secrets/mercure_subscriber_pub
+        read_only: true
+        volume: { subpath: mercure_subscriber_pub }
+      - type: volume
+        source: mercure_publisher_public
+        target: /run/secrets/mercure_publisher_pub
+        read_only: true
+        volume: { subpath: mercure_publisher_pub }
+    networks:
+      - live_edge
+      - live_pub
+
+  # Publishes the live-change envelopes (exchange "live") to the hub. The only holder of the publisher key and,
+  # besides the hub, the only member of live_pub (L1P-06).
+  live-publisher:
+    image: mydashboard/notification-php:dev
+    pull_policy: never
+    container_name: mydashboard-live-publisher
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      notification-php:
+        condition: service_healthy
+    environment:
+      # L2-11: least privilege. No notification database credentials, no e-mail/push provider keys, only the `live`
+      # broker DSN; DATABASE_URL is a placeholder without credentials (Doctrine is wired but never connects here).
+      <<: [*common-env, *mercure-env]
+      APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required}
+      DATABASE_URL: "mysql://none@127.0.0.1:1/none?serverVersion=8.4&charset=utf8mb4"
+      MESSENGER_LIVE_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/live"
+      XDEBUG_MODE: "off"
+      # Composer, migrations and the access-JWT key are handled by notification-php; this one only consumes "live".
+      DB_WAIT: "0"
+      RUN_MIGRATIONS: "0"
+      JWT_KEY_ROLE: none
+      JWT_PUBLIC_KEY: /run/secrets/not-mounted
+      MERCURE_KEY_ROLE: publisher
+      MERCURE_PUBLISHER_KEY: /mercure-keys/publisher.key
+      MERCURE_PUBLISH_URL: http://mercure:8080/.well-known/mercure
+    command: ["php", "bin/console", "messenger:consume", "live", "--time-limit=3600", "--memory-limit=128M", "--no-interaction"]
+    volumes:
+      - ./backend/notification-service:/app
+      - ./backend/shared-bundle:/shared-bundle
+      - notification_vendor:/app/vendor
+      - live_publisher_var:/app/var
+      - mercure_publisher_key:/mercure-keys
+      # L2-07: its own public-key volume (written only here, read-only in the hub).
+      - mercure_publisher_public:/mercure-public
+    healthcheck: *worker-healthcheck
+    networks:
+      - mydashboard
+      - live_pub
 
   # ─── Frontend (Vite dev) ──────────────────────────────────
   frontend:
@@ -357,22 +634,180 @@ services:
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
+      # F7a: shared offline sync core, imported through the Vite alias @mydashboard/sync-core (read-only).
+      - ./packages:/packages:ro
     environment:
       VITE_PROXY_TARGET: "http://nginx:80"
+      VITE_USE_POLLING: "1"
     networks:
       - mydashboard
+
+  # ─── Photon geocoder (G1, profile `geo`, off by default) ───────────────
+  # Own image (docker/photon/Dockerfile). Only in the internal network `geo` together with events-php: no port on
+  # the host, no egress, no other container can reach it (GEO-P01..P03). Data: volume photon_data, filled by the
+  # one-shot `photon-import` job below (docs/deploy.md, "Photon").
+  #   docker compose --profile geo-import run --rm photon-import      # fetch + verify + import + switch
+  #   docker compose --profile geo up -d photon                        # serve; then GEOCODING_ENABLED=true
+  photon:
+    profiles: [geo]
+    build:
+      context: .
+      dockerfile: docker/photon/Dockerfile
+      target: runtime
+    image: mydashboard/photon:1.3.0
+    container_name: mydashboard-photon
+    restart: unless-stopped
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${PHOTON_MEM_LIMIT:-3g}
+    memswap_limit: ${PHOTON_MEM_LIMIT:-3g}
+    cpus: ${PHOTON_CPUS:-1.5}
+    pids_limit: 512
+    ulimits:
+      nofile: { soft: 65535, hard: 65535 }
+    environment:
+      JAVA_HEAP: ${PHOTON_JAVA_HEAP:-2g}
+    volumes:
+      - photon_data:/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks:
+      geo:
+        aliases: [photon-upstream]
+
+  # G1-S04: the only entry to Photon. Plain TCP relay (nginx stream, no HTTP parsing, no access log) between
+  # `geo_client` (events-php, here under the name `photon`) and `geo` (Photon only). Photon itself therefore sees
+  # only this relay, never events-php:9000 (FastCGI) or the rest of `mydashboard`.
+  photon-gateway:
+    profiles: [geo]
+    # nginxinc/nginx-unprivileged 1.27-alpine (also the base of frontend/Dockerfile), pinned by digest; UID 101.
+    image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+    container_name: mydashboard-photon-gateway
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=8m,nosuid,nodev,noexec
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.25
+    pids_limit: 32
+    volumes:
+      - ./docker/photon/gateway.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      # Through the relay to Photon's /status: healthy = the whole path works.
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1:2322/status || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+    networks:
+      geo: {}
+      geo_client:
+        aliases: [photon]
+
+  # One-shot import job (profile `geo-import`, never started by `up`): the only Photon container with egress.
+  photon-import:
+    profiles: [geo-import]
+    build:
+      context: .
+      dockerfile: docker/photon/Dockerfile
+      target: import
+    image: mydashboard/photon-import:1.3.0
+    container_name: mydashboard-photon-import
+    restart: "no"
+    # The image inherits the serve healthcheck (port 2322): meaningless for a batch job.
+    healthcheck:
+      disable: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=512m,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Heap + off-heap/page cache for the growing Lucene index. 2g/3 GiB and 3g/4.5 GiB with -j 2 both hit Photon's
+    # fixed 30 s bulk timeout (2026-12-24, at 2.25 M and 7.25 M documents); see docs/deploy.md 8.6.
+    mem_limit: ${PHOTON_IMPORT_MEM_LIMIT:-5632m}
+    memswap_limit: ${PHOTON_IMPORT_MEM_LIMIT:-5632m}
+    pids_limit: 512
+    ulimits:
+      nofile: { soft: 65535, hard: 65535 }
+    environment:
+      PHOTON_IMPORT_HEAP: ${PHOTON_IMPORT_HEAP:-3g}
+      PHOTON_IMPORT_THREADS: ${PHOTON_IMPORT_THREADS:-1}
+    volumes:
+      - photon_data:/data
+      # rw: trust on first use writes the SHA-256 of a new snapshot here (review + commit it).
+      - ./docker/photon/dataset.lock:/etc/photon/dataset.lock
+    networks:
+      - photon_egress
+
 
 volumes:
   mysql_data:
   auth_vendor:
+  auth_scheduler_var:
   dashboard_vendor:
+  dashboard_scheduler_var:
   events_vendor:
+  events_scheduler_var:
+  # auth-service only: private + public key (name kept from before W5, so existing sessions survive).
   jwt_keys:
+  # public.pem only, published by auth-php, mounted read-only by the verifying services.
+  jwt_public:
   frontend_node_modules:
   notification_vendor:
   notification_worker_var:
   translation_vendor:
+  translation_worker_var:
+  live_publisher_var:
+  # L2 (D-L5 b): Mercure keys. Each private key has its own volume, mounted by one service only.
+  # L2-07: each public key has its own volume too, writable only by its owner (auth-php: subscriber, live-publisher:
+  # publisher) and read-only in the hub. The old shared `mercure_public` volume is no longer used (dev data only;
+  # remove it by hand with `docker volume rm my-dashboard-app_mercure_public` if you like).
+  mercure_subscriber_key:
+  mercure_publisher_key:
+  mercure_subscriber_public:
+  mercure_publisher_public:
+  # G1: Photon index (/data/releases/<release>, /data/current -> the served one). Named volume, never a bind mount
+  # of a Windows path (GEO-P34).
+  photon_data:
 
 networks:
   mydashboard:
     driver: bridge
+  # G1 (GEO-P01/P03, G1-S04): Photon <-> photon-gateway only; internal = no route out of the host.
+  geo:
+    driver: bridge
+    internal: true
+  # G1-S04: events-php <-> photon-gateway only (the client side of the relay); internal as well.
+  geo_client:
+    driver: bridge
+    internal: true
+  # Egress of the one-shot photon-import job only (downloads the pinned dump).
+  photon_egress:
+    driver: bridge
+  # L2 (L1P-06): nginx <-> hub only. Fixed subnet, because the hub's trusted_proxies is exactly this range.
+  live_edge:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${LIVE_EDGE_SUBNET:-172.31.250.0/29}
+  # L2 (L1P-06): live-publisher <-> hub only (the publish side).
+  live_pub:
+    driver: bridge
+    internal: true
+
+secrets:
+  # W9: dev key of the AI integrations (git-ignored ./secrets/, created by dev.sh / dev.ps1: `openssl rand -base64 32`).
+  AI_KEYS_ENCRYPTION_KEY:
+    file: ${AI_KEYS_KEY_FILE:-./secrets/dev/AI_KEYS_ENCRYPTION_KEY}

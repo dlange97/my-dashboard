@@ -1,0 +1,115 @@
+# PoC L1: Mercure hub behind nginx, isolated from the main stack.
+#   docker compose -p mydashboard-poc -f docker/mercure-poc/docker-compose.poc.yml up -d
+# See README.md. Not wired into the main compose files, nginx configs or CI.
+name: mydashboard-poc
+
+x-hub: &hub
+  image: dunglas/mercure:v1.1.10@sha256:a23048514eaefd8c4f3e89850c2bbcf6b5866cd678f393d15e5c322024fb3914
+  user: "65534:65534"
+  read_only: true
+  tmpfs:
+    - /data:size=1m,uid=65534,gid=65534,mode=0700
+    - /config:size=1m,uid=65534,gid=65534,mode=0700
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  pids_limit: 128
+  entrypoint: ["/bin/sh", "/poc/entrypoint.sh"]
+  command: []
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+  volumes:
+    - ./hub:/poc:ro
+    - ./.keys/hub:/keys:ro
+  networks: [live_edge, live_pub]
+
+x-hub-env: &hub-env
+  HUB_ISSUER: https://auth.mydashboard.internal
+  HUB_RESOURCE_IDENTIFIER: https://app.mydashboard.local/.well-known/mercure
+  HUB_SUB_MODE: jwt
+  HUB_HEARTBEAT: 30s
+  HUB_WRITE_TIMEOUT: 600s
+  HUB_SUB_LIMITS: "2000 5 20"
+  HUB_ACCESS_LOG: log
+  CADDY_GLOBAL_EXTRA: ${POC_CADDY_GLOBAL_EXTRA:-}
+
+services:
+  # Production-like hub.
+  mercure:
+    <<: *hub
+    environment:
+      <<: *hub-env
+
+  # Short write_timeout and heartbeat, no subscription limits (P1 write_timeout, worker_connections test).
+  mercure-short:
+    <<: *hub
+    environment:
+      <<: *hub-env
+      HUB_HEARTBEAT: 5s
+      HUB_WRITE_TIMEOUT: 20s
+      HUB_SUB_LIMITS: "0 0 0"
+
+  # Subscriber keys from JWKS (P6 rotation).
+  mercure-jwks:
+    <<: *hub
+    environment:
+      <<: *hub-env
+      HUB_SUB_MODE: jwks
+
+  echo:
+    image: node:20
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["node", "/tools/echo.mjs"]
+    volumes:
+      - ./tools:/tools:ro
+    networks: [live_edge]
+
+  nginx:
+    image: nginx:1.27-alpine
+    environment:
+      NGINX_WORKER_CONNECTIONS: ${POC_WORKER_CONNECTIONS:-4096}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+    ports:
+      - "127.0.0.1:${POC_HTTP_PORT:-18080}:8080"
+    volumes:
+      - ./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./.keys/jwks:/srv/jwks:ro
+    depends_on:
+      mercure: { condition: service_healthy }
+      mercure-short: { condition: service_healthy }
+      echo: { condition: service_started }
+    networks: [poc_front, live_edge]
+
+  # Test runner: subscriber through nginx (poc_front) and publisher on the internal network (live_pub).
+  client:
+    image: node:20
+    profiles: [tools]
+    working_dir: /tools
+    volumes:
+      - ./tools:/tools:ro
+      - ./.keys/private:/keys:ro
+      - ./.keys/jwks:/jwks
+    networks: [poc_front, live_pub]
+
+  keygen:
+    image: node:20
+    profiles: [tools]
+    command: ["node", "/tools/jwt.mjs", "keygen", "/out"]
+    volumes:
+      - ./tools:/tools:ro
+      - ./.keys:/out
+
+networks:
+  poc_front: {}
+  live_edge:
+    internal: true
+  live_pub:
+    internal: true

@@ -5,3 +5,6 @@
 test-output/
 .DS_Store
 Thumbs.db
+# Klucze JWT i certyfikaty TLS na hoście deployu (docker-compose.prod.yml)
+secrets/
+.env.prod

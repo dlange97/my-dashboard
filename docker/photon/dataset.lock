@@ -1,0 +1,12 @@
+# Pinned Photon data snapshot (GEO-P30). KEY=VALUE, read by docker/photon/import.sh (parsed, never sourced).
+#
+# Changing the snapshot (monthly, docs/deploy.md "Photon: monthly data update"):
+#   1. set PHOTON_DATASET to the new `photon-dump-poland-release-YYMMDD` and clear PHOTON_DATASET_SHA256;
+#   2. run the import: it checks the server MD5, computes the SHA-256 (trust on first use), writes it here with the
+#      date, and checks the size against the previous PHOTON_DATASET_SIZE (+-10 %);
+#   3. review and commit this file; set GEOCODING_DATASET_VERSION=release-YYMMDD (.env) and recreate events-php.
+# Dumps of the 1.0 line (`release-*`) are meant for Photon 0.7.x - 1.x (GraphHopper listing); never `latest`/`master-*`.
+PHOTON_DATASET=photon-dump-poland-release-261220
+PHOTON_DATASET_SHA256=5d53b0b41ff5d5006e23807f7595058f18c34aa58fd45f084ed370648b718794
+PHOTON_DATASET_SIZE=856076927
+PHOTON_DATASET_PINNED=2026-12-24

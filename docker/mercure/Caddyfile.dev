@@ -1,0 +1,61 @@
+# Mercure hub: DEV (docker-compose.yml). Identical to Caddyfile (prod) except the cookie name (U-3, D-L13):
+# dev runs over http:// on *.mydashboard.local, where a browser accepts neither Secure nor the __Host- prefix.
+#
+# Forbidden here (CI greps them): anonymous, subscriptions, debugger, playground, ui, demo,
+# protocol_version_compatibility, publish_origins, metrics, jwks_uri, a `log` directive inside the site block.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		# The only proxy is nginx in the fixed live_edge subnet (no other container in that network, CI checks).
+		# Without this the per-source limit would count every client as nginx's address (PoC P4, L-40).
+		trusted_proxies static {$LIVE_EDGE_SUBNET}
+		client_ip_headers X-Forwarded-For
+		trusted_proxies_strict
+	}
+	# WARN: at INFO the hub logs every subscriber with its topics (instanceId, userId) and IP (PoC P5, L-41).
+	log {
+		output stdout
+		format json
+		level WARN
+	}
+}
+
+:8080 {
+	# No access log in this block (it would write the full query). Liveness for the compose healthcheck only:
+	# nginx routes the exact hub path, never /healthz.
+	respond /healthz 200
+
+	mercure {
+		# Subscriber tokens: auth-service (ES256, kid). Rotation: add a second issuer block with its own iss and
+		# key file, restart, switch auth to it, remove the old block, restart (docs/deploy.md, "Mercure").
+		issuer {$MERCURE_ISSUER} {
+			publisher {
+				jwt {file./run/secrets/mercure_publisher_pub} ES256
+			}
+			subscriber {
+				jwt {file./run/secrets/mercure_subscriber_pub} ES256
+			}
+		}
+		# One audience for every instance subdomain (aud does not depend on Host, PoC).
+		resource_identifier {$MERCURE_RESOURCE_IDENTIFIER}
+		# U-3: dev name, no prefix, no Secure (auth sets it the same way when APP_ENV is dev/test).
+		cookie_name mercure_access_token
+		# D-L4: no history; clients catch up through the API after every (re)connect.
+		transport local
+		heartbeat 30s
+		write_timeout 600s
+		dispatch_timeout 5s
+		drain_timeout 10s
+		max_request_body_size 4KiB
+		# total <= live_total of nginx (SR-L31), 5 per token, 40 per source (real client IP, trusted_proxies).
+		subscription_limits {$MERCURE_SUBSCRIPTION_TOTAL} 5 40
+		# Desktop (Tauri webview); web is same-origin and needs no CORS.
+		# Dev only: the desktop app in `tauri dev` loads the UI from Vite (devUrl http://localhost:3000). Never in prod
+		# (check-config.sh).
+		cors_origins https://tauri.localhost http://localhost:3000
+	}
+
+	respond "Not Found" 404
+}
