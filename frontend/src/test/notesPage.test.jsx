@@ -203,7 +203,8 @@ describe("NotesPage", () => {
     );
     renderAt("/notes/10");
     expect(await screen.findByDisplayValue("Draft title")).toBeInTheDocument();
-    expect(screen.getByText("Restored your unsaved changes.")).toBeInTheDocument();
+    // The toast comes from a mount effect of the editor: it may land after the draft title is on screen.
+    expect(await screen.findByText("Restored your unsaved changes.")).toBeInTheDocument();
     expect(screen.queryByText(/Changed elsewhere/)).not.toBeInTheDocument();
   });
 

@@ -43,12 +43,13 @@ x-hardening: &hardening
     - /app/var/log:uid=82,gid=82,mode=0755,size=32m,noexec,nosuid
     - /app/var/cache:uid=82,gid=82,mode=0755,size=128m,noexec,nosuid
 
+# `!reset` must be written on every service, never inside these anchors: Compose 2.x (2.38.2 on the CI runner) drops
+# the tag through a `<<:` merge and keeps the dev bind mounts and entrypoint; Compose 5.x does not. Every service that
+# merges &prod-php or &migrate repeats `volumes: !reset []` (no source in the image's place) and `entrypoint: !reset []`
+# (the image entrypoint seeds the cache tmpfs; the dev services override it).
 x-prod-php: &prod-php
   <<: *hardening
   restart: unless-stopped
-  volumes: !reset []
-  # Dev services override the entrypoint; prod uses the image one (seeds the cache tmpfs, then php-fpm / the command).
-  entrypoint: !reset []
   healthcheck:
     test: ["CMD", "php-fpm-healthcheck"]
     interval: 10s
@@ -63,8 +64,6 @@ x-migrate: &migrate
   profiles: ["migrate"]
   restart: "no"
   pull_policy: never
-  volumes: !reset []
-  entrypoint: !reset []
   command: ["php", "bin/console", "doctrine:migrations:migrate", "--no-interaction", "--allow-no-migration", "--no-all-or-nothing"]
   healthcheck:
     disable: true
@@ -82,6 +81,8 @@ services:
   # ── auth ───────────────────────────────────────────────────
   auth-php:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     build:
       target: prod
     image: ${IMAGE_REGISTRY:-mydashboard}/auth-php:${IMAGE_TAG:-latest}
@@ -104,6 +105,8 @@ services:
 
   auth-scheduler:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/auth-php:${IMAGE_TAG:-latest}
     # W6-07: the scheduler (token / access-request purge) and the migrations never sign a token, so they get NO
     # private key and no passphrase (verified: both run with JWT_SECRET_KEY pointing nowhere). The dev base
@@ -123,6 +126,8 @@ services:
 
   auth-migrate:
     <<: *migrate
+    volumes: !reset []
+    entrypoint: !reset []
     extends: { file: docker-compose.yml, service: auth-php }
     build: !reset null
     image: ${IMAGE_REGISTRY:-mydashboard}/auth-php:${IMAGE_TAG:-latest}
@@ -136,6 +141,8 @@ services:
   # ── dashboard ──────────────────────────────────────────────
   dashboard-php:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     build:
       target: prod
     image: ${IMAGE_REGISTRY:-mydashboard}/dashboard-php:${IMAGE_TAG:-latest}
@@ -154,6 +161,8 @@ services:
 
   dashboard-scheduler:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/dashboard-php:${IMAGE_TAG:-latest}
     environment: *verifier-prod-env
     secrets: [jwt_public_key]
@@ -165,6 +174,8 @@ services:
 
   dashboard-migrate:
     <<: *migrate
+    volumes: !reset []
+    entrypoint: !reset []
     extends: { file: docker-compose.yml, service: dashboard-php }
     build: !reset null
     image: ${IMAGE_REGISTRY:-mydashboard}/dashboard-php:${IMAGE_TAG:-latest}
@@ -179,6 +190,8 @@ services:
   # ── events ─────────────────────────────────────────────────
   events-php:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     build:
       target: prod
     image: ${IMAGE_REGISTRY:-mydashboard}/events-php:${IMAGE_TAG:-latest}
@@ -200,6 +213,8 @@ services:
 
   events-scheduler:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/events-php:${IMAGE_TAG:-latest}
     environment: *verifier-prod-env
     secrets: [jwt_public_key]
@@ -211,6 +226,8 @@ services:
 
   events-migrate:
     <<: *migrate
+    volumes: !reset []
+    entrypoint: !reset []
     extends: { file: docker-compose.yml, service: events-php }
     build: !reset null
     image: ${IMAGE_REGISTRY:-mydashboard}/events-php:${IMAGE_TAG:-latest}
@@ -227,6 +244,8 @@ services:
   # ── notification ───────────────────────────────────────────
   notification-php:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     build:
       target: prod
     image: ${IMAGE_REGISTRY:-mydashboard}/notification-php:${IMAGE_TAG:-latest}
@@ -235,6 +254,8 @@ services:
 
   notification-worker:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/notification-php:${IMAGE_TAG:-latest}
     environment: *verifier-prod-env
     secrets: [jwt_public_key]
@@ -246,6 +267,8 @@ services:
 
   notification-migrate:
     <<: *migrate
+    volumes: !reset []
+    entrypoint: !reset []
     extends: { file: docker-compose.yml, service: notification-php }
     build: !reset null
     image: ${IMAGE_REGISTRY:-mydashboard}/notification-php:${IMAGE_TAG:-latest}
@@ -259,6 +282,8 @@ services:
   # ── translation ────────────────────────────────────────────
   translation-php:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     build:
       target: prod
     image: ${IMAGE_REGISTRY:-mydashboard}/translation-php:${IMAGE_TAG:-latest}
@@ -268,6 +293,8 @@ services:
   # K33 (L2-03): user_events consumer; the only translation container with broker credentials (dev base service).
   translation-worker:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/translation-php:${IMAGE_TAG:-latest}
     environment: *verifier-prod-env
     secrets: [jwt_public_key]
@@ -279,6 +306,8 @@ services:
 
   translation-migrate:
     <<: *migrate
+    volumes: !reset []
+    entrypoint: !reset []
     extends: { file: docker-compose.yml, service: translation-php }
     build: !reset null
     image: ${IMAGE_REGISTRY:-mydashboard}/translation-php:${IMAGE_TAG:-latest}
@@ -310,6 +339,8 @@ services:
   # The only holder of the publisher key (L1P-06: with the hub, the only member of live_pub).
   live-publisher:
     <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
     image: ${IMAGE_REGISTRY:-mydashboard}/notification-php:${IMAGE_TAG:-latest}
     environment:
       <<: [*verifier-prod-env, *mercure-prod-env]

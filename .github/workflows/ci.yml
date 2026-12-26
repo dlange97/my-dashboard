@@ -106,7 +106,8 @@ jobs:
       APP_SECRET: ci-only-app-secret
       DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/${{ matrix.db }}?serverVersion=8.4&charset=utf8mb4
       MESSENGER_TRANSPORT_DSN: amqp://guest:guest@127.0.0.1:5672/%2f/messages
-      CORS_ALLOW_ORIGIN: '^https?://localhost(:[0-9]+)?$'
+      # Same value as the default in docker-compose.yml: the CORS tests also cover the Tauri webview origins (D1).
+      CORS_ALLOW_ORIGIN: '^(https?://(localhost|127\.0\.0\.1|[a-z0-9-]+\.mydashboard\.(local|com))(:[0-9]+)?|https://tauri\.localhost|tauri://localhost)$'
       LOCK_DSN: flock
       BASE_URL: http://localhost
       DEFAULT_URI: http://localhost

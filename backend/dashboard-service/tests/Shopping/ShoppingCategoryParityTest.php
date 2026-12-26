@@ -67,12 +67,12 @@ final class ShoppingCategoryParityTest extends KernelTestCase
 
     public function testFrontendCategoryListEqualsThePhpEnum(): void
     {
-        $file = __DIR__ . '/../../../../frontend/src/hooks/useShopping.js';
+        $file = __DIR__ . '/../../../../frontend/src/utils/shoppingCategories.js';
         if (!is_file($file)) {
             self::markTestSkipped('frontend is not mounted in this environment (checked in CI).');
         }
 
-        self::assertSame(1, preg_match('/export const CATEGORIES = \[(.*?)\]/s', (string) file_get_contents($file), $match));
+        self::assertSame(1, preg_match('/export const CATEGORIES = Object\.freeze\(\[(.*?)\]\)/s', (string) file_get_contents($file), $match));
         preg_match_all('/"([a-z]+)"/', $match[1], $keys);
         self::assertSame(ShoppingCategory::values(), $keys[1]);
     }
