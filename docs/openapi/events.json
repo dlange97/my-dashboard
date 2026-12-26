@@ -1,0 +1,3037 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "Events Service API",
+        "description": "Events (calendar), map points and routes.\nErrors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`\n(deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).\nChanges are additive only; breaking changes are detected in CI (oasdiff).\n",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/events": {
+            "get": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Events owned by or shared with the user",
+                "description": "`?trash=1` lists the trash (K6), always paginated.",
+                "operationId": "get_events_index",
+                "parameters": [
+                    {
+                        "name": "trash",
+                        "in": "query",
+                        "description": "1 = list the trash (envelope K3).",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Events. Without `page`: plain array (deprecated). With `?page=N&perPage=M`: `{items, pagination}` (K3).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/EventView"
+                                            }
+                                        },
+                                        {
+                                            "required": [
+                                                "items",
+                                                "pagination"
+                                            ],
+                                            "properties": {
+                                                "items": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/EventView"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/Pagination"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Create an event",
+                "operationId": "post_events_create",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EventCreateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/upcoming": {
+            "get": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Upcoming events of the user",
+                "operationId": "get_events_upcoming",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Upcoming events, soonest first. Without `page`: plain array (deprecated). With `?page=N&perPage=M`: `{items, pagination}` (K3).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/EventView"
+                                            }
+                                        },
+                                        {
+                                            "required": [
+                                                "items",
+                                                "pagination"
+                                            ],
+                                            "properties": {
+                                                "items": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/EventView"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/Pagination"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}": {
+            "get": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "One event",
+                "description": "Owner or shared user.",
+                "operationId": "get_events_show",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The event.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Update an event (only sent fields)",
+                "description": "Owner or shared user.",
+                "operationId": "put_events_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EventUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Move an event to the trash (K6)",
+                "description": "Owner only. Restorable for 30 days.",
+                "operationId": "delete_events_delete",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Moved to the trash."
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Update an event (only sent fields)",
+                "description": "Owner or shared user.",
+                "operationId": "patch_events_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EventUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/restore": {
+            "post": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Restore an event from the trash (K6)",
+                "description": "Owner only; 404 when the event is not in the trash.",
+                "operationId": "post_events_restore",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Restored.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/share": {
+            "post": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Share an event with a user",
+                "description": "Owner only. The recipient must be an active user of the same instance (checked in auth-service); unknown, inactive and other-instance users all get 422 `share_target_invalid`. Publishes `ResourceShared` (inbox notification) only for a new recipient; sharing again with the same user is a no-op (200).",
+                "operationId": "post_events_share",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ShareInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Shared.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed, or `code: share_target_invalid` (recipient is not an active user of this instance).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The user directory (auth-service) is unavailable: `code: auth_unavailable`, nothing was shared.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/{id}/share/{userId}": {
+            "delete": {
+                "tags": [
+                    "Events"
+                ],
+                "summary": "Stop sharing an event with a user",
+                "description": "Owner only.",
+                "operationId": "delete_events_unshare",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d+"
+                        }
+                    },
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Unshared.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EventView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/geocode/search": {
+            "get": {
+                "tags": [
+                    "Geocoding"
+                ],
+                "summary": "Address search (autocomplete)",
+                "description": "Up to 5 places for a free-text query (Poland). Send after a 300 ms debounce, from 3 characters, one request in flight per field. Limits: 60/min and 2000/day per user, 20000/day per instance, 90/min per IP; cache hits count.",
+                "operationId": "get_events_geocode_search",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Text, 3-100 characters after normalization, at most 10 words of at most 40 characters each, at least 2 letters or digits; longer is 400 query_too_long.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 3
+                        }
+                    },
+                    {
+                        "name": "lang",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "pl",
+                            "enum": [
+                                "pl",
+                                "en"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "lat",
+                        "in": "query",
+                        "description": "Location bias (map centre), together with lon; rounded to 2 decimals.",
+                        "required": false,
+                        "schema": {
+                            "type": "number",
+                            "maximum": 90,
+                            "minimum": -90
+                        }
+                    },
+                    {
+                        "name": "lon",
+                        "in": "query",
+                        "description": "Location bias, together with lat.",
+                        "required": false,
+                        "schema": {
+                            "type": "number",
+                            "maximum": 180,
+                            "minimum": -180
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Places (0-5).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GeocodeSearchView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid parameters: `code` is invalid_query, query_too_short, query_too_long, invalid_coordinates, invalid_language or unknown_parameter.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing `events.manage` or no access to the instance.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Geocoding limit of the user, instance or IP exhausted: `code` rate_limited, `Retry-After`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "`code` geocoding_disabled (switched off, no Retry-After) or geocoding_unavailable (`Retry-After`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/geocode/reverse": {
+            "get": {
+                "tags": [
+                    "Geocoding"
+                ],
+                "summary": "Place at a point",
+                "description": "The nearest place within 1 km, or `item: null`. Limits: 30/min and 500/day per user, 20000/day per instance, 90/min per IP; cache hits count.",
+                "operationId": "get_events_geocode_reverse",
+                "parameters": [
+                    {
+                        "name": "lat",
+                        "in": "query",
+                        "description": "Decimal degrees, rounded to 5 decimals.",
+                        "required": true,
+                        "schema": {
+                            "type": "number",
+                            "maximum": 90,
+                            "minimum": -90
+                        }
+                    },
+                    {
+                        "name": "lon",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "number",
+                            "maximum": 180,
+                            "minimum": -180
+                        }
+                    },
+                    {
+                        "name": "lang",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "pl",
+                            "enum": [
+                                "pl",
+                                "en"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Place or null.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GeocodeReverseView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid parameters: `code` is invalid_query, query_too_short, query_too_long, invalid_coordinates, invalid_language or unknown_parameter.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing `events.manage` or no access to the instance.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Geocoding limit of the user, instance or IP exhausted: `code` rate_limited, `Retry-After`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "`code` geocoding_disabled (switched off, no Retry-After) or geocoding_unavailable (`Retry-After`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/health": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Liveness probe",
+                "description": "Public. No dependencies are checked.",
+                "operationId": "get_events_health",
+                "responses": {
+                    "200": {
+                        "description": "The service is alive.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "status",
+                                        "time"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string",
+                                            "example": "auth-service"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ok"
+                                            ]
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/events/ready": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Readiness probe",
+                "description": "Public (restricted to private networks by nginx in production). Database and broker reachable.",
+                "operationId": "get_events_ready",
+                "responses": {
+                    "200": {
+                        "description": "All dependencies are reachable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "status",
+                                        "checks",
+                                        "time"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ok"
+                                            ]
+                                        },
+                                        "checks": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "ok",
+                                                    "fail"
+                                                ]
+                                            }
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A dependency is unreachable (details in `checks`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "status",
+                                        "checks",
+                                        "time"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "fail"
+                                            ]
+                                        },
+                                        "checks": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "ok",
+                                                    "fail"
+                                                ]
+                                            }
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/events/points": {
+            "get": {
+                "tags": [
+                    "Map points"
+                ],
+                "summary": "Map points of the user",
+                "operationId": "get_events_points_index",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Map points. Without `page`: plain array (deprecated). With `?page=N&perPage=M`: `{items, pagination}` (K3).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MapPointView"
+                                            }
+                                        },
+                                        {
+                                            "required": [
+                                                "items",
+                                                "pagination"
+                                            ],
+                                            "properties": {
+                                                "items": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MapPointView"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/Pagination"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Map points"
+                ],
+                "summary": "Create a map point",
+                "operationId": "post_events_points_create",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MapPointCreateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MapPointView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/points/{id}": {
+            "put": {
+                "tags": [
+                    "Map points"
+                ],
+                "summary": "Update a map point (only sent fields)",
+                "description": "Owner only.",
+                "operationId": "put_events_points_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MapPointUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MapPointView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Map points"
+                ],
+                "summary": "Delete a map point",
+                "description": "Owner only.",
+                "operationId": "delete_events_points_delete",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Map points"
+                ],
+                "summary": "Update a map point (only sent fields)",
+                "description": "Owner only.",
+                "operationId": "patch_events_points_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MapPointUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MapPointView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/routes": {
+            "get": {
+                "tags": [
+                    "Routes"
+                ],
+                "summary": "Routes of the user",
+                "operationId": "get_events_routes_index",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Routes. Without `page`: plain array (deprecated). With `?page=N&perPage=M`: `{items, pagination}` (K3).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RouteView"
+                                            }
+                                        },
+                                        {
+                                            "required": [
+                                                "items",
+                                                "pagination"
+                                            ],
+                                            "properties": {
+                                                "items": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/RouteView"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/Pagination"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Routes"
+                ],
+                "summary": "Create a route",
+                "operationId": "post_events_routes_create",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteCreateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/routes/event/{eventId}": {
+            "get": {
+                "tags": [
+                    "Routes"
+                ],
+                "summary": "Routes of the user linked to an event",
+                "operationId": "get_events_routes_by_event",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "eventId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Routes linked to the event. Without `page`: plain array (deprecated). With `?page=N&perPage=M`: `{items, pagination}` (K3).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RouteView"
+                                            }
+                                        },
+                                        {
+                                            "required": [
+                                                "items",
+                                                "pagination"
+                                            ],
+                                            "properties": {
+                                                "items": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/RouteView"
+                                                    }
+                                                },
+                                                "pagination": {
+                                                    "$ref": "#/components/schemas/Pagination"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/routes/{id}": {
+            "put": {
+                "tags": [
+                    "Routes"
+                ],
+                "summary": "Update a route (only sent fields)",
+                "description": "Owner only.",
+                "operationId": "put_events_routes_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Routes"
+                ],
+                "summary": "Delete a route",
+                "description": "Owner only.",
+                "operationId": "delete_events_routes_delete",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/admin/security-log": {
+            "get": {
+                "summary": "Rate-limit / security log of this service",
+                "description": "Requires `platform.manage`. Always paginated.",
+                "operationId": "get_events_security_log_index",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Page of log entries. `total/page/perPage/pages` are kept for compatibility; `pagination` is the K3 block.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "items",
+                                        "pagination"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/SecurityLogEntry"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        },
+                                        "total": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        },
+                                        "page": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        },
+                                        "perPage": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        },
+                                        "pages": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/events/admin/security-log/clear": {
+            "delete": {
+                "summary": "Clear the security log of this service",
+                "description": "Requires `platform.manage`.",
+                "operationId": "delete_events_security_log_clear",
+                "responses": {
+                    "200": {
+                        "description": "Number of deleted entries.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "deleted"
+                                    ],
+                                    "properties": {
+                                        "deleted": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "EventCreateInput": {
+                "required": [
+                    "title",
+                    "startAt"
+                ],
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "startAt": {
+                        "description": "ISO 8601 date-time.",
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-12-31T18:00:00+01:00"
+                    },
+                    "endAt": {
+                        "description": "ISO 8601 date-time.",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "location": {
+                        "description": "Place; null clears it. Numeric strings are accepted for lat/lon.",
+                        "properties": {
+                            "display_name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "lat": {
+                                "type": "number",
+                                "format": "float",
+                                "nullable": true
+                            },
+                            "lon": {
+                                "type": "number",
+                                "format": "float",
+                                "nullable": true
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "EventUpdateInput": {
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "startAt": {
+                        "description": "ISO 8601 date-time.",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "endAt": {
+                        "description": "ISO 8601 date-time.",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "location": {
+                        "description": "Place; null clears it. Numeric strings are accepted for lat/lon.",
+                        "properties": {
+                            "display_name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "lat": {
+                                "type": "number",
+                                "format": "float",
+                                "nullable": true
+                            },
+                            "lon": {
+                                "type": "number",
+                                "format": "float",
+                                "nullable": true
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ShareInput": {
+                "required": [
+                    "userId"
+                ],
+                "properties": {
+                    "userId": {
+                        "description": "ID of the user to share with.",
+                        "type": "string",
+                        "pattern": "[A-Za-z0-9_-]+",
+                        "maxLength": 64
+                    }
+                },
+                "type": "object"
+            },
+            "MapPointCreateInput": {
+                "required": [
+                    "name",
+                    "lat",
+                    "lon"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lat": {
+                        "type": "number",
+                        "format": "float",
+                        "maximum": 90,
+                        "minimum": -90
+                    },
+                    "lon": {
+                        "type": "number",
+                        "format": "float",
+                        "maximum": 180,
+                        "minimum": -180
+                    }
+                },
+                "type": "object"
+            },
+            "MapPointUpdateInput": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lat": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true,
+                        "maximum": 90,
+                        "minimum": -90
+                    },
+                    "lon": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true,
+                        "maximum": 180,
+                        "minimum": -180
+                    }
+                },
+                "type": "object"
+            },
+            "RouteCreateInput": {
+                "required": [
+                    "name",
+                    "geoJson",
+                    "waypoints"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "geoJson": {
+                        "description": "GeoJSON (FeatureCollection) of the drawn path.",
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "distanceMeters": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "durationMinutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "color": {
+                        "type": "string",
+                        "example": "#6366f1",
+                        "nullable": true,
+                        "maxLength": 16
+                    },
+                    "waypoints": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "eventId": {
+                        "description": "Linked event ID; null unlinks.",
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "RouteUpdateInput": {
+                "required": [
+                    "geoJson",
+                    "waypoints"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "geoJson": {
+                        "description": "GeoJSON (FeatureCollection) of the drawn path.",
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "distanceMeters": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "durationMinutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "color": {
+                        "type": "string",
+                        "example": "#6366f1",
+                        "nullable": true,
+                        "maxLength": 16
+                    },
+                    "waypoints": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "eventId": {
+                        "description": "Linked event ID; null unlinks.",
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "EventView": {
+                "required": [
+                    "id",
+                    "version",
+                    "title",
+                    "startAt",
+                    "ownerId",
+                    "sharedWithUserIds"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "title": "L2 (SR-L18): change counter of this aggregate, +1 per committed change; live events carry the same number.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "startAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "endAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "location": {
+                        "properties": {
+                            "display_name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "lat": {
+                                "type": "number",
+                                "format": "float",
+                                "nullable": true
+                            },
+                            "lon": {
+                                "type": "number",
+                                "format": "float",
+                                "nullable": true
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "ownerId": {
+                        "type": "string"
+                    },
+                    "sharedWithUserIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "deletedAt": {
+                        "description": "Set when the event is in the trash (K6).",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "Pagination": {
+                "required": [
+                    "page",
+                    "perPage",
+                    "total",
+                    "totalPages"
+                ],
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "example": 50,
+                        "maximum": 100,
+                        "minimum": 1
+                    },
+                    "total": {
+                        "type": "integer",
+                        "example": 3,
+                        "minimum": 0
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "Violation": {
+                "required": [
+                    "propertyPath",
+                    "message"
+                ],
+                "properties": {
+                    "propertyPath": {
+                        "description": "Request field (dot path); empty for the whole payload.",
+                        "type": "string",
+                        "example": "title"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "This value should not be blank."
+                    }
+                },
+                "type": "object"
+            },
+            "Problem": {
+                "description": "RFC 7807 problem details (`application/problem+json`).",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "error"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "Always `about:blank`.",
+                        "type": "string",
+                        "example": "about:blank",
+                        "default": "about:blank"
+                    },
+                    "title": {
+                        "description": "Short summary of the problem type.",
+                        "type": "string",
+                        "example": "Validation failed"
+                    },
+                    "status": {
+                        "description": "HTTP status code.",
+                        "type": "integer",
+                        "example": 422
+                    },
+                    "detail": {
+                        "description": "Human-readable explanation.",
+                        "type": "string",
+                        "example": "title: This value should not be blank."
+                    },
+                    "violations": {
+                        "description": "Field errors (422 only).",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Violation"
+                        },
+                        "nullable": true,
+                        "default": null
+                    },
+                    "code": {
+                        "description": "Stable machine-readable error code, set when a client must react to this error specifically (match on it, not on `detail`). Known: `instance_required` (400), `instance_access_denied` (403), `instance_membership_missing` (401), `rate_limited` (429); session refresh (401): `refresh_missing`, `refresh_invalid`, `refresh_expired`, `refresh_revoked`, `refresh_reused`, `account_inactive`, `client_type_mismatch`; sharing: `share_target_invalid` (422), `auth_unavailable` (503).",
+                        "type": "string",
+                        "example": "instance_access_denied",
+                        "nullable": true
+                    },
+                    "error": {
+                        "description": "Deprecated alias of `detail` (transition period, K2).",
+                        "type": "string",
+                        "deprecated": true
+                    },
+                    "requestId": {
+                        "description": "Correlation ID of the request (same as the X-Request-Id header).",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "GeocodeItemView": {
+                "required": [
+                    "lat",
+                    "lon",
+                    "displayName",
+                    "type"
+                ],
+                "properties": {
+                    "lat": {
+                        "description": "Latitude, 6 decimals.",
+                        "type": "number",
+                        "format": "float",
+                        "maximum": 90,
+                        "minimum": -90
+                    },
+                    "lon": {
+                        "description": "Longitude, 6 decimals.",
+                        "type": "number",
+                        "format": "float",
+                        "maximum": 180,
+                        "minimum": -180
+                    },
+                    "displayName": {
+                        "description": "Composed and cleaned server side (no control or bidi characters). Untrusted text: render as text only.",
+                        "type": "string",
+                        "maxLength": 255,
+                        "minLength": 1
+                    },
+                    "type": {
+                        "description": "OSM class value, e.g. city, house, street.",
+                        "type": "string",
+                        "pattern": "^[a-z_]{1,32}$",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "GeocodeSearchView": {
+                "required": [
+                    "items",
+                    "attribution",
+                    "attributionUrl",
+                    "datasetVersion"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GeocodeItemView"
+                        },
+                        "maxItems": 5
+                    },
+                    "attribution": {
+                        "description": "ODbL attribution to show next to the results.",
+                        "type": "string",
+                        "example": "Dane \u00a9 OpenStreetMap contributors, ODbL"
+                    },
+                    "attributionUrl": {
+                        "type": "string",
+                        "example": "https://www.openstreetmap.org/copyright"
+                    },
+                    "datasetVersion": {
+                        "description": "Version of the OpenStreetMap snapshot behind the answer (diagnostics after the monthly update; a public value, it does not name the geocoder software).",
+                        "type": "string",
+                        "example": "release-261220"
+                    }
+                },
+                "type": "object"
+            },
+            "GeocodeReverseView": {
+                "required": [
+                    "item",
+                    "attribution",
+                    "attributionUrl",
+                    "datasetVersion"
+                ],
+                "properties": {
+                    "item": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/GeocodeItemView"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "attribution": {
+                        "type": "string",
+                        "example": "Dane \u00a9 OpenStreetMap contributors, ODbL"
+                    },
+                    "attributionUrl": {
+                        "type": "string",
+                        "example": "https://www.openstreetmap.org/copyright"
+                    },
+                    "datasetVersion": {
+                        "description": "Version of the OpenStreetMap snapshot behind the answer (diagnostics after the monthly update; a public value, it does not name the geocoder software).",
+                        "type": "string",
+                        "example": "release-261220"
+                    }
+                },
+                "type": "object"
+            },
+            "MapPointView": {
+                "required": [
+                    "id",
+                    "version",
+                    "name",
+                    "lat",
+                    "lon"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "title": "L2 (SR-L18): change counter of this aggregate, +1 per committed change; live events carry the same number.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "lat": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "lon": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "RouteView": {
+                "required": [
+                    "id",
+                    "version",
+                    "name",
+                    "geoJson",
+                    "color",
+                    "waypoints"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "version": {
+                        "title": "L2 (SR-L18): change counter of this aggregate, +1 per committed change; live events carry the same number.",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "geoJson": {
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "distanceMeters": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true
+                    },
+                    "durationMinutes": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "color": {
+                        "type": "string"
+                    },
+                    "waypoints": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "eventId": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "SecurityLogEntry": {
+                "required": [
+                    "id",
+                    "ip",
+                    "path",
+                    "method",
+                    "isSensitive",
+                    "createdAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "ip": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "method": {
+                        "type": "string"
+                    },
+                    "instanceId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "isSensitive": {
+                        "type": "boolean"
+                    },
+                    "userAgent": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "example": "2026-12-15 10:00:00"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "bearerFormat": "JWT",
+                "scheme": "bearer"
+            }
+        }
+    },
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ],
+    "tags": [
+        {
+            "name": "Events"
+        },
+        {
+            "name": "Geocoding"
+        },
+        {
+            "name": "Health"
+        },
+        {
+            "name": "Map points"
+        },
+        {
+            "name": "Routes"
+        }
+    ]
+}

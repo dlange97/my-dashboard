@@ -1,0 +1,1500 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "Notification Service API",
+        "description": "Inbox notifications and notification templates (inbox, e-mail, push).\nErrors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`\n(deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).\nChanges are additive only; breaking changes are detected in CI (oasdiff).\n",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/notification/health": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Liveness probe",
+                "description": "Public. No dependencies are checked.",
+                "operationId": "get_notification_health",
+                "responses": {
+                    "200": {
+                        "description": "The service is alive.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "status",
+                                        "time"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string",
+                                            "example": "auth-service"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ok"
+                                            ]
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/notification/ready": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Readiness probe",
+                "description": "Public (restricted to private networks by nginx in production). Database and broker reachable.",
+                "operationId": "get_notification_ready",
+                "responses": {
+                    "200": {
+                        "description": "All dependencies are reachable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "status",
+                                        "checks",
+                                        "time"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ok"
+                                            ]
+                                        },
+                                        "checks": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "ok",
+                                                    "fail"
+                                                ]
+                                            }
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A dependency is unreachable (details in `checks`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "status",
+                                        "checks",
+                                        "time"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "fail"
+                                            ]
+                                        },
+                                        "checks": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "ok",
+                                                    "fail"
+                                                ]
+                                            }
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/notification/inbox": {
+            "get": {
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Inbox of the current user",
+                "description": "Newest first, at most `limit` items, plus the unread counter.",
+                "operationId": "get_notification_inbox",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Inbox.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "items",
+                                        "unreadCount"
+                                    ],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/InboxNotificationView"
+                                            }
+                                        },
+                                        "unreadCount": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Create a notification for the current user",
+                "description": "Diagnostics/testing; absent fields get defaults.",
+                "operationId": "post_notification_inbox_create",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InboxCreateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InboxNotificationView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Clear the inbox of the current user",
+                "operationId": "delete_notification_inbox_clear",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Cleared."
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/inbox/{id}/read": {
+            "patch": {
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Mark a notification as read",
+                "description": "Recipient only.",
+                "operationId": "patch_notification_mark_read",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InboxNotificationView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/settings/template/request-access": {
+            "get": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "The request-access template (legacy path)",
+                "description": "Requires `settings.view`. Same as GET /notification/settings/templates/request-access.",
+                "operationId": "get_notification_request_access_template_get",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Template.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TemplateView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "Update the request-access template (legacy path)",
+                "description": "Requires `platform.manage` (global resource, SEC-02).",
+                "operationId": "put_notification_request_access_template_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TemplateUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TemplateView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/settings/templates": {
+            "get": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "All notification templates",
+                "description": "Requires `settings.view`. Templates are global (system catalogue).",
+                "operationId": "get_notification_templates_list",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Templates.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "items"
+                                    ],
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/TemplateView"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/settings/templates/{templateKey}": {
+            "get": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "One notification template",
+                "description": "Requires `settings.view`.",
+                "operationId": "get_notification_template_get",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "templateKey",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Template.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TemplateView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown template key.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "Update a notification template (only sent fields)",
+                "description": "Requires `platform.manage` (global resource, SEC-02).",
+                "operationId": "put_notification_template_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "templateKey",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TemplateUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TemplateView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown template key.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/inbox/{id}": {
+            "put": {
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Update a notification of the current user",
+                "description": "Recipient only; null/absent fields stay.",
+                "operationId": "put_notification_inbox_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InboxUpdateInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InboxNotificationView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Inbox"
+                ],
+                "summary": "Delete a notification of the current user",
+                "description": "Recipient only.",
+                "operationId": "delete_notification_inbox_delete",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/admin/security-log": {
+            "get": {
+                "summary": "Rate-limit / security log of this service",
+                "description": "Requires `platform.manage`. Always paginated.",
+                "operationId": "get_notification_security_log_index",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number (1-based). When present the response is the `{items, pagination}` envelope.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size, 1-100 (used together with `page`).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 50,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Page of log entries. `total/page/perPage/pages` are kept for compatibility; `pagination` is the K3 block.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "service",
+                                        "items",
+                                        "pagination"
+                                    ],
+                                    "properties": {
+                                        "service": {
+                                            "type": "string"
+                                        },
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/SecurityLogEntry"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        },
+                                        "total": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        },
+                                        "page": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        },
+                                        "perPage": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        },
+                                        "pages": {
+                                            "type": "integer",
+                                            "deprecated": true
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notification/admin/security-log/clear": {
+            "delete": {
+                "summary": "Clear the security log of this service",
+                "description": "Requires `platform.manage`.",
+                "operationId": "delete_notification_security_log_clear",
+                "responses": {
+                    "200": {
+                        "description": "Number of deleted entries.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "required": [
+                                        "deleted"
+                                    ],
+                                    "properties": {
+                                        "deleted": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "TemplateChannelInput": {
+                "properties": {
+                    "enabled": {
+                        "type": "boolean",
+                        "nullable": true
+                    },
+                    "title": {
+                        "description": "Supports {{placeholders}}; empty = default text.",
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "body": {
+                        "description": "Supports {{placeholders}}; empty = default text.",
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 10000
+                    }
+                },
+                "type": "object"
+            },
+            "TemplateChannelsInput": {
+                "properties": {
+                    "inbox": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TemplateChannelInput"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "email": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TemplateChannelInput"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "push": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TemplateChannelInput"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "TemplateUpdateInput": {
+                "properties": {
+                    "channels": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TemplateChannelsInput"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "inboxEnabled": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "inboxTitle": {
+                        "type": "string",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "inboxBody": {
+                        "type": "string",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "emailEnabled": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "emailTitle": {
+                        "type": "string",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "emailBody": {
+                        "type": "string",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "pushEnabled": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "pushTitle": {
+                        "type": "string",
+                        "nullable": true,
+                        "deprecated": true
+                    },
+                    "pushBody": {
+                        "type": "string",
+                        "nullable": true,
+                        "deprecated": true
+                    }
+                },
+                "type": "object"
+            },
+            "InboxCreateInput": {
+                "properties": {
+                    "recipientEmail": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": "user@example.com"
+                    },
+                    "type": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": "request-access",
+                        "maxLength": 100
+                    },
+                    "title": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": "Request access",
+                        "maxLength": 255
+                    },
+                    "body": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": "User requested access."
+                    },
+                    "payload": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": true
+                    }
+                },
+                "type": "object"
+            },
+            "InboxUpdateInput": {
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "body": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "payload": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": true
+                    }
+                },
+                "type": "object"
+            },
+            "InboxNotificationView": {
+                "required": [
+                    "id",
+                    "type",
+                    "title",
+                    "body",
+                    "isRead"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "type": {
+                        "type": "string",
+                        "example": "resource-shared"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "isRead": {
+                        "type": "boolean"
+                    },
+                    "payload": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "readAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "Violation": {
+                "required": [
+                    "propertyPath",
+                    "message"
+                ],
+                "properties": {
+                    "propertyPath": {
+                        "description": "Request field (dot path); empty for the whole payload.",
+                        "type": "string",
+                        "example": "title"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "This value should not be blank."
+                    }
+                },
+                "type": "object"
+            },
+            "Problem": {
+                "description": "RFC 7807 problem details (`application/problem+json`).",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "error"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "Always `about:blank`.",
+                        "type": "string",
+                        "example": "about:blank",
+                        "default": "about:blank"
+                    },
+                    "title": {
+                        "description": "Short summary of the problem type.",
+                        "type": "string",
+                        "example": "Validation failed"
+                    },
+                    "status": {
+                        "description": "HTTP status code.",
+                        "type": "integer",
+                        "example": 422
+                    },
+                    "detail": {
+                        "description": "Human-readable explanation.",
+                        "type": "string",
+                        "example": "title: This value should not be blank."
+                    },
+                    "violations": {
+                        "description": "Field errors (422 only).",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Violation"
+                        },
+                        "nullable": true,
+                        "default": null
+                    },
+                    "code": {
+                        "description": "Stable machine-readable error code, set when a client must react to this error specifically (match on it, not on `detail`). Known: `instance_required` (400), `instance_access_denied` (403), `instance_membership_missing` (401), `rate_limited` (429); session refresh (401): `refresh_missing`, `refresh_invalid`, `refresh_expired`, `refresh_revoked`, `refresh_reused`, `account_inactive`, `client_type_mismatch`; sharing: `share_target_invalid` (422), `auth_unavailable` (503).",
+                        "type": "string",
+                        "example": "instance_access_denied",
+                        "nullable": true
+                    },
+                    "error": {
+                        "description": "Deprecated alias of `detail` (transition period, K2).",
+                        "type": "string",
+                        "deprecated": true
+                    },
+                    "requestId": {
+                        "description": "Correlation ID of the request (same as the X-Request-Id header).",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TemplateView": {
+                "required": [
+                    "key",
+                    "channels"
+                ],
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "example": "request-access"
+                    },
+                    "channels": {
+                        "description": "Per channel (`inbox`, `email`, `push`): `{enabled, title, body}`.",
+                        "type": "object",
+                        "additionalProperties": {
+                            "properties": {
+                                "enabled": {
+                                    "type": "boolean"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "body": {
+                                    "type": "string"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "SecurityLogEntry": {
+                "required": [
+                    "id",
+                    "ip",
+                    "path",
+                    "method",
+                    "isSensitive",
+                    "createdAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "ip": {
+                        "type": "string"
+                    },
+                    "path": {
+                        "type": "string"
+                    },
+                    "method": {
+                        "type": "string"
+                    },
+                    "instanceId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "isSensitive": {
+                        "type": "boolean"
+                    },
+                    "userAgent": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "example": "2026-12-15 10:00:00"
+                    }
+                },
+                "type": "object"
+            },
+            "Pagination": {
+                "required": [
+                    "page",
+                    "perPage",
+                    "total",
+                    "totalPages"
+                ],
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "example": 50,
+                        "maximum": 100,
+                        "minimum": 1
+                    },
+                    "total": {
+                        "type": "integer",
+                        "example": 3,
+                        "minimum": 0
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "example": 1,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "bearerFormat": "JWT",
+                "scheme": "bearer"
+            }
+        }
+    },
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ],
+    "tags": [
+        {
+            "name": "Health"
+        },
+        {
+            "name": "Inbox",
+            "description": "Inbox"
+        },
+        {
+            "name": "Templates",
+            "description": "Templates"
+        }
+    ]
+}
