@@ -1,7 +1,9 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import EventCalendar from "../components/events/EventCalendar";
+import { ToastProvider } from "../components/ui";
+import { QueryWrapper } from "./utils/queryClient";
 
 const { apiMock } = vi.hoisted(() => ({
   apiMock: {
@@ -13,6 +15,7 @@ const { apiMock } = vi.hoisted(() => ({
 let appCalendarProps = null;
 
 vi.mock("../api/api", () => ({ default: apiMock }));
+vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", instanceId: "i1" }, hasPermission: () => true }) }));
 
 vi.mock("../context/TranslationContext", () => ({
   useTranslation: () => ({
@@ -50,13 +53,14 @@ vi.mock("../components/events/EventForm", () => ({
       <button
         type="button"
         onClick={() =>
+          // like the real EventForm, which catches a failed save and stays open
           onSave({
             title: "mobile-test-event",
             description: "",
             startAt: "2031-02-03T08:00:00",
             endAt: null,
             location: null,
-          })
+          }).catch(() => {})
         }
       >
         submit-event
@@ -72,76 +76,45 @@ vi.mock("../components/events/EventPreviewModal", () => ({
   default: () => null,
 }));
 
-function mockMatchMedia(matches) {
-  return vi.fn().mockImplementation(() => ({
-    matches,
-    media: "(max-width: 700px)",
-    onchange: null,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  }));
+function renderCalendar(props = {}) {
+  return render(
+    <QueryWrapper>
+      <ToastProvider>
+        <EventCalendar events={[]} canManageEvents {...props} />
+      </ToastProvider>
+    </QueryWrapper>,
+  );
 }
 
 describe("EventCalendar", () => {
-  const originalMatchMedia = window.matchMedia;
-
   beforeEach(() => {
     vi.clearAllMocks();
     appCalendarProps = null;
-    apiMock.createEvent.mockResolvedValue({
-      id: 901,
-      title: "mobile-test-event",
-      startAt: "2031-02-03T08:00:00",
-    });
+    apiMock.createEvent.mockResolvedValue({ id: 901, title: "mobile-test-event", startAt: "2031-02-03T08:00:00" });
   });
 
-  afterEach(() => {
-    window.matchMedia = originalMatchMedia;
-  });
-
-  it("shows mobile add button and opens form when clicked", async () => {
-    window.matchMedia = mockMatchMedia(true);
-    const onEventsChange = vi.fn();
-
-    render(
-      <EventCalendar
-        events={[]}
-        onEventsChange={onEventsChange}
-        canManageEvents
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /\+ add event/i }));
-
-    expect(screen.getByTestId("event-form")).toBeInTheDocument();
-    expect(screen.getByTestId("seed-start-at")).toHaveTextContent("");
-
-    fireEvent.click(screen.getByRole("button", { name: "submit-event" }));
-
-    await waitFor(() => {
-      expect(apiMock.createEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "mobile-test-event" }),
-      );
-      expect(onEventsChange).toHaveBeenCalled();
-    });
-  });
-
-  it("opens form with selected date after calendar slot tap", () => {
-    window.matchMedia = mockMatchMedia(false);
-
-    render(
-      <EventCalendar events={[]} canManageEvents onEventsChange={vi.fn()} />,
-    );
-
+  it("opens the form seeded with the tapped day and closes it after saving", async () => {
+    renderCalendar();
     expect(appCalendarProps).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "tap-empty-slot" }));
+    expect(screen.getByTestId("seed-start-at")).toHaveTextContent("2031-02-03");
+    fireEvent.click(screen.getByRole("button", { name: "submit-event" }));
+    await waitFor(() => expect(apiMock.createEvent).toHaveBeenCalledWith(expect.objectContaining({ title: "mobile-test-event" })));
+    await waitFor(() => expect(screen.queryByTestId("event-form")).not.toBeInTheDocument());
+  });
 
+  it("keeps the form open when saving fails", async () => {
+    apiMock.createEvent.mockRejectedValue(new Error("boom"));
+    renderCalendar();
+    fireEvent.click(screen.getByRole("button", { name: "tap-empty-slot" }));
+    fireEvent.click(screen.getByRole("button", { name: "submit-event" }));
+    expect(await screen.findByText("Couldn't save the event.")).toBeInTheDocument();
     expect(screen.getByTestId("event-form")).toBeInTheDocument();
-    expect(screen.getByTestId("seed-start-at").textContent).toContain(
-      "2031-02-03",
-    );
+  });
+
+  it("does not open the form without events.manage", () => {
+    renderCalendar({ canManageEvents: false });
+    fireEvent.click(screen.getByRole("button", { name: "tap-empty-slot" }));
+    expect(screen.queryByTestId("event-form")).not.toBeInTheDocument();
   });
 });

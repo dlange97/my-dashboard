@@ -1,0 +1,10 @@
+{
+  "name": "@mydashboard/sync-core",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Offline sync core for checklists (web, desktop, mobile). No DOM, no React, no dependencies.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "sideEffects": false
+}

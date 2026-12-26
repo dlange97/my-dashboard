@@ -41,13 +41,18 @@ export default function RouteDrawing({
     setSavedRoutes(existingRoutes);
   }, [existingRoutes]);
 
+  // One request is handled once: a new routes list (refresh, save) must not write the
+  // route back into the form over what the user is typing (L0).
+  const handledActionRef = useRef(null);
   useEffect(() => {
     if (!requestedAction?.routeId) return;
+    if (handledActionRef.current === requestedAction) return;
 
     const targetRoute =
       savedRoutes.find((route) => route.id === requestedAction.routeId) ?? null;
 
     if (!targetRoute) return;
+    handledActionRef.current = requestedAction;
 
     if (requestedAction.type === "edit") {
       setEditingRouteId(targetRoute.id ?? null);

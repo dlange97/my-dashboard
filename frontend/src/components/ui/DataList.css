@@ -1,0 +1,15 @@
+.data-table-wrap { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.data-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); color: var(--color-text); }
+.data-table th { text-align: left; font-weight: var(--weight-semibold); color: var(--color-text-2); background: var(--color-surface-2); padding: var(--space-3) var(--space-4); }
+.data-table td { padding: var(--space-2) var(--space-4); border-top: 1px solid var(--color-border); vertical-align: middle; }
+.data-table__actions { width: 1%; text-align: right; }
+.data-table__sort { background: transparent; color: inherit; font: inherit; font-weight: inherit; padding: 0; min-height: var(--control-h-sm); }
+.data-table__sort:hover { background: transparent; color: var(--color-text); }
+
+.data-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.data-list__card { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.data-list__fields { flex: 1; min-width: 0; display: grid; gap: var(--space-2); }
+.data-list__primary { font-weight: var(--weight-semibold); }
+.data-list__field { display: flex; gap: var(--space-2); margin: 0; font-size: var(--text-sm); }
+.data-list__field dt { color: var(--color-text-2); }
+.data-list__field dd { margin: 0; }

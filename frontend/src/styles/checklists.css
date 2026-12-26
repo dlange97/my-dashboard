@@ -1,0 +1,261 @@
+/* Checklists (C-web, UX checklisty) and the sync indicator. Only tokens: both themes follow tokens.css. */
+.checklists-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 960px;
+}
+
+.checklists-page--narrow {
+  max-width: 720px;
+}
+
+.checklists-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.checklists-section__title,
+.checklists-group__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.checklists-toolbar,
+.checklists-footer,
+.checklists-form,
+.checklists-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.checklists-form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.checklists-runs,
+.checklists-templates,
+.checklists-items,
+.sync-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklists-run-card,
+.checklists-template,
+.checklists-item,
+.checklists-run-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.checklists-run-card__link,
+.checklists-template__link {
+  flex: 1 1 16rem;
+  min-height: var(--touch-target);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.checklists-run-card__link:hover,
+.checklists-template__link:hover {
+  text-decoration: underline;
+}
+
+.checklists-meta {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: normal;
+  color: var(--color-text-2);
+}
+
+.checklists-meta--pending,
+.checklists-pending {
+  font-size: var(--text-sm);
+  color: var(--color-warning-text);
+}
+
+.checklists-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-2);
+  color: var(--color-text-2);
+  font-size: var(--text-xs);
+}
+
+.checklists-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.checklists-item__text,
+.checklists-run-item__text {
+  flex: 1 1 16rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.checklists-item__note {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
+}
+
+.checklists-item__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.checklists-item--editing {
+  border-color: var(--color-primary);
+}
+
+.checklists-add--section {
+  padding-top: var(--space-2);
+}
+
+.checklists-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.checklists-progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--color-primary);
+}
+
+.checklists-status {
+  margin: 0;
+  color: var(--color-success-text);
+}
+
+.checklists-run-item__check {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+
+.checklists-run-item__meta {
+  width: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
+}
+
+.checklists-run-item--checked .checklists-run-item__text {
+  text-decoration: line-through;
+  color: var(--color-text-2);
+}
+
+.checklists-run-item--skipped {
+  border-style: dashed;
+}
+
+.checklists-share-pick,
+.checklists-share-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Sync indicator in the topbar. */
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.sync-chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.sync-chip--warning {
+  border-color: var(--color-warning);
+  background: var(--color-warning-subtle);
+  color: var(--color-warning-text);
+}
+
+.sync-chip--danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger-subtle);
+  color: var(--color-danger-text);
+}
+
+.sync-chip__icon {
+  display: inline-flex;
+}
+
+@media (max-width: 640px) {
+  .sync-chip__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+.sync-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sync-panel__heading {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.sync-panel__last,
+.sync-panel__empty {
+  margin: 0;
+  color: var(--color-text-2);
+}
+
+.sync-panel__attention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

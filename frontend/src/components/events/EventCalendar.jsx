@@ -1,128 +1,67 @@
+import "./events.css";
 import React, { useState } from "react";
 import AppCalendar from "../calendar/AppCalendar";
 import EventForm from "./EventForm";
 import EventPreviewModal from "./EventPreviewModal";
-import api from "../../api/api";
 import { useTranslation } from "../../context/TranslationContext";
+import { useEvents } from "../../hooks/useEvents";
+import { findLive } from "../../live/useLiveDraft";
 
-export default function EventCalendar({
-  events,
-  onEventsChange,
-  canManageEvents = false,
-  compact = false,
-  className = "",
-}) {
-  const { t, locale } = useTranslation();
-  const [showForm, setShowForm] = useState(false);
-  const [editingEvent, setEditingEvent] = useState(null);
-  const [seedStartAt, setSeedStartAt] = useState(null);
+/**
+ * Calendar of events: click an event → preview Dialog; click an empty day
+ * (only with events.manage) → create form seeded with that day. Saving goes
+ * through the shared events cache (useEvents), so list, map and tiles update.
+ */
+export default function EventCalendar({ events, canManageEvents = false, compact = false, className = "", onShowMap }) {
+  const { locale } = useTranslation();
+  const { save, events: allEvents } = useEvents();
+  const [form, setForm] = useState(null); // { event, seedStartAt }
   const [previewEvent, setPreviewEvent] = useState(null);
-  const [isMobile, setIsMobile] = useState(() => {
-    if (typeof window === "undefined" || !window.matchMedia) {
-      return false;
-    }
-    return window.matchMedia("(max-width: 700px)").matches;
-  });
-
-  React.useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) {
-      return undefined;
-    }
-
-    const media = window.matchMedia("(max-width: 700px)");
-    const onChange = (event) => setIsMobile(event.matches);
-    setIsMobile(media.matches);
-
-    if (typeof media.addEventListener === "function") {
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    }
-
-    media.addListener(onChange);
-    return () => media.removeListener(onChange);
-  }, []);
+  // Live versions of the picked event (a refresh updates the open dialog in place).
+  const editing = findLive(allEvents, form?.event);
+  const previewLive = findLive(allEvents, previewEvent);
 
   const openCreate = (start = null) => {
-    if (!canManageEvents) {
-      return;
-    }
-    setEditingEvent(null);
-    setSeedStartAt(start);
-    setShowForm(true);
-  };
-
-  const openPreview = (event) => {
-    if (!event) return;
-    setPreviewEvent(event);
+    if (!canManageEvents) return;
+    setForm({ event: null, seedStartAt: start });
   };
 
   const handleSave = async (payload) => {
-    try {
-      if (editingEvent?.id) {
-        const updated = await api.updateEvent(editingEvent.id, payload);
-        onEventsChange?.((prev) =>
-          (prev || []).map((entry) =>
-            entry.id === updated.id ? updated : entry,
-          ),
-        );
-      } else {
-        const created = await api.createEvent(payload);
-        onEventsChange?.((prev) => [...(prev || []), created]);
-      }
-    } catch (err) {
-      alert(`${t("events.saveError", "Failed to save event")}: ${err.message}`);
-      return;
-    }
-
-    setShowForm(false);
-    setEditingEvent(null);
-    setSeedStartAt(null);
+    await save(editing.item, payload);
+    setForm(null);
   };
 
   return (
     <>
-      {isMobile && canManageEvents && (
-        <button
-          type="button"
-          className="event-calendar-mobile-add"
-          onClick={() => openCreate(null)}
-        >
-          {t("events.addButton", "+ Add Event")}
-        </button>
-      )}
-
       <AppCalendar
         events={events}
         compact={compact}
         className={className}
-        onSelectEvent={openPreview}
+        onSelectEvent={(event) => event && setPreviewEvent(event)}
         onSelectSlot={({ start }) => openCreate(start)}
       />
 
       {previewEvent && (
         <EventPreviewModal
-          event={previewEvent}
+          event={previewLive.item}
           locale={locale}
           canManageEvents={canManageEvents}
           onClose={() => setPreviewEvent(null)}
+          onShowMap={onShowMap}
           onEdit={() => {
-            setEditingEvent(previewEvent);
+            setForm({ event: previewLive.item, seedStartAt: null });
             setPreviewEvent(null);
-            setShowForm(true);
           }}
         />
       )}
 
-      {showForm && (
+      {form && (
         <EventForm
-          initial={editingEvent}
-          seedStartAt={seedStartAt}
+          initial={editing.item}
+          removed={editing.removed}
+          seedStartAt={form.seedStartAt}
           onSave={handleSave}
-          onCancel={() => {
-            setShowForm(false);
-            setEditingEvent(null);
-            setSeedStartAt(null);
-          }}
+          onCancel={() => setForm(null)}
         />
       )}
     </>

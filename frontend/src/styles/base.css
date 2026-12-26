@@ -1,6 +1,6 @@
 .container {
   text-align: center;
-  color: white;
+  color: var(--color-on-primary);
   max-width: 1100px;
   margin: 0 auto;
   padding: 20px;
@@ -19,23 +19,23 @@
 }
 
 .card {
-  background: white;
+  background: var(--color-surface);
   border-radius: 10px;
   padding: 20px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-  color: #333;
+  color: var(--color-text);
   min-height: 180px;
 }
 
 .card h2 {
   margin-bottom: 20px;
-  color: #667eea;
+  color: var(--color-primary);
 }
 
 .card p {
   font-size: 1.5rem;
   margin-bottom: 20px;
-  color: #666;
+  color: var(--color-text-2);
 }
 
 @keyframes fadeInUp {
@@ -65,48 +65,23 @@
   --view-duration: 420ms;
 }
 
-/* main title enter/exit animations */
-.app-main-title.enter {
-  animation: fadeInUp calc(var(--view-duration) - 120ms) var(--view-ease) both;
-  font-size: 2.8rem;
-  margin: 0;
-  color: white;
-  text-shadow: 2px 4px 8px rgba(0, 0, 0, 0.35);
-}
-.app-main-title.exit {
-  animation: fadeOutDown var(--view-duration) var(--view-ease) both;
-}
-
-.app-subtitle.enter,
-.app-subtitle.exit {
-  /* keep subtitle invisible but ensure layout stability */
-  height: 10px;
-}
-
 .card {
   animation: fadeInUp var(--view-duration) var(--view-ease) both;
   will-change: transform, opacity;
   backface-visibility: hidden;
 }
 
-.view-transition {
-  transition:
-    transform var(--view-duration) var(--view-ease),
-    opacity var(--view-duration) var(--view-ease);
-  will-change: transform, opacity;
-}
-
 .app-page-loading {
   min-height: 40vh;
   display: grid;
   place-items: center;
-  color: #475569;
+  color: var(--color-text-2);
   font-size: 0.95rem;
   font-weight: 600;
 }
 
 /* ── Mobile Adjustments ───────────────────────────────────── */
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   .container {
     padding: 12px;
   }
@@ -129,13 +104,9 @@
   .card p {
     font-size: 1rem;
   }
-
-  .app-main-title.enter {
-    font-size: 1.6rem;
-  }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 479px) {
   .container h1 {
     font-size: 1.35rem;
   }
@@ -153,8 +124,15 @@
     font-size: 0.9rem;
     margin-bottom: 12px;
   }
+}
 
-  .app-main-title.enter {
-    font-size: 1.35rem;
-  }
+/* Native buttons inherit typography; visual styles come from .btn / component classes. */
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }

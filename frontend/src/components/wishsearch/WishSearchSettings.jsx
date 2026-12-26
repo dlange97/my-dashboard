@@ -1,143 +1,97 @@
 import React, { useEffect, useState } from "react";
 import api from "../../api/api";
 import { useTranslation } from "../../context/TranslationContext";
+import { Button, ErrorState, Field, Input, ListSkeleton, Select, useToast } from "../ui";
 import "./wishsearch.css";
 
 const DEFAULT_TOPIC_KEY = "wishsearch_default_topic";
 const DEFAULT_LIMIT_KEY = "wishsearch_default_limit";
 
+/** Personal Wish Search defaults (stored in this browser) + read-only provider info. */
 export default function WishSearchSettings() {
   const { t } = useTranslation();
+  const toast = useToast();
   const [topics, setTopics] = useState([]);
   const [config, setConfig] = useState(null);
-  const [defaultTopic, setDefaultTopic] = useState(
-    () => localStorage.getItem(DEFAULT_TOPIC_KEY) || "",
-  );
-  const [defaultLimit, setDefaultLimit] = useState(
-    () => Number(localStorage.getItem(DEFAULT_LIMIT_KEY)) || 5,
-  );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [defaultTopic, setDefaultTopic] = useState(() => localStorage.getItem(DEFAULT_TOPIC_KEY) || "");
+  const [defaultLimit, setDefaultLimit] = useState(() => Number(localStorage.getItem(DEFAULT_LIMIT_KEY)) || 5);
+  const [state, setState] = useState({ loading: true, error: null });
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+    setState({ loading: true, error: null });
     api
       .getWishTopics()
       .then((data) => {
+        if (cancelled) return;
         setTopics(Array.isArray(data?.topics) ? data.topics : []);
         setConfig(data?.config ?? null);
-        if (
-          !localStorage.getItem(DEFAULT_LIMIT_KEY) &&
-          data?.config?.defaultLimit
-        ) {
-          setDefaultLimit(data.config.defaultLimit);
-        }
+        if (!localStorage.getItem(DEFAULT_LIMIT_KEY) && data?.config?.defaultLimit) setDefaultLimit(data.config.defaultLimit);
+        setState({ loading: false, error: null });
       })
-      .catch((err) =>
-        setError(
-          err.message || t("wishSearch.settingsLoadFailed", "Failed to load."),
-        ),
-      )
-      .finally(() => setLoading(false));
-  }, []);
-
-  function save() {
-    const maxLimit = config?.maxLimit ?? 100;
-    const cleanLimit = Math.max(
-      1,
-      Math.min(maxLimit, Number(defaultLimit) || 1),
-    );
-    localStorage.setItem(DEFAULT_TOPIC_KEY, defaultTopic);
-    localStorage.setItem(DEFAULT_LIMIT_KEY, String(cleanLimit));
-    setDefaultLimit(cleanLimit);
-    setSuccess(t("wishSearch.settingsSaved", "Preferences saved."));
-    setError("");
-    setTimeout(() => setSuccess(""), 2500);
-  }
-
-  if (loading) return <div>{t("common.loading", "Loading…")}</div>;
+      .catch((error) => !cancelled && setState({ loading: false, error }));
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   const maxLimit = config?.maxLimit ?? 100;
 
-  return (
-    <div className="wishsearch-settings">
-      {error && <div className="wishsearch-error">{error}</div>}
-      {success && (
-        <div style={{ color: "#15803d", marginBottom: "0.75rem" }}>
-          {success}
-        </div>
-      )}
+  const save = (event) => {
+    event.preventDefault();
+    const cleanLimit = Math.max(1, Math.min(maxLimit, Number(defaultLimit) || 1));
+    localStorage.setItem(DEFAULT_TOPIC_KEY, defaultTopic);
+    localStorage.setItem(DEFAULT_LIMIT_KEY, String(cleanLimit));
+    setDefaultLimit(cleanLimit);
+    toast.success(t("wishSearch.settingsSaved", "Preferences saved."));
+  };
 
-      <div className="wishsearch-settings-row">
-        <label className="wishsearch-field">
-          <span className="wishsearch-field-label">
-            {t("wishSearch.defaultTopic", "Default topic")}
-          </span>
-          <select
-            value={defaultTopic}
-            onChange={(e) => setDefaultTopic(e.target.value)}
-          >
+  if (state.loading) return <ListSkeleton rows={3} />;
+  if (state.error) return <ErrorState error={state.error} onRetry={() => setReloadKey((k) => k + 1)} />;
+
+  return (
+    <div className="wishsearch-preferences">
+      <form className="form-stack" onSubmit={save}>
+        <Field label={t("wishSearch.defaultTopic", "Default topic")}>
+          <Select value={defaultTopic} onChange={(e) => setDefaultTopic(e.target.value)}>
             <option value="">—</option>
             {topics.map((topic) => (
               <option key={topic.key} value={topic.key}>
-                {topic.icon} {topic.label}
+                {topic.label}
               </option>
             ))}
-          </select>
-        </label>
-
-        <label className="wishsearch-field wishsearch-limit">
-          <span className="wishsearch-field-label">
-            {t("wishSearch.defaultLimit", "Default results")} (1–{maxLimit})
-          </span>
-          <input
-            type="number"
-            min={1}
-            max={maxLimit}
-            value={defaultLimit}
-            onChange={(e) => setDefaultLimit(e.target.value)}
-          />
-        </label>
-      </div>
-
-      <button type="button" className="btn btn-primary" onClick={save}>
-        {t("common.save", "Save")}
-      </button>
+          </Select>
+        </Field>
+        <Field label={t("wishSearch.limitLabel", "Number of results (1–{max})", { max: maxLimit })}>
+          <Input type="number" min={1} max={maxLimit} value={defaultLimit} onChange={(e) => setDefaultLimit(e.target.value)} />
+        </Field>
+        <div>
+          <Button type="submit">{t("wishSearch.savePreferences", "Save preferences")}</Button>
+        </div>
+      </form>
 
       {config && (
-        <div className="wishsearch-settings-info">
-          <div>
-            <strong>
-              {t("wishSearch.activeProvider", "Active provider")}:
-            </strong>{" "}
+        <dl className="template-preview">
+          <dt>{t("wishSearch.activeProvider", "Active provider")}</dt>
+          <dd>
             {config.provider}
-            {config.configuredProvider !== config.provider
-              ? t(
-                  "wishSearch.configuredFallback",
-                  "(configured: {{configured}} - falling back)",
-                ).replace(
-                  "{{configured}}",
-                  String(config.configuredProvider ?? ""),
-                )
+            {config.configuredProvider && config.configuredProvider !== config.provider
+              ? ` ${t("wishSearch.configuredFallback", "(configured: {configured} – falling back)", { configured: config.configuredProvider })}`
               : ""}
-          </div>
-          <div>
-            <strong>{t("wishSearch.model", "Model")}:</strong>{" "}
-            {config.model ||
-              t("wishSearch.providerDefault", "provider default")}
-          </div>
-          <div>
-            <strong>{t("wishSearch.available", "Available providers")}:</strong>{" "}
-            {(config.availableProviders ?? []).join(", ")}
-          </div>
-          <div style={{ color: "#94a3b8" }}>
-            {t(
-              "wishSearch.keysHint",
-              "Provider selection and API keys are configured server-side via environment variables (AI_PROVIDER, ANTHROPIC_API_KEY, AWS_BEDROCK_*).",
-            )}
-          </div>
-        </div>
+          </dd>
+          <dt>{t("wishSearch.model", "Model")}</dt>
+          <dd>{config.model || t("wishSearch.providerDefault", "provider default")}</dd>
+          <dt>{t("wishSearch.available", "Available providers")}</dt>
+          <dd>{(config.availableProviders ?? []).join(", ") || "—"}</dd>
+        </dl>
       )}
+      <p className="settings-panel__description">
+        {t(
+          "wishSearch.keysHint",
+          "Provider selection and API keys are configured server-side via environment variables (AI_PROVIDER, ANTHROPIC_API_KEY, AWS_BEDROCK_*).",
+        )}
+      </p>
     </div>
   );
 }

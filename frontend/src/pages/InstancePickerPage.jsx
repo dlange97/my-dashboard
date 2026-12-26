@@ -1,90 +1,142 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { SESSION_NOTICE_INSTANCE_ACCESS, useAuth } from "../context/AuthContext";
+import { useToast } from "../components/ui/Toast";
+import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import AuthLayout from "../components/auth/AuthLayout";
+import Button from "../components/ui/Button";
+import { Badge, ListSkeleton } from "../components/ui/Display";
+import { EmptyState, ErrorState } from "../components/ui/Feedback";
 
+const INSTANCE_KEY = "dashboard_instance_id";
+
+function lastUsedInstanceId() {
+  try {
+    return localStorage.getItem(INSTANCE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** `/select-instance`: choose a space after sign-in (recent one first). */
 export default function InstancePickerPage() {
-  const { selectInstance } = useAuth();
+  const { user, selectInstance, logout, sessionNotice, clearSessionNotice } = useAuth();
+  const toast = useToast();
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  const [state, setState] = useState({ loading: true, error: null, instances: [] });
+  const [attempt, setAttempt] = useState(0);
 
-  const [instances, setInstances] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  // K4: sent here because the previous instance is no longer accessible.
+  useEffect(() => {
+    if (sessionNotice !== SESSION_NOTICE_INSTANCE_ACCESS) return;
+    toast.warning(t("auth.instance.accessLost", "You no longer have access to that instance. Choose another one."));
+    clearSessionNotice();
+  }, [sessionNotice, clearSessionNotice, toast, t]);
 
   useEffect(() => {
+    let active = true;
+    setState((prev) => ({ ...prev, loading: true, error: null }));
     api
       .getMyInstances()
       .then((data) => {
-        setInstances(data ?? []);
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        const recent = lastUsedInstanceId();
+        list.sort((a, b) => (a.id === recent ? -1 : b.id === recent ? 1 : 0));
+        setState({ loading: false, error: null, instances: list });
       })
-      .catch(() => {
-        setError("Failed to load instances.");
-      })
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((error) => active && setState({ loading: false, error, instances: [] }));
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
 
   function handleSelect(instance) {
     selectInstance(instance.id);
     navigate("/", { replace: true });
   }
 
-  if (loading) {
-    return <div className="app-page-loading">Loading your instances…</div>;
-  }
+  const signOut = (
+    <Button variant="secondary" onClick={logout}>
+      {t("shell.user.signOut", "Sign out")}
+    </Button>
+  );
+  const footer = user?.email ? (
+    <p>{t("auth.instance.signedInAs", "Signed in as {email}", { email: user.email })}</p>
+  ) : null;
 
-  if (error) {
+  if (state.loading) {
     return (
-      <div className="checkout-page checkout-invalid">
-        <h1>Error</h1>
-        <p>{error}</p>
-      </div>
+      <AuthLayout title={t("auth.instance.title", "Choose an instance")}>
+        <ListSkeleton rows={3} label={t("auth.instance.loading", "Loading instances")} />
+      </AuthLayout>
     );
   }
 
-  if (instances.length === 0) {
+  if (state.error) {
     return (
-      <div className="checkout-page checkout-invalid">
-        <h1>No Instances</h1>
-        <p>
-          Your account is not assigned to any instance. Please contact an
-          administrator.
-        </p>
-      </div>
+      <AuthLayout title={t("auth.instance.title", "Choose an instance")} footer={footer}>
+        <ErrorState
+          error={state.error}
+          variant="compact"
+          as="h2"
+          onRetry={() => setAttempt((n) => n + 1)}
+          action={signOut}
+        />
+      </AuthLayout>
     );
   }
 
+  if (state.instances.length === 0) {
+    return (
+      <AuthLayout footer={footer}>
+        <EmptyState
+          as="h1"
+          title={t("auth.instance.empty.title", "No instance assigned")}
+          body={t(
+            "auth.instance.empty.body",
+            "Your account is not assigned to any space yet. Contact an administrator.",
+          )}
+          action={signOut}
+        />
+      </AuthLayout>
+    );
+  }
+
+  const recent = lastUsedInstanceId();
   return (
-    <div className="checkout-page">
-      <div className="checkout-card">
-        <h1 className="checkout-title">Select Instance</h1>
-        <p className="checkout-subtitle">
-          You have access to multiple instances. Choose one to continue.
-        </p>
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
-            marginTop: "24px",
-          }}
-        >
-          {instances.map((inst) => (
-            <button
-              key={inst.id}
-              className="btn btn-primary"
-              style={{ textAlign: "left", padding: "16px 20px" }}
-              onClick={() => handleSelect(inst)}
-            >
-              <strong>{inst.name}</strong>
-              <br />
-              <small style={{ opacity: 0.7 }}>
-                {inst.subdomain}.mydashboard.com
-              </small>
+    <AuthLayout
+      title={t("auth.instance.title", "Choose an instance")}
+      subtitle={t("auth.instance.subtitle", "You have access to several spaces.")}
+      footer={
+        <>
+          {footer}
+          <Button variant="ghost" size="sm" onClick={logout}>
+            {t("shell.user.signOut", "Sign out")}
+          </Button>
+        </>
+      }
+    >
+      <ul className="instance-cards">
+        {state.instances.map((instance) => (
+          <li key={instance.id}>
+            <button type="button" className="instance-card" onClick={() => handleSelect(instance)}>
+              <span className="instance-card__text">
+                <span className="instance-card__name">{instance.name}</span>
+                {instance.subdomain && (
+                  <span className="instance-card__host">{instance.subdomain}.mydashboard.com</span>
+                )}
+              </span>
+              {instance.id === recent && (
+                <Badge variant="primary">{t("auth.instance.recent", "Recent")}</Badge>
+              )}
+              <span aria-hidden="true">›</span>
             </button>
-          ))}
-        </div>
-      </div>
-    </div>
+          </li>
+        ))}
+      </ul>
+    </AuthLayout>
   );
 }

@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryWrapper } from "./utils/queryClient";
 import NotesSummary from "../components/dashboard/NotesSummary";
 
 const getNotesMock = vi.fn();
@@ -52,11 +53,14 @@ describe("NotesSummary", () => {
       <MemoryRouter>
         <NotesSummary />
       </MemoryRouter>,
+      { wrapper: QueryWrapper },
     );
 
     await waitFor(() => {
       expect(getNotesMock).toHaveBeenCalledTimes(1);
     });
+
+    fireEvent.click(await screen.findByRole("button", { name: "New note" }));
 
     fireEvent.change(screen.getByLabelText("Start writing…"), {
       target: { value: "Body from dashboard" },
@@ -70,7 +74,7 @@ describe("NotesSummary", () => {
         content: "Body from dashboard",
         color: "#fef3c7",
       });
-      expect(navigateMock).toHaveBeenCalledWith("/notes?noteId=42");
+      expect(navigateMock).toHaveBeenCalledWith("/notes/42");
     });
   });
 });

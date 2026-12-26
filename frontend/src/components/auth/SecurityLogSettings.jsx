@@ -1,9 +1,11 @@
 import React, { useState, useCallback } from "react";
+import { useConfirm } from "../ui/useConfirm";
 import api from "../../api/api";
 
 const SERVICES = ["auth", "dashboard", "events", "notification", "translation"];
 
 export default function SecurityLogSettings() {
+  const [confirmDialog, confirm] = useConfirm();
   const [selectedService, setSelectedService] = useState("auth");
   const [logs, setLogs] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -39,12 +41,12 @@ export default function SecurityLogSettings() {
   }
 
   async function handleClear() {
-    if (
-      !window.confirm(
-        `Clear all rate-limit logs for "${selectedService}"? This cannot be undone.`,
-      )
-    )
-      return;
+    const confirmed = await confirm({
+      title: `Clear all rate-limit logs for "${selectedService}"?`,
+      message: "This cannot be undone.",
+      confirmLabel: "Clear logs",
+    });
+    if (!confirmed) return;
 
     setClearing(true);
     setError("");
@@ -65,6 +67,7 @@ export default function SecurityLogSettings() {
 
   return (
     <div className="security-log-settings">
+      {confirmDialog}
       <p className="security-log-description">
         Requests blocked by the rate limiter (potential DDoS / brute-force
         attempts) are logged here. Each microservice stores its own log.

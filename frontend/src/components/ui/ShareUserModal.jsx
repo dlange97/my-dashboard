@@ -1,17 +1,22 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "../../context/TranslationContext";
+import Dialog from "./Dialog";
+import Button from "./Button";
+import { Input } from "./Input";
 import "./share-user-modal.css";
 
-function displayName(user) {
+function displayName(user, unknown) {
   const first = String(user?.firstName ?? "").trim();
   const last = String(user?.lastName ?? "").trim();
   if (first || last) {
     return `${first} ${last}`.trim();
   }
-  return user?.email ?? "Unknown user";
+  return user?.email ?? unknown;
 }
 
+/** Pick a user to share an item with (Dialog md, radio list with search). */
 export default function ShareUserModal({
-  title = "Udostępnij",
+  title,
   isOpen,
   loading = false,
   users = [],
@@ -22,6 +27,7 @@ export default function ShareUserModal({
   onClose,
   onConfirm,
 }) {
+  const { t } = useTranslation();
   const [selectedUserId, setSelectedUserId] = useState("");
 
   useEffect(() => {
@@ -36,87 +42,75 @@ export default function ShareUserModal({
     [users, selectedUserId],
   );
 
-  if (!isOpen) {
-    return null;
-  }
-
   return (
-    <div className="share-modal-overlay" onClick={onClose}>
-      <div
-        className="share-modal-card"
-        role="dialog"
-        aria-modal="true"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h3>{title}</h3>
-
-        <div className="share-modal-search-wrap">
-          <input
-            type="text"
-            className="share-modal-search"
-            placeholder="Szukaj użytkownika po imieniu lub email"
-            value={search}
-            onChange={(event) => onSearchChange?.(event.target.value)}
-          />
-        </div>
-
-        <div className="share-modal-list">
-          {loading ? (
-            <p className="share-modal-empty">Ładowanie użytkowników...</p>
-          ) : users.length === 0 ? (
-            <p className="share-modal-empty">
-              Brak użytkowników do udostępnienia.
-            </p>
-          ) : (
-            users.map((user) => {
-              const isSelf = String(user.id) === String(currentUserId ?? "");
-              const isAlreadyShared = alreadySharedUserIds.includes(user.id);
-              const disabled = isSelf || isAlreadyShared;
-
-              return (
-                <label
-                  key={user.id}
-                  className={`share-modal-user-row${disabled ? " is-disabled" : ""}`}
-                >
-                  <input
-                    type="radio"
-                    name="share-user"
-                    disabled={disabled}
-                    checked={selectedUserId === user.id}
-                    onChange={() => setSelectedUserId(user.id)}
-                  />
-                  <span className="share-modal-user-meta">
-                    <strong>{displayName(user)}</strong>
-                    <small>{user.email}</small>
-                  </span>
-                  {isSelf && <span className="share-modal-pill">To Ty</span>}
-                  {!isSelf && isAlreadyShared && (
-                    <span className="share-modal-pill">Udostępnione</span>
-                  )}
-                </label>
-              );
-            })
-          )}
-        </div>
-
-        <div className="share-modal-actions">
-          <button
-            type="button"
-            className="event-btn-secondary"
-            onClick={onClose}
-          >
-            Anuluj
-          </button>
-          <button
-            type="button"
-            className="event-btn-primary"
+    <Dialog
+      open={Boolean(isOpen)}
+      onClose={onClose}
+      title={title ?? t("common.share", "Share")}
+      size="md"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t("common.cancel", "Cancel")}
+          </Button>
+          <Button
             disabled={!selectedUser}
             onClick={() => selectedUser && onConfirm?.(selectedUser)}
           >
-            Udostępnij
-          </button>
-        </div>
-      </div>
-    </div>
+            {t("common.share", "Share")}
+          </Button>
+        </>
+      }
+    >
+      <Input
+        type="search"
+        aria-label={t("share.search", "Search users by name or e-mail")}
+        placeholder={t("share.search", "Search users by name or e-mail")}
+        value={search}
+        onChange={(event) => onSearchChange?.(event.target.value)}
+      />
+
+      <fieldset className="share-modal-list">
+        <legend className="visually-hidden">{t("share.pickUser", "User")}</legend>
+        {loading ? (
+          <p className="share-modal-empty" role="status">
+            {t("share.loading", "Loading users…")}
+          </p>
+        ) : users.length === 0 ? (
+          <p className="share-modal-empty">
+            {t("share.empty", "No users to share with.")}
+          </p>
+        ) : (
+          users.map((user) => {
+            const isSelf = String(user.id) === String(currentUserId ?? "");
+            const isAlreadyShared = alreadySharedUserIds.includes(user.id);
+            const disabled = isSelf || isAlreadyShared;
+
+            return (
+              <label
+                key={user.id}
+                className={`share-modal-user-row${disabled ? " is-disabled" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="share-user"
+                  disabled={disabled}
+                  checked={selectedUserId === user.id}
+                  onChange={() => setSelectedUserId(user.id)}
+                />
+                <span className="share-modal-user-meta">
+                  <strong>{displayName(user, t("share.unknownUser", "Unknown user"))}</strong>
+                  <small>{user.email}</small>
+                </span>
+                {isSelf && <span className="share-modal-pill">{t("share.you", "You")}</span>}
+                {!isSelf && isAlreadyShared && (
+                  <span className="share-modal-pill">{t("share.alreadyShared", "Shared")}</span>
+                )}
+              </label>
+            );
+          })
+        )}
+      </fieldset>
+    </Dialog>
   );
 }

@@ -1,221 +1,158 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  act,
-} from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import TodoList from "../components/todolist/TodoList";
+import { ToastProvider } from "../components/ui";
+import { QueryWrapper } from "./utils/queryClient";
 
-const MY_USER_ID = "user-me";
-const OTHER_USER_ID = "user-other";
+import { ApiError } from "../api/api";
 
+const ME = "user-me";
 const TODOS = [
-  {
-    id: 1,
-    text: "Buy milk",
-    done: false,
-    ownerId: MY_USER_ID,
-    sharedWithUserIds: [],
-    createdAt: "2030-01-01T10:00:00",
-  },
-  {
-    id: 2,
-    text: "Call doctor",
-    done: false,
-    ownerId: OTHER_USER_ID,
-    sharedWithUserIds: [MY_USER_ID],
-    createdAt: "2030-01-02T10:00:00",
-  },
+  { id: 1, text: "Buy milk", done: false, ownerId: ME, sharedWithUserIds: [] },
+  { id: 2, text: "Call doctor", done: false, ownerId: "user-other", sharedWithUserIds: [ME] },
+  { id: 3, text: "Old chore", done: true, ownerId: ME, sharedWithUserIds: [] },
 ];
-
-const USERS = [
-  {
-    id: "user-alice",
-    firstName: "Alice",
-    lastName: "Smith",
-    email: "alice@example.com",
-  },
-  {
-    id: "user-bob",
-    firstName: "Bob",
-    lastName: "Jones",
-    email: "bob@example.com",
-  },
-];
+const USERS = [{ id: "user-alice", firstName: "Alice", lastName: "Smith", email: "alice@example.com" }];
 
 const { apiMock, authMock } = vi.hoisted(() => ({
   apiMock: {
     getTodos: vi.fn(),
     createTodo: vi.fn(),
     toggleTodo: vi.fn(),
+    updateTodo: vi.fn(),
     deleteTodo: vi.fn(),
     shareTodo: vi.fn(),
     getShareableUsers: vi.fn(),
+    getTrash: vi.fn(),
+    restoreItem: vi.fn(),
   },
-  authMock: {
-    user: { id: "user-me" },
-  },
+  authMock: { permissions: ["todos.view", "todos.manage"] },
 }));
 
-vi.mock("../api/api", () => ({ default: apiMock }));
-
+vi.mock("../api/api", async (importOriginal) => ({ ...(await importOriginal()), default: apiMock }));
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => authMock,
-}));
-
-vi.mock("../context/TranslationContext", () => ({
-  useTranslation: () => ({
-    t: (_key, fallback) => fallback ?? _key,
+  useAuth: () => ({
+    user: { id: ME, instanceId: 1 },
+    hasPermission: (p) => authMock.permissions.includes(p),
   }),
 }));
+vi.mock("../context/TranslationContext", () => import("./mocks/i18n"));
 
-// ShareUserModal is used by TodoList – keep it real so we can interact with it
-// but fake LocationPicker / css imports that would break in jsdom
-vi.mock("../components/ui/share-user-modal.css", () => ({}));
+function renderList() {
+  return render(
+    <QueryWrapper>
+    <ToastProvider>
+      <TodoList />
+    </ToastProvider>
+    </QueryWrapper>,
+  );
+}
+
+async function openMenu(user, name) {
+  await user.click(await screen.findByRole("button", { name: `Actions for “${name}”` }));
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
-  apiMock.getTodos.mockResolvedValue([...TODOS]);
+  authMock.permissions = ["todos.view", "todos.manage"];
+  apiMock.getTodos.mockResolvedValue(TODOS.map((todo) => ({ ...todo })));
   apiMock.getShareableUsers.mockResolvedValue(USERS);
-  apiMock.shareTodo.mockResolvedValue({
-    ...TODOS[0],
-    sharedWithUserIds: ["user-alice"],
-  });
+  apiMock.deleteTodo.mockResolvedValue(null);
 });
 
 describe("TodoList", () => {
-  it("renders todo items fetched from the API", async () => {
-    render(<TodoList />);
+  it("lists open tasks and switches to the done filter", async () => {
+    const user = userEvent.setup();
+    renderList();
+    expect(await screen.findByRole("checkbox", { name: "Buy milk" })).not.toBeChecked();
+    expect(screen.queryByText("Old chore")).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText("Buy milk")).toBeInTheDocument();
-      expect(screen.getByText("Call doctor")).toBeInTheDocument();
-    });
+    await user.click(screen.getByRole("button", { name: /^Done/ }));
+    expect(screen.getByRole("checkbox", { name: "Old chore" })).toBeChecked();
   });
 
-  it("shows share button only for todos owned by the current user", async () => {
-    render(<TodoList />);
+  it("adds a task with Enter and keeps focus in the field", async () => {
+    const user = userEvent.setup();
+    const created = { id: 9, text: "Water plants", done: false, ownerId: ME };
+    apiMock.createTodo.mockResolvedValue(created);
+    // after a create the list is refetched from the server
+    apiMock.getTodos.mockResolvedValueOnce(TODOS.map((todo) => ({ ...todo }))).mockResolvedValue([...TODOS, created]);
+    renderList();
+    const input = await screen.findByLabelText("What needs doing?");
 
-    await waitFor(() => {
-      expect(screen.getByText("Buy milk")).toBeInTheDocument();
-    });
+    await user.type(input, "Water plants{Enter}");
 
-    const shareButtons = screen.queryAllByRole("button", {
-      name: /share task/i,
-    });
-    expect(shareButtons).toHaveLength(1);
+    expect(await screen.findByRole("checkbox", { name: "Water plants" })).toBeInTheDocument();
+    expect(apiMock.createTodo).toHaveBeenCalledWith({ text: "Water plants", dueDate: null });
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
   });
 
-  it("opens the share modal when the share button is clicked", async () => {
-    render(<TodoList />);
+  it("completes a task and Undo restores it", async () => {
+    const user = userEvent.setup();
+    apiMock.toggleTodo
+      .mockResolvedValueOnce({ ...TODOS[0], done: true })
+      .mockResolvedValueOnce({ ...TODOS[0], done: false });
+    renderList();
 
-    await waitFor(() =>
-      expect(screen.getByText("Buy milk")).toBeInTheDocument(),
-    );
+    await user.click(await screen.findByRole("checkbox", { name: "Buy milk" }));
+    expect(screen.queryByRole("checkbox", { name: "Buy milk" })).not.toBeInTheDocument();
+    expect(screen.getByText("Marked as done.")).toBeInTheDocument();
 
-    const shareBtn = screen.getByRole("button", { name: /share task/i });
-    await act(async () => {
-      fireEvent.click(shareBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(screen.getByText("Share task")).toBeInTheDocument();
-    });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("checkbox", { name: "Buy milk" })).not.toBeChecked();
+    expect(apiMock.toggleTodo).toHaveBeenCalledTimes(2);
   });
 
-  it("loads shareable users when the share modal opens", async () => {
-    render(<TodoList />);
+  it("deletes to the K6 trash at once and Undo restores through the API", async () => {
+    const user = userEvent.setup();
+    apiMock.restoreItem.mockResolvedValue({});
+    renderList();
+    await openMenu(user, "Buy milk");
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
 
-    await waitFor(() =>
-      expect(screen.getByText("Buy milk")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /share task/i }));
-    });
-
-    await waitFor(() => {
-      expect(apiMock.getShareableUsers).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1, perPage: 50 }),
-      );
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument();
-      expect(screen.getByText("Bob Jones")).toBeInTheDocument();
-    });
+    await waitFor(() => expect(apiMock.deleteTodo).toHaveBeenCalledWith(1));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(apiMock.restoreItem).toHaveBeenCalledWith("/dashboard/todos", 1);
+    expect(await screen.findByRole("checkbox", { name: "Buy milk" })).toBeInTheDocument();
   });
 
-  it("calls api.shareTodo and closes the modal on confirm", async () => {
-    render(<TodoList />);
+  it("reports when the task cannot be restored", async () => {
+    const user = userEvent.setup();
+    apiMock.restoreItem.mockRejectedValue(new ApiError({ status: 404, message: "Not found" }));
+    renderList();
+    await openMenu(user, "Buy milk");
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
 
-    await waitFor(() =>
-      expect(screen.getByText("Buy milk")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /share task/i }));
-    });
-
-    await waitFor(() =>
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument(),
-    );
-
-    // select Alice
-    const aliceRadio = screen.getAllByRole("radio")[0];
-    await act(async () => {
-      fireEvent.click(aliceRadio);
-    });
-
-    // confirm share
-    const confirmBtn = screen.getByRole("button", { name: /^udostępnij$/i });
-    await act(async () => {
-      fireEvent.click(confirmBtn);
-    });
-
-    await waitFor(() => {
-      expect(apiMock.shareTodo).toHaveBeenCalledWith(1, "user-alice");
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText("Couldn't restore the task.")).toBeInTheDocument();
   });
 
-  it("closes the modal without calling shareTodo when cancel is clicked", async () => {
-    render(<TodoList />);
+  it("shows share only for my tasks and shares through the dialog", async () => {
+    const user = userEvent.setup();
+    apiMock.shareTodo.mockResolvedValue({});
+    renderList();
+    await openMenu(user, "Call doctor");
+    expect(screen.queryByRole("menuitem", { name: "Share task" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(screen.getByText("Buy milk")).toBeInTheDocument(),
-    );
+    await openMenu(user, "Buy milk");
+    await user.click(screen.getByRole("menuitem", { name: "Share task" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByText("Alice Smith"));
+    await user.click(within(dialog).getByRole("button", { name: /^share$/i }));
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /share task/i }));
-    });
-
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
-
-    const cancelBtn = screen.getByRole("button", { name: /anuluj/i });
-    await act(async () => {
-      fireEvent.click(cancelBtn);
-    });
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(apiMock.shareTodo).not.toHaveBeenCalled();
+    await waitFor(() => expect(apiMock.shareTodo).toHaveBeenCalledWith(1, "user-alice"));
   });
 
-  it("does not show add-form by default; shows it after clicking + button", async () => {
-    render(<TodoList />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Buy milk")).toBeInTheDocument(),
-    );
-
-    expect(screen.queryByPlaceholderText(/task/i)).not.toBeInTheDocument();
-
-    const addBtn = screen.getByRole("button", { name: /add task/i });
-    fireEvent.click(addBtn);
-
-    expect(
-      screen.getByRole("button", { name: /add task/i }),
-    ).toBeInTheDocument();
+  it("is read-only without todos.manage", async () => {
+    authMock.permissions = ["todos.view"];
+    renderList();
+    expect(await screen.findByRole("checkbox", { name: "Buy milk" })).toBeDisabled();
+    expect(screen.queryByLabelText("What needs doing?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add task" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
   });
 });

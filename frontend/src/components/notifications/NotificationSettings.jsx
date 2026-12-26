@@ -1,255 +1,180 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../../api/api";
-import "../auth/auth.css";
+import { useTranslation } from "../../context/TranslationContext";
+import { sanitizeRichText } from "../../utils/sanitizeRichText";
+import { EmptyState, ErrorState, Field, Input, ListSkeleton, Select, Switch, Textarea, useConfirm } from "../ui";
+import { SettingsDirtyBar, YesNo, useSettingsDirty, useSettingsMutation } from "../settings/settingsKit";
 
-const EMPTY_TEMPLATE = {
-  key: "",
-  channels: {
-    inbox: { enabled: false, title: "", body: "" },
-    email: { enabled: false, title: "", body: "" },
-    push: { enabled: false, title: "", body: "" },
-  },
-};
+const CHANNELS = ["inbox", "email", "push"];
+const EMPTY_CHANNEL = { enabled: false, title: "", body: "" };
 
 const TEMPLATE_NAMES = {
-  "request-access": "Prośba o dostęp",
-  "resource-shared-note": "Udostępnienie notatki",
-  "resource-shared-todo": "Udostępnienie zadania",
-  "resource-shared-shopping-list": "Udostępnienie listy zakupów",
-  "resource-shared-event": "Udostępnienie wydarzenia",
-  "user-invited": "Zaproszenie użytkownika",
+  "request-access": ["settings.templates.requestAccess", "Access request"],
+  "resource-shared-note": ["settings.templates.sharedNote", "Note shared"],
+  "resource-shared-todo": ["settings.templates.sharedTodo", "Task shared"],
+  "resource-shared-shopping-list": ["settings.templates.sharedShopping", "Shopping list shared"],
+  "resource-shared-event": ["settings.templates.sharedEvent", "Event shared"],
+  "user-invited": ["settings.templates.userInvited", "User invitation"],
 };
 
-function getTemplateDisplayName(templateKey) {
-  if (TEMPLATE_NAMES[templateKey]) {
-    return TEMPLATE_NAMES[templateKey];
-  }
-
-  return templateKey
+function templateName(t, key) {
+  const known = TEMPLATE_NAMES[key];
+  if (known) return t(known[0], known[1]);
+  return key
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 }
 
-export default function NotificationSettings() {
-  const [templates, setTemplates] = useState([]);
-  const [openTemplateKey, setOpenTemplateKey] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+const channelOf = (template, channel) => ({ ...EMPTY_CHANNEL, ...(template?.channels?.[channel] ?? {}) });
 
-  useEffect(() => {
+function toPayload(template) {
+  const payload = {};
+  CHANNELS.forEach((channel) => {
+    const value = channelOf(template, channel);
+    payload[`${channel}Enabled`] = Boolean(value.enabled);
+    payload[`${channel}Title`] = value.title ?? "";
+    payload[`${channel}Body`] = value.body ?? "";
+  });
+  return payload;
+}
+
+/** Rendered preview of a message body: HTML bodies are sanitized, plain text keeps line breaks. */
+function BodyPreview({ body }) {
+  if (!body) return <span>—</span>;
+  if (/<[a-z][\s\S]*>/i.test(body)) {
+    return <div className="template-preview__html" dangerouslySetInnerHTML={{ __html: sanitizeRichText(body) }} />;
+  }
+  return <p className="template-preview__text">{body}</p>;
+}
+
+/**
+ * Message templates (inbox / e-mail / push) per notification type. With
+ * readOnly the selected template is shown as a rendered preview, no editor.
+ */
+export default function NotificationSettings({ readOnly = false }) {
+  const { t } = useTranslation();
+  const mutate = useSettingsMutation();
+  const [confirmDialog, confirm] = useConfirm();
+  const [state, setState] = useState({ loading: true, error: null, items: [] });
+  const [selectedKey, setSelectedKey] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(() => {
+    setState((s) => ({ ...s, loading: true, error: null }));
     api
       .getNotificationTemplates()
-      .then((data) => {
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setTemplates(items);
-      })
-      .catch((err) =>
-        setError(err.message || "Failed to load notification templates."),
-      )
-      .finally(() => setLoading(false));
+      .then((data) => setState({ loading: false, error: null, items: Array.isArray(data?.items) ? data.items : [] }))
+      .catch((error) => setState((s) => ({ ...s, loading: false, error })));
   }, []);
 
-  function setChannel(templateKey, channel, field, value) {
-    setTemplates((prev) =>
-      prev.map((template) => {
-        if (template.key !== templateKey) {
-          return template;
-        }
+  useEffect(() => {
+    load();
+  }, [load]);
 
-        return {
-          ...template,
-          channels: {
-            ...template.channels,
-            [channel]: {
-              ...template.channels[channel],
-              [field]: value,
-            },
-          },
-        };
-      }),
-    );
-  }
+  const template = state.items.find((item) => item.key === selectedKey) ?? state.items[0] ?? null;
+  const current = draft ?? template;
+  const dirty = useMemo(
+    () => Boolean(draft && template) && JSON.stringify(toPayload(draft)) !== JSON.stringify(toPayload(template)),
+    [draft, template],
+  );
+  useSettingsDirty(dirty);
 
-  async function saveTemplate(templateKey) {
+  const select = async (key) => {
+    if (dirty) {
+      const ok = await confirm({ title: t("settings.discardTitle", "Discard unsaved changes?"), confirmLabel: t("settings.discard", "Discard changes") });
+      if (!ok) return;
+    }
+    setDraft(null);
+    setSelectedKey(key);
+  };
+
+  const setChannel = (channel, field, value) =>
+    setDraft((prev) => {
+      const base = prev ?? template;
+      return { ...base, channels: { ...base.channels, [channel]: { ...channelOf(base, channel), [field]: value } } };
+    });
+
+  const save = async () => {
     setSaving(true);
-    setSavingKey(templateKey);
-    setError("");
-    setSuccess("");
-
     try {
-      const template = templates.find((item) => item.key === templateKey);
-      if (!template) {
-        throw new Error("Notification template not found.");
-      }
-
-      const payload = {
-        inboxEnabled: !!template.channels.inbox.enabled,
-        inboxTitle: template.channels.inbox.title,
-        inboxBody: template.channels.inbox.body,
-        emailEnabled: !!template.channels.email.enabled,
-        emailTitle: template.channels.email.title,
-        emailBody: template.channels.email.body,
-        pushEnabled: !!template.channels.push.enabled,
-        pushTitle: template.channels.push.title,
-        pushBody: template.channels.push.body,
-      };
-
-      const data = await api.updateNotificationTemplate(template.key, payload);
-      if (data?.key) {
-        setTemplates((prev) =>
-          prev.map((item) => (item.key === data.key ? data : item)),
-        );
-      }
-      setSuccess("Notification template updated.");
-    } catch (err) {
-      setError(err.message || "Failed to save template.");
+      const data = await mutate(() => api.updateNotificationTemplate(draft.key, toPayload(draft)), {
+        successMessage: t("settings.saved", "Settings saved."),
+      });
+      const next = data?.key ? data : draft;
+      setState((s) => ({ ...s, items: s.items.map((item) => (item.key === next.key ? next : item)) }));
+      setDraft(null);
+    } catch {
+      // toast shown by useSettingsMutation
     } finally {
       setSaving(false);
-      setSavingKey("");
     }
+  };
+
+  if (state.loading) return <ListSkeleton rows={4} />;
+  if (state.error) return <ErrorState error={state.error} onRetry={load} />;
+  if (!template) {
+    return <EmptyState variant="compact" title={t("settings.templates.empty", "No custom templates – defaults are used.")} />;
   }
 
-  if (loading) {
-    return (
-      <div className="notification-settings-inner">
-        <p style={{ color: "#64748b", fontSize: "0.9rem" }}>
-          Ładowanie ustawień powiadomień...
-        </p>
-      </div>
-    );
-  }
+  const channelLabel = (channel) => t(`settings.channel.${channel}`, { inbox: "Inbox", email: "E-mail", push: "Push" }[channel]);
 
   return (
-    <div className="notification-settings-inner">
-      <p style={{ fontSize: "0.85rem", color: "#64748b", marginBottom: 16 }}>
-        Konfiguracja wielu typów notyfikacji i kanałów wysyłki.
-      </p>
+    <div className="template-settings">
+      {confirmDialog}
+      <Field label={t("settings.templates.select", "Template")} className="template-settings__select">
+        <Select value={template.key} onChange={(e) => select(e.target.value)}>
+          {state.items.map((item) => (
+            <option key={item.key} value={item.key}>
+              {templateName(t, item.key)}
+            </option>
+          ))}
+        </Select>
+      </Field>
 
-      {error && <div className="auth-error">{error}</div>}
-      {success && <div className="auth-success">{success}</div>}
-
-      {templates.length === 0 && (
-        <p style={{ color: "#64748b", fontSize: "0.9rem" }}>
-          Brak skonfigurowanych templatek powiadomień.
-        </p>
-      )}
-
-      {templates.map((template) => {
-        const isOpen = openTemplateKey === template.key;
-
-        return (
-          <section
-            key={template.key}
-            className={`notification-template-section ${isOpen ? "open" : ""}`}
-          >
-            <button
-              type="button"
-              className="notification-template-toggle"
-              aria-expanded={isOpen}
-              onClick={() =>
-                setOpenTemplateKey((prev) =>
-                  prev === template.key ? null : template.key,
-                )
-              }
-            >
-              <h3 className="notification-template-title">
-                {getTemplateDisplayName(template.key)}
+      <div className="template-settings__channels">
+        {CHANNELS.map((channel) => {
+          const value = channelOf(current, channel);
+          return (
+            <section key={channel} className="template-channel" aria-labelledby={`template-channel-${channel}`}>
+              <h3 id={`template-channel-${channel}`} className="template-channel__title">
+                {channelLabel(channel)}
               </h3>
-              <span className="notification-template-arrow" aria-hidden="true">
-                ▾
-              </span>
-            </button>
-
-            {isOpen && (
-              <>
-                <div className="notification-template-grid">
-                  {[
-                    ["inbox", "Inbox"],
-                    ["email", "Email"],
-                    ["push", "Push"],
-                  ].map(([channelKey, label]) => {
-                    const channel =
-                      template.channels?.[channelKey] ||
-                      EMPTY_TEMPLATE.channels[channelKey];
-
-                    return (
-                      <article
-                        className="auth-access-card"
-                        key={`${template.key}-${channelKey}`}
-                      >
-                        <h3>{label}</h3>
-                        <label className="auth-checkbox-row">
-                          <input
-                            type="checkbox"
-                            checked={!!channel.enabled}
-                            onChange={(e) =>
-                              setChannel(
-                                template.key,
-                                channelKey,
-                                "enabled",
-                                e.target.checked,
-                              )
-                            }
-                          />
-                          <span>Enabled</span>
-                        </label>
-
-                        <div className="form-group auth-form-dark-text">
-                          <label>Title</label>
-                          <input
-                            type="text"
-                            value={channel.title ?? ""}
-                            onChange={(e) =>
-                              setChannel(
-                                template.key,
-                                channelKey,
-                                "title",
-                                e.target.value,
-                              )
-                            }
-                          />
-                        </div>
-
-                        <div className="form-group auth-form-dark-text">
-                          <label>Body</label>
-                          <textarea
-                            className="auth-textarea"
-                            value={channel.body ?? ""}
-                            onChange={(e) =>
-                              setChannel(
-                                template.key,
-                                channelKey,
-                                "body",
-                                e.target.value,
-                              )
-                            }
-                          />
-                        </div>
-                      </article>
-                    );
-                  })}
+              {readOnly ? (
+                <dl className="template-preview">
+                  <dt>{t("settings.templates.enabled", "Enabled")}</dt>
+                  <dd>
+                    <YesNo value={Boolean(value.enabled)} />
+                  </dd>
+                  <dt>{t("settings.templates.subject", "Subject")}</dt>
+                  <dd>{value.title || "—"}</dd>
+                  <dt>{t("settings.templates.body", "Message")}</dt>
+                  <dd>
+                    <BodyPreview body={value.body} />
+                  </dd>
+                </dl>
+              ) : (
+                <div className="settings-form">
+                  <Switch
+                    label={t("settings.templates.enabledFor", "Send via {channel}", { channel: channelLabel(channel) })}
+                    checked={Boolean(value.enabled)}
+                    onChange={(e) => setChannel(channel, "enabled", e.target.checked)}
+                  />
+                  <Field label={t("settings.templates.subject", "Subject")}>
+                    <Input value={value.title ?? ""} onChange={(e) => setChannel(channel, "title", e.target.value)} />
+                  </Field>
+                  <Field label={t("settings.templates.body", "Message")}>
+                    <Textarea rows={4} value={value.body ?? ""} onChange={(e) => setChannel(channel, "body", e.target.value)} />
+                  </Field>
                 </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
 
-                <div className="notification-template-actions">
-                  <button
-                    className="auth-btn auth-btn-dark"
-                    disabled={saving && savingKey === template.key}
-                    onClick={() => saveTemplate(template.key)}
-                  >
-                    {saving && savingKey === template.key
-                      ? "Saving..."
-                      : "Save Template"}
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
-        );
-      })}
+      <SettingsDirtyBar dirty={dirty} saving={saving} onSave={save} onDiscard={() => setDraft(null)} />
     </div>
   );
 }

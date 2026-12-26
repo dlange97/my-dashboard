@@ -1,29 +1,32 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { useTranslation } from "../../context/TranslationContext";
+import { Dialog } from "../ui";
 import EventLocationMap from "./EventLocationMap";
+import { useFullMapHref } from "./fullMapLink";
 
-export default function MapModal({ location, title, onClose }) {
+/** Quick location preview; with map.view it links to the full-page map focused on the event (F8). */
+export default function MapModal({ location, title, eventId, onClose }) {
+  const { t } = useTranslation();
+  const fullMap = useFullMapHref(eventId == null ? null : { id: eventId, location });
   return (
-    <div className="map-overlay" onClick={onClose}>
-      <div className="map-card" onClick={(event) => event.stopPropagation()}>
-        <div className="map-card-header">
-          <h3>📍 {title || "Event Location"}</h3>
-          <button
-            className="map-close-btn"
-            onClick={onClose}
-            aria-label="Close map"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="map-container">
-          <EventLocationMap location={location} title={title} height="100%" />
-        </div>
-
-        {location?.display_name && (
-          <div className="map-location-label">📍 {location.display_name}</div>
-        )}
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title={title || t("events.previewLocation", "Location")}
+      description={location?.display_name}
+      footer={
+        fullMap ? (
+          <Link className="btn btn--secondary btn--md" to={fullMap}>
+            {t("events.openFullMapPage", "Open full map")}
+          </Link>
+        ) : null
+      }
+    >
+      <div className="map-modal__map">
+        <EventLocationMap location={location} title={title} height="100%" />
       </div>
-    </div>
+    </Dialog>
   );
 }

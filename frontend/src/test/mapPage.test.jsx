@@ -7,7 +7,28 @@ import {
   waitFor,
   act,
 } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import MapPage from "../pages/MapPage";
+import { ToastProvider } from "../components/ui";
+import { QueryWrapper } from "./utils/queryClient";
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{location.pathname + location.search}</output>;
+}
+
+function renderPage(url = "/map") {
+  return render(
+    <QueryWrapper>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[url]}>
+          <MapPage />
+          <LocationProbe />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryWrapper>,
+  );
+}
 
 let fullMapLastProps = null;
 let fullMapMountCount = 0;
@@ -23,16 +44,11 @@ const { apiMock, authMock } = vi.hoisted(() => ({
   authMock: {
     hasPermission: vi.fn(),
     isAuthenticated: true,
+    user: { id: "u1", instanceId: "i1" },
   },
 }));
 
-vi.mock("../components/nav/NavBar", () => ({
-  default: () => <div data-testid="navbar" />,
-}));
 
-vi.mock("../components/notifications/InboxSidebar", () => ({
-  default: () => <div data-testid="inbox" />,
-}));
 
 vi.mock("../components/events/MapView", () => ({
   FullMap: (props) => {
@@ -47,19 +63,25 @@ vi.mock("../components/events/MapView", () => ({
     fullMapLastProps = props;
 
     return (
-      <button
-        type="button"
-        onClick={() =>
-          props.onCreateEventAtLocation?.({
-            lat: 52.2297,
-            lon: 21.0122,
-            display_name: "Warszawa",
-            suggestedTitle: "Event: Warszawa",
-          })
-        }
-      >
-        simulate-map-click
-      </button>
+      <>
+        <h1 id="map-page-title" tabIndex={-1}>
+          {props.title}
+        </h1>
+        {props.actions}
+        <button
+          type="button"
+          onClick={() =>
+            props.onCreateEventAtLocation?.({
+              lat: 52.2297,
+              lon: 21.0122,
+              display_name: "Warszawa",
+              suggestedTitle: "Event: Warszawa",
+            })
+          }
+        >
+          simulate-map-click
+        </button>
+      </>
     );
   },
 }));
@@ -118,7 +140,7 @@ describe("MapPage", () => {
   });
 
   it("opens event form when location callback comes from map", async () => {
-    render(<MapPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(fullMapLastProps).not.toBeNull();
@@ -137,7 +159,7 @@ describe("MapPage", () => {
   });
 
   it("opens event form when location callback comes from point action", async () => {
-    render(<MapPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(fullMapLastProps).not.toBeNull();
@@ -162,7 +184,7 @@ describe("MapPage", () => {
   });
 
   it("creates event from map seed location and updates map data", async () => {
-    render(<MapPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(fullMapLastProps).not.toBeNull();
@@ -185,14 +207,14 @@ describe("MapPage", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("1 event(s) on map")).toBeInTheDocument();
+      expect(fullMapLastProps.events).toHaveLength(1);
     });
 
     expect(fullMapLastProps.events).toHaveLength(1);
   });
 
   it("creates event from point seed location and updates map data", async () => {
-    render(<MapPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(fullMapLastProps).not.toBeNull();
@@ -223,24 +245,54 @@ describe("MapPage", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("1 event(s) on map")).toBeInTheDocument();
+      expect(fullMapLastProps.events).toHaveLength(1);
     });
 
     expect(fullMapLastProps.events).toHaveLength(1);
   });
 
   it("resets map by remounting FullMap instance", async () => {
-    render(<MapPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(fullMapMountCount).toBe(1);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset mapy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset map" }));
 
     await waitFor(() => {
       expect(fullMapMountCount).toBe(2);
       expect(fullMapUnmountCount).toBe(1);
     });
+  });
+
+  it("does not grant event or route management to users without those permissions", async () => {
+    authMock.hasPermission.mockImplementation((p) => p === "events.view" || p === "map.view");
+    renderPage();
+    await waitFor(() => expect(fullMapLastProps).not.toBeNull());
+    expect(fullMapLastProps.canManageEvents).toBe(false);
+    expect(fullMapLastProps.canManageRoutes).toBe(false);
+    expect(screen.queryByRole("button", { name: "Add event" })).not.toBeInTheDocument();
+  });
+
+  it("is a full page titled Map with Add event in the panel actions", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 1, name: "Map" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add event" }));
+    expect(screen.getByTestId("event-form-mode")).toHaveTextContent("new");
+  });
+
+  it("passes ?event=<id> to the map as the event to focus", async () => {
+    renderPage("/map?event=42");
+    await waitFor(() => expect(fullMapLastProps?.focusEventId).toBe("42"));
+  });
+
+  it("drops the focused event from the URL and focuses the title on reset", async () => {
+    renderPage("/map?event=42");
+    await waitFor(() => expect(fullMapMountCount).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Reset map" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/map$/));
+    expect(fullMapLastProps.focusEventId).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 });

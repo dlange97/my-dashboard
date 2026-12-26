@@ -1,13 +1,25 @@
 import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useTranslation } from "../context/TranslationContext";
+import AuthLayout from "../components/auth/AuthLayout";
+import PasswordInput from "../components/auth/PasswordInput";
+import Button from "../components/ui/Button";
+import Field from "../components/ui/Field";
+import { Input } from "../components/ui/Input";
+import { CardSkeleton } from "../components/ui/Display";
+import { Alert, EmptyState } from "../components/ui/Feedback";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").trim() || "";
+import api from "../api/api";
+import { rateLimitedMessage } from "../utils/apiErrorMessage";
+import { applyViolations } from "../utils/violations";
 
 export default function CheckoutPage() {
   const { hash } = useParams();
   const navigate = useNavigate();
   const { login } = useAuth();
+  const { t } = useTranslation();
+  const [showPassword, setShowPassword] = useState(false);
 
   const [validating, setValidating] = useState(true);
   const [valid, setValid] = useState(false);
@@ -22,64 +34,59 @@ export default function CheckoutPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState(null);
 
   useEffect(() => {
-    async function validateHash() {
-      try {
-        const res = await fetch(`${API_BASE}/auth/checkout/${hash}/validate`);
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.valid) {
-          setValid(true);
-        } else {
-          setValidationError(
-            data.reason ??
-              "This invite link is invalid or has already been used.",
-          );
-        }
-      } catch {
+    let active = true;
+    api
+      .validateCheckout(hash)
+      .then((data) => {
+        if (!active) return;
+        if (data?.valid) setValid(true);
+        else setValidationError(data?.reason ?? "");
+      })
+      .catch((err) => {
+        if (!active) return;
         setValidationError(
-          "Failed to validate invite link. Is the server running?",
+          err?.status === 0
+            ? t("auth.login.error.network", "Can't reach the server. Try again.")
+            : (err?.body?.reason ?? ""),
         );
-      } finally {
-        setValidating(false);
-      }
-    }
-    validateHash();
-  }, [hash]);
+      })
+      .finally(() => active && setValidating(false));
+    return () => {
+      active = false;
+    };
+  }, [hash, t]);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    setErrors({});
     setLoading(true);
-
     try {
-      const res = await fetch(`${API_BASE}/auth/checkout/${hash}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instanceName,
-          instanceSubdomain,
-          adminEmail,
-          adminPassword,
-          adminFirstName: adminFirstName || undefined,
-          adminLastName: adminLastName || undefined,
-        }),
+      const data = await api.checkout(hash, {
+        instanceName,
+        instanceSubdomain,
+        adminEmail,
+        adminPassword,
+        adminFirstName: adminFirstName || undefined,
+        adminLastName: adminLastName || undefined,
       });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        setError(data.error ?? "Checkout failed. Please try again.");
-        return;
-      }
-
-      setSuccess({
-        subdomain: data.subdomain,
-        token: data.token,
-      });
-    } catch {
-      setError("Network error. Is the server running?");
+      // Web checkout sets the session cookies and returns the new admin
+      // (`user`) and `instanceId` — there is no token in the body.
+      setSuccess({ subdomain: data?.subdomain, instanceId: data?.instanceId ?? null, user: data?.user ?? null });
+    } catch (err) {
+      const general = applyViolations(err, setErrors);
+      setError(
+        general ??
+          (err?.status === 0
+            ? t("auth.login.error.network", "Can't reach the server. Try again.")
+            : err?.status === 429
+              ? rateLimitedMessage(err, t)
+              : err?.message || t("error.generic", "Something went wrong. Please try again.")),
+      );
     } finally {
       setLoading(false);
     }
@@ -87,150 +94,118 @@ export default function CheckoutPage() {
 
   if (validating) {
     return (
-      <div className="checkout-page checkout-loading">
-        <p>Validating invite link…</p>
-      </div>
+      <AuthLayout title={t("auth.checkout.title", "Set up your instance")}>
+        <CardSkeleton lines={4} />
+      </AuthLayout>
     );
   }
 
   if (!valid) {
     return (
-      <div className="checkout-page checkout-invalid">
-        <h1>Invalid Invite</h1>
-        <p>{validationError}</p>
-        <button className="btn btn-primary" onClick={() => navigate("/login")}>
-          Back to Login
-        </button>
-      </div>
+      <AuthLayout>
+        <EmptyState
+          as="h1"
+          title={t("auth.checkout.invalidTitle", "Invalid invite")}
+          body={validationError || t("auth.checkout.invalid", "This invite link is invalid or has already been used.")}
+          action={
+            <Link className="btn btn--primary btn--md" to="/login">
+              {t("state.goToLogin", "Go to sign in")}
+            </Link>
+          }
+        />
+      </AuthLayout>
     );
   }
 
   if (success) {
     return (
-      <div className="checkout-page checkout-success">
-        <h1>&#127881; Instance Created!</h1>
-        <p>
-          Your instance <strong>{success.subdomain}</strong> is ready. You are
-          now logged in as the admin.
-        </p>
-        <button
-          className="btn btn-primary"
+      <AuthLayout title={t("auth.checkout.doneTitle", "Instance created")}>
+        <Alert variant="success" live="polite">
+          {t("auth.checkout.done", "Your instance {name} is ready.", { name: success.subdomain })}
+        </Alert>
+        <Button
+          size="lg"
+          fullWidth
           onClick={() => {
-            // Use the login function so user claims are decoded and stored
-            // properly. The JWT itself is in the httpOnly cookie set by the server.
-            login(success.token);
-            navigate("/");
+            // The session lives in the httpOnly cookie; the profile is loaded
+            // from /auth/me. Without a session, fall back to the login page.
+            login({ user: success.user, instanceId: success.instanceId })
+              .then(() => navigate("/"))
+              .catch(() => navigate("/login"));
           }}
         >
-          Go to Dashboard
-        </button>
-      </div>
+          {t("auth.checkout.open", "Open the dashboard")}
+        </Button>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="checkout-page">
-      <div className="checkout-card">
-        <h1 className="checkout-title">Set Up Your Instance</h1>
-        <p className="checkout-subtitle">
-          Fill in the details below to create your account and instance.
-        </p>
-
-        {error && <div className="checkout-error">{error}</div>}
-
-        <form onSubmit={handleSubmit} className="checkout-form" noValidate>
-          <fieldset>
-            <legend>Instance Details</legend>
-
-            <label htmlFor="instanceName">Instance Name *</label>
-            <input
-              id="instanceName"
-              type="text"
-              value={instanceName}
-              onChange={(e) => setInstanceName(e.target.value)}
-              placeholder="Acme Corp"
-              required
-              disabled={loading}
+    <AuthLayout
+      wide
+      title={t("auth.checkout.title", "Set up your instance")}
+      subtitle={t("auth.checkout.step", "Step {n} of {total}", { n: 1, total: 2 })}
+    >
+      {error && (
+        <Alert variant="error" live="assertive">
+          {error}
+        </Alert>
+      )}
+      <form onSubmit={handleSubmit} className="auth-form-stack" noValidate>
+        <fieldset className="auth-form-stack">
+          <legend className="field__label">{t("auth.checkout.instance", "Instance details")}</legend>
+          <Field label={t("auth.checkout.instanceName", "Instance name")} error={errors.instanceName} required>
+            <Input value={instanceName} onChange={(e) => setInstanceName(e.target.value)} readOnly={loading} />
+          </Field>
+          <Field
+            label={t("auth.checkout.subdomain", "Subdomain")}
+            hint={`${instanceSubdomain || "acme"}.mydashboard.local`}
+            error={errors.instanceSubdomain ?? errors.subdomain}
+            required
+          >
+            <Input
+              value={instanceSubdomain}
+              onChange={(e) => setInstanceSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+              readOnly={loading}
+              maxLength={63}
+              autoCapitalize="none"
             />
-
-            <label htmlFor="instanceSubdomain">Subdomain *</label>
-            <div className="subdomain-input-wrapper">
-              <input
-                id="instanceSubdomain"
-                type="text"
-                value={instanceSubdomain}
-                onChange={(e) =>
-                  setInstanceSubdomain(
-                    e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
-                  )
-                }
-                placeholder="acme"
-                required
-                disabled={loading}
-                maxLength={63}
-              />
-              <span className="subdomain-suffix">.mydashboard.local</span>
-            </div>
-          </fieldset>
-
-          <fieldset>
-            <legend>Admin Account</legend>
-
-            <label htmlFor="adminFirstName">First Name</label>
-            <input
-              id="adminFirstName"
-              type="text"
-              value={adminFirstName}
-              onChange={(e) => setAdminFirstName(e.target.value)}
-              placeholder="Jane"
-              disabled={loading}
-            />
-
-            <label htmlFor="adminLastName">Last Name</label>
-            <input
-              id="adminLastName"
-              type="text"
-              value={adminLastName}
-              onChange={(e) => setAdminLastName(e.target.value)}
-              placeholder="Doe"
-              disabled={loading}
-            />
-
-            <label htmlFor="adminEmail">Email *</label>
-            <input
-              id="adminEmail"
-              type="email"
-              value={adminEmail}
-              onChange={(e) => setAdminEmail(e.target.value)}
-              placeholder="admin@example.com"
-              required
-              disabled={loading}
-            />
-
-            <label htmlFor="adminPassword">
-              Password * (min. 8 characters)
-            </label>
-            <input
-              id="adminPassword"
-              type="password"
+          </Field>
+        </fieldset>
+        <fieldset className="auth-form-stack">
+          <legend className="field__label">{t("auth.checkout.admin", "Admin account")}</legend>
+          <div className="auth-form-row">
+            <Field label={t("auth.request.firstName", "First name")} error={errors.adminFirstName} optional>
+              <Input autoComplete="given-name" value={adminFirstName} onChange={(e) => setAdminFirstName(e.target.value)} readOnly={loading} />
+            </Field>
+            <Field label={t("auth.request.lastName", "Last name")} error={errors.adminLastName} optional>
+              <Input autoComplete="family-name" value={adminLastName} onChange={(e) => setAdminLastName(e.target.value)} readOnly={loading} />
+            </Field>
+          </div>
+          <Field label={t("auth.login.email", "Email")} error={errors.adminEmail} required>
+            <Input type="email" autoComplete="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} readOnly={loading} />
+          </Field>
+          <Field
+            label={t("auth.login.password", "Password")}
+            hint={t("auth.setPassword.rule.length", "At least {n} characters", { n: 8 })}
+            error={errors.adminPassword}
+            required
+          >
+            <PasswordInput
               value={adminPassword}
               onChange={(e) => setAdminPassword(e.target.value)}
-              placeholder="••••••••"
-              required
+              autoComplete="new-password"
               minLength={8}
-              disabled={loading}
+              readOnly={loading}
+              show={showPassword}
+              onToggle={() => setShowPassword((v) => !v)}
             />
-          </fieldset>
-
-          <button
-            type="submit"
-            className="btn btn-primary checkout-submit"
-            disabled={loading}
-          >
-            {loading ? "Creating…" : "Create Instance"}
-          </button>
-        </form>
-      </div>
-    </div>
+          </Field>
+        </fieldset>
+        <Button type="submit" size="lg" fullWidth loading={loading}>
+          {t("auth.checkout.submit", "Create instance")}
+        </Button>
+      </form>
+    </AuthLayout>
   );
 }

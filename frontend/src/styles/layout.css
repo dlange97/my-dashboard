@@ -1,17 +1,4 @@
-.split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  align-items: start;
-}
 
-/* legacy split layout kept for backward compat - shopping/todo pages */
-.split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  align-items: start;
-}
 
 .card-header {
   display: flex;
@@ -23,28 +10,7 @@
   margin-bottom: 4px;
 }
 
-/* Center shopping list view when a list is open */
-.split.list-open {
-  grid-template-columns: 1fr;
-  justify-items: center;
-}
-
-.split.list-open .card {
-  width: 700px;
-  max-width: 94%;
-}
-
-/* ── Mobile Adjustments ───────────────────────────────────── */
-@media (max-width: 700px) {
-  .split {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 480px) {
-  .split {
-    gap: 12px;
-  }
+@media (max-width: 479px) {
 
   .card-header {
     gap: 6px;
@@ -52,8 +18,39 @@
   }
 }
 
-/* ── Page-specific layout helpers ─────────────────────────── */
-.todo-page-main {
-  max-width: 720px;
-  margin: 0 auto;
+/* Shared page helpers (moved from dashboard.css in F2 step 14) */
+.empty-state {
+  text-align: center;
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Shared form layout helpers */
+.form-grid-2 {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 480px) {
+  .form-grid-2 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.form-actions--start {
+  justify-content: flex-start;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }

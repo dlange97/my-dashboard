@@ -1,7 +1,22 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import CalendarPage from "../pages/CalendarPage";
+import { ToastProvider } from "../components/ui";
+import { QueryWrapper } from "./utils/queryClient";
+
+function renderPage() {
+  return render(
+    <QueryWrapper>
+      <ToastProvider>
+        <MemoryRouter initialEntries={["/events/calendar"]}>
+          <CalendarPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryWrapper>,
+  );
+}
 
 const { apiMock, authMock } = vi.hoisted(() => ({
   apiMock: {
@@ -10,7 +25,7 @@ const { apiMock, authMock } = vi.hoisted(() => ({
   },
   authMock: {
     hasPermission: vi.fn(),
-    user: { instanceId: "instance-1" },
+    user: { id: "u1", instanceId: "instance-1" },
   },
 }));
 
@@ -30,13 +45,7 @@ vi.mock("../context/TranslationContext", () => ({
   }),
 }));
 
-vi.mock("../components/nav/NavBar", () => ({
-  default: () => <div data-testid="navbar" />,
-}));
 
-vi.mock("../components/notifications/InboxSidebar", () => ({
-  default: () => <div data-testid="inbox-sidebar" />,
-}));
 
 vi.mock("../components/calendar/AppCalendar", () => ({
   default: (props) => {
@@ -105,7 +114,7 @@ describe("CalendarPage", () => {
   });
 
   it("creates an event after selecting an empty calendar slot", async () => {
-    render(<CalendarPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(apiMock.getEvents).toHaveBeenCalled();
@@ -136,7 +145,7 @@ describe("CalendarPage", () => {
   });
 
   it("opens event form with selected date when a calendar day is clicked", async () => {
-    render(<CalendarPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(appCalendarProps).not.toBeNull();
@@ -150,5 +159,26 @@ describe("CalendarPage", () => {
     expect(screen.getByTestId("seed-start-at").textContent).toContain(
       "2030-01-15",
     );
+  });
+
+  it("shows the new event in the calendar after saving and shows the hint", async () => {
+    renderPage();
+    expect(await screen.findByText("Click a day to add an event.")).toBeInTheDocument();
+    await waitFor(() => expect(appCalendarProps).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "select-calendar-day" }));
+    fireEvent.click(screen.getByRole("button", { name: "save-calendar-event" }));
+    await waitFor(() => expect(screen.getByTestId("calendar-events-count").textContent).toBe("1"));
+    await waitFor(() => expect(screen.queryByTestId("event-form")).not.toBeInTheDocument());
+  });
+
+  it("without events.manage shows no permission text and does not open the form", async () => {
+    authMock.hasPermission.mockImplementation((permission) => permission === "events.view");
+    renderPage();
+    await waitFor(() => expect(appCalendarProps).not.toBeNull());
+    expect(screen.queryByText(/missing permission/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Click a day to add an event.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add event" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "select-calendar-day" }));
+    expect(screen.queryByTestId("event-form")).not.toBeInTheDocument();
   });
 });

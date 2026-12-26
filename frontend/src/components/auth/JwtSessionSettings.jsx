@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
+import { useConfirm } from "../ui/useConfirm";
 import api from "../../api/api";
+import { useSettingsMutation } from "../settings/settingsKit";
 
 const DEFAULT_DAYS = 30;
 
@@ -11,7 +13,9 @@ function toDaysInput(ttlSeconds) {
   return String(Math.max(1, Math.round(ttlSeconds / 86400)));
 }
 
-export default function JwtSessionSettings() {
+export default function JwtSessionSettings({ readOnly = false }) {
+  const mutate = useSettingsMutation();
+  const [confirmDialog, confirm] = useConfirm();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -37,8 +41,8 @@ export default function JwtSessionSettings() {
           return acc;
         }, {}),
       );
-    } catch (err) {
-      setError(err.message || "Nie udało się załadować ustawień JWT.");
+    } catch {
+      // toast shown by useSettingsMutation
     } finally {
       setLoading(false);
     }
@@ -58,14 +62,14 @@ export default function JwtSessionSettings() {
     setSaving(true);
     setError("");
     try {
-      await api.createJwtSessionSetting({
+      await mutate(() => api.createJwtSessionSetting({
         name: newName.trim() || "Default JWT Session",
         ttlDays,
-      });
+      }));
       setNewDays(String(DEFAULT_DAYS));
       await load();
-    } catch (err) {
-      setError(err.message || "Nie udało się utworzyć ustawienia.");
+    } catch {
+      // toast shown by useSettingsMutation
     } finally {
       setSaving(false);
     }
@@ -82,30 +86,34 @@ export default function JwtSessionSettings() {
     setSaving(true);
     setError("");
     try {
-      await api.updateJwtSessionSetting(id, {
+      await mutate(() => api.updateJwtSessionSetting(id, {
         name: (current?.name ?? "").trim() || "Default JWT Session",
         ttlDays,
-      });
+      }));
       await load();
-    } catch (err) {
-      setError(err.message || "Nie udało się zapisać zmian.");
+    } catch {
+      // toast shown by useSettingsMutation
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(id) {
-    if (!window.confirm("Usunąć to ustawienie JWT?")) {
+    const confirmed = await confirm({
+      title: "Usunąć to ustawienie JWT?",
+      confirmLabel: "Usuń ustawienie",
+    });
+    if (!confirmed) {
       return;
     }
 
     setSaving(true);
     setError("");
     try {
-      await api.deleteJwtSessionSetting(id);
+      await mutate(() => api.deleteJwtSessionSetting(id));
       await load();
-    } catch (err) {
-      setError(err.message || "Nie udało się usunąć ustawienia.");
+    } catch {
+      // toast shown by useSettingsMutation
     } finally {
       setSaving(false);
     }
@@ -113,13 +121,14 @@ export default function JwtSessionSettings() {
 
   return (
     <div className="jwt-session-settings">
+      {confirmDialog}
       <div className="jwt-session-header">
-        <h3>Sesja JWT (tylko admin)</h3>
         <p>Zmiana wpływa na nowe tokeny po kolejnym logowaniu użytkownika.</p>
       </div>
 
       {error && <div className="jwt-session-error">{error}</div>}
 
+      {!readOnly && (
       <div className="jwt-session-create">
         <input
           type="text"
@@ -140,6 +149,7 @@ export default function JwtSessionSettings() {
           Dodaj
         </button>
       </div>
+      )}
 
       {loading ? (
         <p className="jwt-session-loading">Ładowanie…</p>
@@ -150,13 +160,13 @@ export default function JwtSessionSettings() {
               <tr>
                 <th>Nazwa</th>
                 <th>Czas sesji (dni)</th>
-                <th>Akcje</th>
+                {!readOnly && <th>Akcje</th>}
               </tr>
             </thead>
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="jwt-session-empty">
+                  <td colSpan={readOnly ? 2 : 3} className="jwt-session-empty">
                     Brak ustawień. Dodaj pierwszą konfigurację.
                   </td>
                 </tr>
@@ -164,8 +174,10 @@ export default function JwtSessionSettings() {
                 items.map((item) => (
                   <tr key={item.id}>
                     <td>
+                      {readOnly ? item.name : (
                       <input
                         type="text"
+                        aria-label="Nazwa ustawienia"
                         value={editById[item.id]?.name ?? ""}
                         onChange={(e) =>
                           setEditById((prev) => ({
@@ -178,10 +190,13 @@ export default function JwtSessionSettings() {
                         }
                         disabled={saving}
                       />
+                      )}
                     </td>
                     <td>
+                      {readOnly ? item.ttlDays : (
                       <input
                         type="number"
+                        aria-label="Czas sesji (dni)"
                         min="1"
                         value={editById[item.id]?.ttlDays ?? ""}
                         onChange={(e) =>
@@ -195,7 +210,9 @@ export default function JwtSessionSettings() {
                         }
                         disabled={saving}
                       />
+                      )}
                     </td>
+                    {!readOnly && (
                     <td className="jwt-session-actions">
                       <button
                         type="button"
@@ -213,6 +230,7 @@ export default function JwtSessionSettings() {
                         Usuń
                       </button>
                     </td>
+                    )}
                   </tr>
                 ))
               )}

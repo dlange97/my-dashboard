@@ -1,76 +1,75 @@
-import React, { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { rateLimitedMessage } from "../utils/apiErrorMessage";
+import { applyViolations } from "../utils/violations";
+import AuthLayout from "../components/auth/AuthLayout";
+import PasswordInput from "../components/auth/PasswordInput";
+import Button from "../components/ui/Button";
+import Field from "../components/ui/Field";
+import { CardSkeleton } from "../components/ui/Display";
+import { Alert, EmptyState } from "../components/ui/Feedback";
 
+const MIN_LENGTH = 8;
+
+/** `/set-password/:token`: activate an invited account. */
 export default function SetPasswordPage() {
   const { token } = useParams();
-  const navigate = useNavigate();
   const { t } = useTranslation();
 
   const [validating, setValidating] = useState(true);
   const [valid, setValid] = useState(false);
   const [email, setEmail] = useState("");
-  const [validationError, setValidationError] = useState("");
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const passwordRef = useRef(null);
+  const confirmRef = useRef(null);
 
   useEffect(() => {
     let active = true;
-    async function validateToken() {
-      try {
-        const data = await api.validateInvite(token);
+    api
+      .validateInvite(token)
+      .then((data) => {
         if (!active) return;
-        if (data?.valid) {
-          setValid(true);
-          setEmail(data.email ?? "");
-        } else {
-          setValidationError(
-            data?.reason ??
-              t(
-                "setPassword.invalid",
-                "This invitation link is invalid or has already been used.",
-              ),
-          );
-        }
-      } catch (err) {
-        if (!active) return;
-        setValidationError(
-          err.message ||
-            t(
-              "setPassword.invalid",
-              "This invitation link is invalid or has already been used.",
-            ),
-        );
-      } finally {
-        if (active) setValidating(false);
-      }
-    }
-    validateToken();
+        setValid(Boolean(data?.valid));
+        setEmail(data?.email ?? "");
+      })
+      .catch(() => active && setValid(false))
+      .finally(() => active && setValidating(false));
     return () => {
       active = false;
     };
-  }, [token, t]);
+  }, [token]);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  const rules = [
+    { id: "length", met: password.length >= MIN_LENGTH, label: t("auth.setPassword.rule.length", "At least {n} characters", { n: MIN_LENGTH }) },
+    { id: "match", met: password.length > 0 && password === confirmPassword, label: t("auth.setPassword.rule.match", "Both passwords match") },
+  ];
+
+  async function handleSubmit(event) {
+    event.preventDefault();
     setError("");
-
-    if (password.length < 8) {
-      setError(
-        t("setPassword.tooShort", "Password must be at least 8 characters."),
-      );
+    const errors = {};
+    if (password.length < MIN_LENGTH) {
+      errors.password = t("auth.setPassword.tooShort", "Password must be at least {n} characters.", { n: MIN_LENGTH });
+    }
+    if (password !== confirmPassword) {
+      errors.confirm = t("auth.setPassword.mismatch", "Passwords do not match.");
+    }
+    setFieldErrors(errors);
+    if (errors.password) {
+      passwordRef.current?.focus();
       return;
     }
-
-    if (password !== confirmPassword) {
-      setError(t("setPassword.mismatch", "Passwords do not match."));
+    if (errors.confirm) {
+      confirmRef.current?.focus();
       return;
     }
 
@@ -79,13 +78,17 @@ export default function SetPasswordPage() {
       await api.acceptInvite(token, password);
       setSuccess(true);
     } catch (err) {
-      setError(
-        err.message ||
-          t(
-            "setPassword.error",
-            "Could not set your password. Please try again.",
-          ),
-      );
+      const general = applyViolations(err, setFieldErrors, { known: ["password"] });
+      if (general === null) {
+        setError(
+          err?.status === 429
+            ? rateLimitedMessage(err, t)
+            : t("error.generic", "Something went wrong. Please try again."),
+        );
+      } else {
+        setError(general);
+        if (general === "") passwordRef.current?.focus();
+      }
     } finally {
       setLoading(false);
     }
@@ -93,87 +96,91 @@ export default function SetPasswordPage() {
 
   if (validating) {
     return (
-      <div className="checkout-page checkout-loading">
-        <p>{t("setPassword.validating", "Validating your invitation…")}</p>
-      </div>
+      <AuthLayout title={t("auth.setPassword.title", "Set password")}>
+        <CardSkeleton lines={4} />
+      </AuthLayout>
     );
   }
 
   if (!valid) {
     return (
-      <div className="checkout-page checkout-invalid">
-        <h1>{t("setPassword.invalidTitle", "Invalid invitation")}</h1>
-        <p>{validationError}</p>
-        <button className="btn btn-primary" onClick={() => navigate("/login")}>
-          {t("setPassword.backToLogin", "Back to login")}
-        </button>
-      </div>
+      <AuthLayout>
+        <EmptyState
+          as="h1"
+          title={t("auth.setPassword.invalidTitle", "Invalid invitation")}
+          body={t(
+            "auth.setPassword.invalid",
+            "The link has expired or was already used. Ask an administrator for a new invitation.",
+          )}
+          action={
+            <Link className="btn btn--primary btn--md" to="/login">
+              {t("state.goToLogin", "Go to sign in")}
+            </Link>
+          }
+        />
+      </AuthLayout>
     );
   }
 
   if (success) {
     return (
-      <div className="checkout-page checkout-success">
-        <h1>{t("setPassword.successTitle", "Password set")}</h1>
-        <p>
-          {t(
-            "setPassword.successBody",
-            "Your password has been set. You can now sign in.",
-          )}
-        </p>
-        <button className="btn btn-primary" onClick={() => navigate("/login")}>
-          {t("setPassword.goToLogin", "Go to login")}
-        </button>
-      </div>
+      <AuthLayout title={t("auth.setPassword.doneTitle", "Password set")}>
+        <Alert variant="success" live="polite">
+          {t("auth.setPassword.done", "Password set. You can sign in now.")}
+        </Alert>
+        <Link className="btn btn--primary btn--lg btn--full" to="/login">
+          {t("auth.login.submit", "Sign in")}
+        </Link>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="checkout-page">
-      <h1>{t("setPassword.title", "Set your password")}</h1>
-      <p>
-        {t(
-          "setPassword.subtitle",
-          "Choose a password to activate your account.",
-        )}
-        {email ? ` (${email})` : ""}
-      </p>
-      <form onSubmit={handleSubmit} className="set-password-form">
-        <label>
-          {t("setPassword.passwordLabel", "Password")}
-          <input
-            type={showPassword ? "text" : "password"}
+    <AuthLayout
+      title={t("auth.setPassword.title", "Set password")}
+      subtitle={email ? t("auth.setPassword.account", "Account: {email}", { email }) : undefined}
+    >
+      {error && (
+        <Alert variant="error" live="assertive">
+          {error}
+        </Alert>
+      )}
+      <form className="auth-form-stack" onSubmit={handleSubmit} noValidate>
+        <Field label={t("auth.setPassword.new", "New password")} error={fieldErrors.password} required>
+          <PasswordInput
+            ref={passwordRef}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"
-            required
+            show={showPassword}
+            onToggle={() => setShowPassword((v) => !v)}
           />
-        </label>
-        <label>
-          {t("setPassword.confirmLabel", "Confirm password")}
-          <input
-            type={showPassword ? "text" : "password"}
+        </Field>
+        <Field label={t("auth.setPassword.repeat", "Repeat password")} error={fieldErrors.confirm} required>
+          <PasswordInput
+            ref={confirmRef}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             autoComplete="new-password"
-            required
+            show={showPassword}
+            onToggle={() => setShowPassword((v) => !v)}
           />
-        </label>
-        <label className="set-password-show">
-          <input
-            type="checkbox"
-            checked={showPassword}
-            onChange={(e) => setShowPassword(e.target.checked)}
-          />
-          {t("setPassword.show", "Show password")}
-        </label>
-        {error ? <p className="error-message">{error}</p> : null}
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading
-            ? t("setPassword.saving", "Saving…")
-            : t("setPassword.submit", "Set password")}
-        </button>
+        </Field>
+        <ul className="password-rules" aria-live="polite">
+          {rules.map((rule) => (
+            <li key={rule.id} className={`password-rules__item${rule.met ? " is-met" : ""}`}>
+              <span aria-hidden="true">{rule.met ? "✓ " : "○ "}</span>
+              {rule.label}
+              <span className="visually-hidden">
+                {rule.met ? ` — ${t("auth.setPassword.ruleMet", "met")}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <Button type="submit" size="lg" fullWidth loading={loading}>
+          {t("auth.setPassword.submit", "Set password")}
+        </Button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

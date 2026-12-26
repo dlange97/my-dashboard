@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 import { format, parse, startOfWeek, getDay } from "date-fns";
-import { enUS, pl } from "date-fns/locale";
+import { enUS } from "date-fns/locale/en-US";
+import { pl } from "date-fns/locale/pl";
 import { useTranslation } from "../../context/TranslationContext";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import "./calendar.css";

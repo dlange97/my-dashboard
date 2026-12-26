@@ -267,3 +267,13 @@ export function SettingsIcon(props) {
     </BaseIcon>
   );
 }
+
+/** Checklists: a list with ticks (UX 1.1, no emoji). */
+export function ChecklistIcon(props) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 7l1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M11 7h9M11 13h9M11 19h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </BaseIcon>
+  );
+}

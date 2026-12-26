@@ -1,63 +1,50 @@
-import React, { useEffect, useState } from "react";
-import NavBar from "../components/nav/NavBar";
-import InboxSidebar from "../components/notifications/InboxSidebar";
+import React, { Suspense, lazy, useState } from "react";
 import EventCalendar from "../components/events/EventCalendar";
-import api from "../api/api";
+import EventForm from "../components/events/EventForm";
+import { EventsSectionHeader } from "../components/events/EventsSection";
+import { CalendarSkeleton, QueryBoundary } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
+import { useEvents } from "../hooks/useEvents";
 import "../components/events/events.css";
 
+const MapModal = lazy(() => import("../components/events/MapModal"));
+
 export default function CalendarPage() {
-  const { hasPermission, user } = useAuth();
+  const { hasPermission } = useAuth();
   const { t } = useTranslation();
-  const canManageEvents = hasPermission("events.manage");
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    // Don't fetch events until user has an instanceId from AuthContext
-    // This prevents requests without X-Instance-Id header on page refresh
-    if (!user?.instanceId) return;
-
-    api
-      .getEvents()
-      .then((data) => setEvents(data ?? []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [user?.instanceId]);
+  const canManage = hasPermission("events.manage");
+  const { query, events, save } = useEvents();
+  const [adding, setAdding] = useState(false);
+  const [mapEvent, setMapEvent] = useState(null);
 
   return (
-    <div className="page-shell">
-      <NavBar />
-      <div className="app-shell-with-inbox">
-        <InboxSidebar />
-        <main className="page-content app-shell-main events-page">
-          <div className="events-page-header">
-            <h1>{t("calendar.pageTitle", "Calendar")}</h1>
-            <span style={{ color: "#64748b", fontSize: "0.9rem" }}>
-              {canManageEvents
-                ? t(
-                    "calendar.clickEmptyToCreate",
-                    "Click empty slot to create event",
-                  )
-                : t(
-                    "events.missingManagePermission",
-                    "Missing permission: events.manage",
-                  )}
-            </span>
-          </div>
+    <div className="events-page">
+      <EventsSectionHeader
+        onAdd={() => setAdding(true)}
+        description={canManage ? t("calendar.hint", "Click a day to add an event.") : null}
+      />
 
-          {loading ? (
-            <p>{t("common.loading", "Loading…")}</p>
-          ) : (
-            <EventCalendar
-              events={events}
-              onEventsChange={setEvents}
-              canManageEvents={canManageEvents}
-            />
-          )}
-        </main>
-      </div>
+      <QueryBoundary query={query} loading={<CalendarSkeleton />} isEmpty={() => false}>
+        {() => <EventCalendar events={events} canManageEvents={canManage} onShowMap={setMapEvent} />}
+      </QueryBoundary>
+
+      {adding && (
+        <EventForm
+          initial={null}
+          onSave={async (payload) => {
+            await save(null, payload);
+            setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      )}
+
+      {mapEvent && (
+        <Suspense fallback={null}>
+          <MapModal location={mapEvent.location} title={mapEvent.title} eventId={mapEvent.id} onClose={() => setMapEvent(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

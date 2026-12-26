@@ -1,49 +1,73 @@
-/* ── IconButton — reusable square icon action button ── */
+/* IconButton — tokens only. Visual 36/44 px, hit area always >= 44 px. */
 .icon-btn {
-  width: 36px;
-  height: 36px;
+  position: relative;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   padding: 0;
   margin: 0;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #475569;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-2);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
-}
-
-.icon-btn svg {
   flex-shrink: 0;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
-.icon-btn:hover {
-  background: #eef2ff;
-  border-color: #818cf8;
-  color: #4338ca;
-  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.15);
+/* Extend the hit area to 44 px without changing the visual size. */
+.icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, var(--touch-target));
+  height: max(100%, var(--touch-target));
+  transform: translate(-50%, -50%);
+}
+
+.icon-btn--md {
+  width: var(--control-h-md);
+  height: var(--control-h-md);
+}
+
+.icon-btn__glyph {
+  display: inline-flex;
 }
 
 .icon-btn:disabled {
-  opacity: 0.45;
-  pointer-events: none;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-.icon-btn:focus-visible {
-  outline: 2px solid #6366f1;
-  outline-offset: 2px;
+.icon-btn--secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
 }
 
-/* ── Variant: danger ── */
-.icon-btn--danger:hover {
-  background: #fef2f2;
-  border-color: #fca5a5;
-  color: #dc2626;
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.12);
+.icon-btn--ghost:hover:not(:disabled),
+.icon-btn--secondary:hover:not(:disabled) {
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+}
+
+.icon-btn--danger {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+}
+
+.icon-btn--danger:hover:not(:disabled) {
+  background: var(--color-danger-subtle);
+  border-color: var(--color-danger);
+  color: var(--color-danger-text);
+}
+
+.icon-btn[aria-pressed="true"] {
+  background: var(--color-primary-subtle);
+  border-color: var(--color-primary);
+  color: var(--color-primary-text);
 }

@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryWrapper } from "./utils/queryClient";
 import EventsSummary from "../components/events/EventsSummary";
 
 const EVENTS = [
@@ -75,6 +76,7 @@ describe("EventsSummary", () => {
       <MemoryRouter>
         <EventsSummary />
       </MemoryRouter>,
+      { wrapper: QueryWrapper },
     );
 
     await waitFor(() => {

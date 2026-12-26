@@ -1,274 +1,268 @@
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  act,
-} from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import ShoppingPage from "../pages/ShoppingPage";
+import { ToastProvider } from "../components/ui";
+import { ApiError } from "../api/api";
+import { QueryWrapper } from "./utils/queryClient";
+import { mockViewport } from "./mocks/matchMedia";
 
-const MY_USER_ID = "user-me";
-const OTHER_USER_ID = "user-other";
-
+const ME = "user-me";
 const LISTS = [
   {
     id: 10,
     name: "Weekly groceries",
     status: "active",
-    ownerId: MY_USER_ID,
+    ownerId: ME,
     sharedWithUserIds: [],
-    products: [{ name: "Bread", qty: 1, bought: false }],
     dueDate: null,
+    products: [
+      { id: 100, name: "Bread", qty: 1, weight: "szt", category: "bakery", bought: false },
+      { id: 101, name: "Milk", qty: 2, weight: "l", category: "dairy", bought: true },
+    ],
   },
-  {
-    id: 11,
-    name: "Party supplies",
-    status: "active",
-    ownerId: OTHER_USER_ID,
-    sharedWithUserIds: [MY_USER_ID],
-    products: [],
-    dueDate: null,
-  },
+  { id: 11, name: "Party supplies", status: "active", ownerId: "user-other", sharedWithUserIds: [ME], dueDate: null, products: [] },
+  { id: 12, name: "Old list", status: "archived", ownerId: ME, sharedWithUserIds: [], dueDate: null, products: [] },
 ];
-
-const USERS = [
-  {
-    id: "user-alice",
-    firstName: "Alice",
-    lastName: "Smith",
-    email: "alice@example.com",
-  },
-  {
-    id: "user-bob",
-    firstName: "Bob",
-    lastName: "Jones",
-    email: "bob@example.com",
-  },
-];
+const USERS = [{ id: "user-alice", firstName: "Alice", lastName: "Smith", email: "alice@example.com" }];
 
 const { apiMock, authMock } = vi.hoisted(() => ({
   apiMock: {
     getLists: vi.fn(),
     createList: vi.fn(),
     updateList: vi.fn(),
+    updateProduct: vi.fn(),
     updateListStatus: vi.fn(),
     deleteList: vi.fn(),
     shareList: vi.fn(),
+    addProduct: vi.fn(),
+    removeProduct: vi.fn(),
+    setProductBought: vi.fn(),
     getShareableUsers: vi.fn(),
   },
-  authMock: {
-    user: { id: "user-me" },
-  },
+  authMock: { permissions: ["shopping.view", "shopping.manage"] },
 }));
 
-vi.mock("../api/api", () => ({ default: apiMock }));
-
+vi.mock("../api/api", async (importOriginal) => ({ ...(await importOriginal()), default: apiMock }));
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => authMock,
-}));
-
-vi.mock("../context/TranslationContext", () => ({
-  useTranslation: () => ({
-    t: (_key, fallback) => fallback ?? _key,
+  useAuth: () => ({
+    user: { id: ME, instanceId: 1 },
+    hasPermission: (p) => authMock.permissions.includes(p),
   }),
 }));
+vi.mock("../context/TranslationContext", () => import("./mocks/i18n"));
 
-vi.mock("../components/nav/NavBar", () => ({
-  default: () => <div data-testid="navbar" />,
-}));
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="location">{pathname + search + hash}</output>;
+}
 
-vi.mock("../components/notifications/InboxSidebar", () => ({
-  default: () => <div data-testid="inbox-sidebar" />,
-}));
-
-vi.mock("../components/ui/share-user-modal.css", () => ({}));
-
-function renderPage() {
+function renderAt(path) {
   return render(
-    <MemoryRouter>
-      <ShoppingPage />
-    </MemoryRouter>,
+    <QueryWrapper>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/shopping/:listId?" element={<ShoppingPage />} />
+          </Routes>
+          <LocationProbe />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryWrapper>,
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  apiMock.getLists.mockResolvedValue([...LISTS]);
+  authMock.permissions = ["shopping.view", "shopping.manage"];
+  mockViewport(1280);
+  apiMock.getLists.mockResolvedValue(structuredClone(LISTS));
   apiMock.getShareableUsers.mockResolvedValue(USERS);
-  apiMock.shareList.mockResolvedValue({
-    ...LISTS[0],
-    sharedWithUserIds: ["user-alice"],
-  });
+});
+afterEach(() => {
+  delete window.matchMedia;
 });
 
-describe("ShoppingLists", () => {
-  it("renders shopping lists fetched from the API", async () => {
-    renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument();
-      expect(screen.getByText("Party supplies")).toBeInTheDocument();
-    });
+describe("ShoppingPage", () => {
+  it("encodes a legacy ?listId= value instead of injecting path, query or hash (N-2)", async () => {
+    renderAt("/shopping?listId=..%2F..%2Fusers%3Fx%3D1%23h");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/shopping/..%2F..%2Fusers%3Fx%3D1%23h"));
+    expect(screen.getByTestId("location").textContent).not.toMatch(/[?#]/);
   });
 
-  it("shows share (👥) button only on lists owned by the current user", async () => {
-    renderPage();
+  it("shows active lists with progress and filters the archive", async () => {
+    const user = userEvent.setup();
+    renderAt("/shopping");
+    const nav = await screen.findByRole("navigation", { name: "Lists" });
+    expect(within(nav).getByRole("link", { name: /Weekly groceries/ })).toHaveTextContent("1/2");
+    expect(within(nav).queryByText("Old list")).not.toBeInTheDocument();
 
-    await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
-    );
-
-    const shareButtons = screen.queryAllByRole("button", {
-      name: /(udostępnij listę|share list)/i,
-    });
-    expect(shareButtons).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /^Archive/ }));
+    expect(within(nav).getByRole("link", { name: /Old list/ })).toBeInTheDocument();
   });
 
-  it("opens the share modal when the 👥 button is clicked in grid view", async () => {
-    renderPage();
-
-    await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
-    );
-
-    const shareBtn = screen.getByRole("button", {
-      name: /(udostępnij listę|share list)/i,
-    });
-    await act(async () => {
-      fireEvent.click(shareBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(
-        screen.getByText(/(udostępnij listę zakupów|share shopping list)/i),
-      ).toBeInTheDocument();
-    });
+  it("opens /shopping/:id directly and marks it current in the index", async () => {
+    renderAt("/shopping/10");
+    expect(await screen.findByRole("heading", { level: 2, name: "Weekly groceries" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Weekly groceries/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Bakery" })).toBeInTheDocument();
   });
 
-  it("loads shareable users when the share modal opens", async () => {
-    renderPage();
-
-    await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: /(udostępnij listę|share list)/i,
-        }),
-      );
-    });
-
-    await waitFor(() => {
-      expect(apiMock.getShareableUsers).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1, perPage: 50 }),
-      );
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument();
-      expect(screen.getByText("Bob Jones")).toBeInTheDocument();
-    });
+  it("shows not found with a way back for an unknown list", async () => {
+    renderAt("/shopping/999");
+    expect(await screen.findByRole("heading", { name: "List not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Back to lists/ })).toHaveAttribute("href", "/shopping");
   });
 
-  it("calls api.shareList and closes the modal on confirm", async () => {
-    renderPage();
+  it("ticks a product off with Space through the K8 endpoint", async () => {
+    const user = userEvent.setup();
+    apiMock.setProductBought.mockResolvedValue({ ...LISTS[0].products[0], bought: true });
+    renderAt("/shopping/10");
 
-    await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
-    );
+    const bread = await screen.findByRole("checkbox", { name: "Bread" });
+    bread.focus();
+    await user.keyboard(" ");
 
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: /(udostępnij listę|share list)/i,
-        }),
-      );
-    });
-
-    await waitFor(() =>
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument(),
-    );
-
-    const aliceRadio = screen.getAllByRole("radio")[0];
-    await act(async () => {
-      fireEvent.click(aliceRadio);
-    });
-
-    const confirmBtn = screen.getByRole("button", {
-      name: /^(udostępnij|share)$/i,
-    });
-    await act(async () => {
-      fireEvent.click(confirmBtn);
-    });
-
-    await waitFor(() => {
-      expect(apiMock.shareList).toHaveBeenCalledWith(10, "user-alice");
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole("checkbox", { name: /Bread/ })).toBeChecked();
+    await waitFor(() => expect(apiMock.setProductBought).toHaveBeenCalledWith(10, 100, true));
+    expect(apiMock.updateList).not.toHaveBeenCalled();
   });
 
-  it("closes the modal without calling shareList when cancel is clicked", async () => {
-    renderPage();
+  it("rolls the checkbox back and offers retry when saving fails", async () => {
+    const user = userEvent.setup();
+    apiMock.setProductBought.mockRejectedValue(new ApiError({ status: 0, message: "offline" }));
+    renderAt("/shopping/10");
 
-    await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: /(udostępnij listę|share list)/i,
-        }),
-      );
-    });
-
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /(anuluj|cancel)/i }));
-    });
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(apiMock.shareList).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("checkbox", { name: "Bread" }));
+    expect(await screen.findByText("Couldn't save changes.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Bread" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("shows Share button in detail view for owned lists", async () => {
-    renderPage();
+  it("lets a viewer without shopping.manage tick products but not edit", async () => {
+    const user = userEvent.setup();
+    authMock.permissions = ["shopping.view"];
+    apiMock.setProductBought.mockResolvedValue({ ...LISTS[0].products[0], bought: true });
+    renderAt("/shopping/10");
 
-    await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
-    );
-
-    // open the list via grid click
-    await act(async () => {
-      fireEvent.click(screen.getByText("Weekly groceries"));
-    });
-
-    await waitFor(() => {
-      // The detail view has a text share button (not icon)
-      expect(
-        screen.getByRole("button", { name: /^(udostępnij|share)$/i }),
-      ).toBeInTheDocument();
-    });
+    await user.click(await screen.findByRole("checkbox", { name: "Bread" }));
+    await waitFor(() => expect(apiMock.setProductBought).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "New list" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Add product" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete Bread" })).not.toBeInTheDocument();
   });
 
-  it("status filter buttons change the visible list counts", async () => {
-    renderPage();
+  it("adds a product and keeps focus in the name field", async () => {
+    const user = userEvent.setup();
+    apiMock.addProduct.mockResolvedValue({ id: 102, name: "Eggs", qty: 1, weight: "szt", category: null, bought: false });
+    renderAt("/shopping/10");
+
+    const name = await screen.findByLabelText("Product name");
+    await user.type(name, "Eggs{Enter}");
+
+    expect(await screen.findByRole("checkbox", { name: "Eggs" })).toBeInTheDocument();
+    expect(apiMock.addProduct).toHaveBeenCalledWith(10, expect.objectContaining({ name: "Eggs", qty: 1 }));
+    expect(name).toHaveValue("");
+    expect(name).toHaveFocus();
+  });
+
+  it("edits one product with PATCH instead of PUT of the whole list", async () => {
+    const user = userEvent.setup();
+    apiMock.updateProduct.mockResolvedValue({ ...LISTS[0].products[0], name: "Rye bread", qty: 3 });
+    renderAt("/shopping/10");
+
+    await user.click(await screen.findByRole("button", { name: "Edit Bread" }));
+    const name = screen.getAllByLabelText("Product name").at(-1); // the inline editor follows the add bar
+    await user.clear(name);
+    await user.type(name, "Rye bread");
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
-      expect(screen.getByText("Weekly groceries")).toBeInTheDocument(),
+      expect(apiMock.updateProduct).toHaveBeenCalledWith(10, 100, expect.objectContaining({ name: "Rye bread" })),
     );
+    expect(apiMock.updateList).not.toHaveBeenCalled();
+    expect(await screen.findByRole("checkbox", { name: "Rye bread" })).toBeInTheDocument();
+  });
 
-    const archivedFilter = screen.getByRole("button", { name: /archived/i });
-    await act(async () => {
-      fireEvent.click(archivedFilter);
-    });
+  it("shows the first violation of a 422 when the product update is rejected", async () => {
+    const user = userEvent.setup();
+    apiMock.updateProduct.mockRejectedValue(
+      Object.assign(new Error("Validation failed"), {
+        status: 422,
+        violations: [{ propertyPath: "qty", message: "Quantity must be positive." }],
+      }),
+    );
+    renderAt("/shopping/10");
+    await user.click(await screen.findByRole("button", { name: "Edit Bread" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Couldn't save changes. Quantity must be positive.")).toBeInTheDocument();
+  });
 
-    // Both lists are active, so archived view should show none
-    expect(screen.queryByText("Weekly groceries")).not.toBeInTheDocument();
-    expect(screen.queryByText("Party supplies")).not.toBeInTheDocument();
+  it("removes a product with Undo and sends DELETE only after the toast closes", async () => {
+    const user = userEvent.setup();
+    apiMock.removeProduct.mockResolvedValue(null);
+    renderAt("/shopping/10");
+
+    await user.click(await screen.findByRole("button", { name: "Delete Bread" }));
+    expect(screen.queryByRole("checkbox", { name: "Bread" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("checkbox", { name: "Bread" })).toBeInTheDocument();
+    expect(apiMock.removeProduct).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Delete Bread" }));
+    const toast = screen.getByText("Deleted “Bread”.").closest(".toast");
+    await user.click(within(toast).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(apiMock.removeProduct).toHaveBeenCalledWith(10, 100));
+  });
+
+  it("archives at once with Undo", async () => {
+    const user = userEvent.setup();
+    apiMock.updateListStatus
+      .mockResolvedValueOnce({ ...LISTS[0], status: "archived" })
+      .mockResolvedValueOnce({ ...LISTS[0], status: "active" });
+    renderAt("/shopping/10");
+
+    await user.click(await screen.findByRole("button", { name: "Actions for list “Weekly groceries”" }));
+    await user.click(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(await screen.findByText("Moved to the archive.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(apiMock.updateListStatus).toHaveBeenLastCalledWith(10, "active"));
+  });
+
+  it("asks before deleting a list and names it", async () => {
+    const user = userEvent.setup();
+    apiMock.deleteList.mockResolvedValue(null);
+    renderAt("/shopping/10");
+
+    await user.click(await screen.findByRole("button", { name: "Actions for list “Weekly groceries”" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete list…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete the list “Weekly groceries”?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete list" }));
+    await waitFor(() => expect(apiMock.deleteList).toHaveBeenCalledWith(10));
+  });
+
+  it("shares only own lists", async () => {
+    const user = userEvent.setup();
+    apiMock.shareList.mockResolvedValue({ ...LISTS[0], sharedWithUserIds: ["user-alice"] });
+    renderAt("/shopping/11");
+    await screen.findByRole("heading", { level: 2, name: "Party supplies" });
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /Weekly groceries/ }));
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByText("Alice Smith"));
+    await user.click(within(dialog).getByRole("button", { name: /^share$/i }));
+    await waitFor(() => expect(apiMock.shareList).toHaveBeenCalledWith(10, "user-alice"));
+  });
+
+  it("on phones shows the index or the detail, not both", async () => {
+    mockViewport(375);
+    renderAt("/shopping/10");
+    expect(await screen.findByRole("heading", { level: 2, name: "Weekly groceries" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Lists" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Back to lists/ })).toHaveAttribute("href", "/shopping");
   });
 });

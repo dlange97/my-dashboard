@@ -1,410 +1,208 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import NavBar from "../components/nav/NavBar";
+import "../styles/dashboard.css";
+import React, { useMemo, useRef, useState } from "react";
 import TodoSummary from "../components/dashboard/TodoSummary";
 import ShoppingSummary from "../components/dashboard/ShoppingSummary";
 import CalendarSummary from "../components/dashboard/CalendarSummary";
 import EventsSummary from "../components/events/EventsSummary";
 import NotesSummary from "../components/dashboard/NotesSummary";
-import InboxSidebar from "../components/notifications/InboxSidebar";
-import { ConfirmModal } from "../components/ui";
-import api from "../api/api";
+import ChecklistsSummary from "../components/checklists/ChecklistsSummary";
+import TileControls from "../components/dashboard/TileControls";
+import { Button, EmptyState, PageHeader, useToast } from "../components/ui";
+import { useMyInstancesQuery } from "../api/queries";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
+import { defaultLayout, useDashboardLayout } from "../hooks/useDashboardLayout";
 
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 1.5;
-
-const TILE_DEFINITIONS = [
-  {
-    id: "todos",
-    permission: "todos.view",
-    render: () => <TodoSummary />,
-  },
-  {
-    id: "shopping",
-    permission: "shopping.view",
-    render: () => <ShoppingSummary />,
-  },
-  {
-    id: "events",
-    permission: "events.view",
-    render: () => <EventsSummary />,
-  },
-  {
-    id: "notes",
-    permission: "dashboard.view",
-    render: () => <NotesSummary />,
-  },
-  {
-    id: "calendar",
-    permission: "events.view",
-    tileClassName: "summary-tile-wide",
-    render: () => <CalendarSummary />,
-  },
+const TILES = [
+  { id: "todos", permission: "todos.view", defaultSize: "S", titleKey: ["todo.title", "To-Do List"], Component: TodoSummary },
+  { id: "shopping", permission: "shopping.view", defaultSize: "S", titleKey: ["shopping.title", "Shopping Lists"], Component: ShoppingSummary },
+  { id: "checklists", permission: "checklists.view", defaultSize: "S", titleKey: ["dashboard.tile.checklists.title", "Checklists in progress"], Component: ChecklistsSummary },
+  { id: "notes", permission: "notes.view", defaultSize: "S", titleKey: ["notes.title", "Notes"], Component: NotesSummary },
+  { id: "events", permission: "events.view", defaultSize: "M", titleKey: ["dashboard.tile.events.title", "Upcoming events"], Component: EventsSummary },
+  { id: "calendar", permission: "events.view", defaultSize: "M", titleKey: ["dashboard.calendarTitle", "Calendar"], Component: CalendarSummary },
 ];
 
-const DEFAULT_ORDER = TILE_DEFINITIONS.map((tile) => tile.id);
-const DEFAULT_SCALES = Object.fromEntries(
-  TILE_DEFINITIONS.map((tile) => [tile.id, { x: 1, y: 1 }]),
-);
-
-function normalizeOrder(order) {
-  if (!Array.isArray(order)) {
-    return DEFAULT_ORDER;
-  }
-
-  const valid = order.filter((id) => DEFAULT_ORDER.includes(id));
-  const missing = DEFAULT_ORDER.filter((id) => !valid.includes(id));
-
-  return [...valid, ...missing];
-}
-
-function moveTile(order, draggedId, targetId) {
-  if (!draggedId || !targetId || draggedId === targetId) {
-    return order;
-  }
-
-  const draggedIndex = order.indexOf(draggedId);
-  const targetIndex = order.indexOf(targetId);
-
-  if (draggedIndex === -1 || targetIndex === -1) {
-    return order;
-  }
-
-  const next = [...order];
-  const [dragged] = next.splice(draggedIndex, 1);
-  next.splice(targetIndex, 0, dragged);
-
-  return next;
-}
-
-function clampScale(value) {
-  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
-}
-
-function normalizeTileScale(rawScale) {
-  if (typeof rawScale === "number") {
-    const normalized = Number(clampScale(rawScale).toFixed(3));
-    return { x: normalized, y: normalized };
-  }
-
-  if (!rawScale || typeof rawScale !== "object") {
-    return { x: 1, y: 1 };
-  }
-
-  const x = Number(rawScale.x);
-  const y = Number(rawScale.y);
-
-  return {
-    x: Number(clampScale(Number.isNaN(x) ? 1 : x).toFixed(3)),
-    y: Number(clampScale(Number.isNaN(y) ? 1 : y).toFixed(3)),
-  };
-}
-
-function getTileColumnSpan(tile, scaleX) {
-  const baseSpan = tile.tileClassName === "summary-tile-wide" ? 8 : 4;
-  return Math.max(2, Math.min(12, Math.round(baseSpan * scaleX)));
-}
-
-function normalizeDashboardLayout(layout) {
-  const order = normalizeOrder(layout?.order);
-  const scales = { ...DEFAULT_SCALES };
-
-  if (layout && typeof layout === "object" && layout.scales) {
-    for (const [tileId, rawScale] of Object.entries(layout.scales)) {
-      if (!(tileId in scales)) continue;
-      scales[tileId] = normalizeTileScale(rawScale);
-    }
-  }
-
-  return { order, scales };
+function greetingKey(hour) {
+  if (hour < 12) return ["dashboard.greeting.morning", "Good morning, {name}"];
+  if (hour < 18) return ["dashboard.greeting.afternoon", "Good afternoon, {name}"];
+  return ["dashboard.greeting.evening", "Good evening, {name}"];
 }
 
 export default function DashboardPage() {
   const { user, hasPermission } = useAuth();
-  const { t } = useTranslation();
-  const firstName =
-    user?.firstName ??
-    user?.email?.split("@")[0] ??
-    t("dashboard.guest", "there");
-  const initialLayout = normalizeDashboardLayout(user?.dashboardLayout ?? null);
-  const [tileOrder, setTileOrder] = useState(initialLayout.order);
-  const [tileScales, setTileScales] = useState(initialLayout.scales);
-  const [draggedTileId, setDraggedTileId] = useState(null);
-  const [dropTargetTileId, setDropTargetTileId] = useState(null);
-  const [layoutReady, setLayoutReady] = useState(false);
-  const [resizingTileId, setResizingTileId] = useState(null);
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const lastPersistedRef = useRef("");
-  const resizeStartRef = useRef({
-    x: 0,
-    y: 0,
-    scaleX: 1,
-    scaleY: 1,
-    tileId: null,
-  });
-  const resizeFrameRef = useRef(null);
-  const resizeNextRef = useRef(null);
+  const { t, locale } = useTranslation();
+  const toast = useToast();
+  const [customizing, setCustomizing] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [dragged, setDragged] = useState(null);
+  const gridRef = useRef(null);
+  const { layout, move, moveTo, setSize, setHidden, replace } = useDashboardLayout(user, TILES);
+  const instances = useMyInstancesQuery();
+  const instanceName = (Array.isArray(instances.data) ? instances.data : []).find(
+    (instance) => instance.id === user?.instanceId,
+  )?.name;
 
-  const visibleTiles = useMemo(
-    () => TILE_DEFINITIONS.filter((tile) => hasPermission(tile.permission)),
-    [hasPermission],
-  );
+  const allowed = useMemo(() => TILES.filter((tile) => hasPermission(tile.permission)), [hasPermission]);
+  const ordered = layout.order
+    .map((id) => allowed.find((tile) => tile.id === id))
+    .filter(Boolean);
+  const visible = ordered.filter((tile) => !layout.hidden.includes(tile.id));
+  const hiddenTiles = ordered.filter((tile) => layout.hidden.includes(tile.id));
+  const visibleIds = visible.map((tile) => tile.id);
+  const tileTitle = (tile) => t(...tile.titleKey);
 
-  const orderedVisibleTiles = useMemo(() => {
-    const byId = new Map(visibleTiles.map((tile) => [tile.id, tile]));
-    const fromOrder = tileOrder.map((id) => byId.get(id)).filter(Boolean);
-    const present = new Set(fromOrder.map((tile) => tile.id));
-    const missing = visibleTiles.filter((tile) => !present.has(tile.id));
-    return [...fromOrder, ...missing];
-  }, [tileOrder, visibleTiles]);
+  const name = user?.firstName ?? user?.email?.split("@")[0] ?? "";
+  const [gKey, gFallback] = greetingKey(new Date().getHours());
+  const today = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "pl-PL", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date());
 
-  useEffect(() => {
-    let active = true;
-    let normalized = initialLayout;
-
-    api
-      .me()
-      .then((response) => {
-        normalized = normalizeDashboardLayout(
-          response?.user?.dashboardLayout ?? null,
-        );
-        if (!active) return;
-        setTileOrder(normalized.order);
-        setTileScales(normalized.scales);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!active) return;
-        lastPersistedRef.current = JSON.stringify({
-          order: normalized.order,
-          scales: normalized.scales,
-        });
-        setLayoutReady(true);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!layoutReady) {
-      return;
-    }
-
-    const payload = { order: tileOrder, scales: tileScales };
-    const serialized = JSON.stringify(payload);
-
-    if (serialized === lastPersistedRef.current) {
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      api
-        .updateMyDashboardLayout(payload)
-        .then(() => {
-          lastPersistedRef.current = serialized;
-        })
-        .catch(() => {});
-    }, 350);
-
-    return () => clearTimeout(timer);
-  }, [tileOrder, tileScales, layoutReady]);
-
-  const handleDragStart = (tileId) => {
-    setDraggedTileId(tileId);
-    setDropTargetTileId(null);
+  const focusControl = (id, which) => {
+    // After a move React re-orders DOM nodes; keep focus on the moved tile.
+    requestAnimationFrame(() => {
+      const root = gridRef.current;
+      if (!root) return;
+      const target =
+        root.querySelector(`[data-tile-control="${id}-${which}"]:not(:disabled)`) ??
+        root.querySelector(`[data-tile-control="${id}-${which === "up" ? "down" : "up"}"]:not(:disabled)`);
+      target?.focus();
+    });
   };
 
-  const handleDrop = (targetTileId) => {
-    setTileOrder((current) => moveTile(current, draggedTileId, targetTileId));
-    setDraggedTileId(null);
-    setDropTargetTileId(null);
+  const handleMove = (tile, delta) => {
+    const from = visibleIds.indexOf(tile.id);
+    const to = Math.max(0, Math.min(visibleIds.length - 1, from + delta));
+    if (to === from) return;
+    move(tile.id, delta, visibleIds);
+    setAnnouncement(
+      t("dashboard.tile.position", "{tile}: position {position} of {total}", {
+        tile: tileTitle(tile),
+        position: to + 1,
+        total: visibleIds.length,
+      }),
+    );
+    focusControl(tile.id, delta < 0 ? "up" : "down");
   };
 
-  const handleResizeStart = (e, tileId) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDraggedTileId(null);
-    setDropTargetTileId(null);
-    setResizingTileId(tileId);
-    const currentScale = tileScales[tileId] ?? DEFAULT_SCALES[tileId];
-    resizeStartRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      scaleX: currentScale.x,
-      scaleY: currentScale.y,
-      tileId,
-    };
+  const handleHide = (tile, hide) => {
+    setHidden(tile.id, hide);
+    setAnnouncement(
+      hide
+        ? t("dashboard.tile.hidden", "{tile} hidden.", { tile: tileTitle(tile) })
+        : t("dashboard.tile.shown", "{tile} shown.", { tile: tileTitle(tile) }),
+    );
   };
 
-  useEffect(() => {
-    if (!resizingTileId) return;
+  const handleReset = () => {
+    const previous = layout;
+    replace({ ...defaultLayout(TILES), hidden: [] });
+    toast.show({
+      message: t("dashboard.reset.toast", "Default layout restored."),
+      action: { label: t("common.undo", "Undo"), onClick: () => replace(previous) },
+    });
+  };
 
-    const handleMouseMove = (e) => {
-      const { x, y, scaleX, scaleY, tileId } = resizeStartRef.current;
-      const deltaX = e.clientX - x;
-      const deltaY = e.clientY - y;
-      const nextX = Number(clampScale(scaleX + deltaX * 0.00135).toFixed(3));
-      const nextY = Number(clampScale(scaleY + deltaY * 0.0015).toFixed(3));
-
-      resizeNextRef.current = {
-        tileId,
-        scale: { x: nextX, y: nextY },
-      };
-
-      if (resizeFrameRef.current !== null) {
-        return;
-      }
-
-      resizeFrameRef.current = requestAnimationFrame(() => {
-        resizeFrameRef.current = null;
-        const pending = resizeNextRef.current;
-        if (!pending) return;
-
-        setTileScales((current) => {
-          const currentScale =
-            current[pending.tileId] ?? DEFAULT_SCALES[pending.tileId];
-          if (
-            currentScale.x === pending.scale.x &&
-            currentScale.y === pending.scale.y
-          ) {
-            return current;
-          }
-
-          return {
-            ...current,
-            [pending.tileId]: pending.scale,
-          };
-        });
-      });
+  const frameFor = (tile, index) => {
+    if (!customizing) return {};
+    return {
+      dragHandle: (
+        <span className="dash-tile__drag" aria-hidden="true" title={t("dashboard.reorderHint", "Drag to reorder")}>
+          ⠿
+        </span>
+      ),
+      controls: (
+        <TileControls
+          title={tileTitle(tile)}
+          id={tile.id}
+          size={layout.sizes[tile.id]}
+          isFirst={index === 0}
+          isLast={index === visible.length - 1}
+          onMove={(delta) => handleMove(tile, delta)}
+          onSize={(size) => setSize(tile.id, size)}
+          onHide={() => handleHide(tile, true)}
+        />
+      ),
     };
-
-    const handleMouseUp = () => {
-      if (resizeFrameRef.current !== null) {
-        cancelAnimationFrame(resizeFrameRef.current);
-        resizeFrameRef.current = null;
-      }
-      resizeNextRef.current = null;
-      setResizingTileId(null);
-    };
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      if (resizeFrameRef.current !== null) {
-        cancelAnimationFrame(resizeFrameRef.current);
-        resizeFrameRef.current = null;
-      }
-      resizeNextRef.current = null;
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [resizingTileId]);
-
-  const handleResetLayout = () => {
-    setTileOrder(DEFAULT_ORDER);
-    setTileScales(DEFAULT_SCALES);
-    setShowResetConfirm(false);
   };
 
   return (
-    <div className="page-shell">
-      <NavBar />
-      <div className="app-shell-with-inbox">
-        <InboxSidebar />
-        <main className="page-content app-shell-main dashboard-page">
-          <div className="dashboard-header">
-            <div className="dashboard-header-copy">
-              <h1>{t("dashboard.title", "Dashboard")}</h1>
-              <p className="greeting">
-                {t("dashboard.welcomeBack", "Welcome back")}, {firstName}!{" "}
-                {t("dashboard.overview", "Here's your overview.")}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="dashboard-reset-layout-btn"
-              onClick={() => setShowResetConfirm(true)}
-            >
-              {t("dashboard.resetTiles", "Reset tile settings")}
-            </button>
+    <div className="dashboard-page">
+      <PageHeader
+        title={t(gKey, gFallback, { name })}
+        description={[today, instanceName].filter(Boolean).join(" · ")}
+        actions={
+          allowed.length > 0 &&
+          !customizing && (
+            <Button variant="secondary" iconStart="✎" onClick={() => setCustomizing(true)}>
+              {t("dashboard.customize", "Customize layout")}
+            </Button>
+          )
+        }
+      />
+
+      {customizing && (
+        <div className="dash-customize-bar" role="region" aria-label={t("dashboard.customize", "Customize layout")}>
+          <p className="dash-customize-bar__hint">
+            {t("dashboard.customize.hint", "Drag a tile or use the buttons.")}
+          </p>
+          <div className="dash-customize-bar__actions">
+            <Button variant="ghost" onClick={handleReset}>
+              {t("dashboard.customize.reset", "Restore default")}
+            </Button>
+            <Button onClick={() => setCustomizing(false)}>{t("dashboard.customize.done", "Done")}</Button>
           </div>
-          <div className="summary-grid">
-            {orderedVisibleTiles.map((tile) => (
+          {hiddenTiles.length > 0 && (
+            <ul className="dash-hidden-tiles" aria-label={t("dashboard.hiddenTiles", "Hidden tiles")}>
+              {hiddenTiles.map((tile) => (
+                <li key={tile.id}>
+                  <Button size="sm" variant="secondary" iconStart="+" onClick={() => handleHide(tile, false)}>
+                    {t("dashboard.tile.show", "Show {tile}", { tile: tileTitle(tile) })}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {announcement}
+      </p>
+
+      {allowed.length === 0 ? (
+        <EmptyState variant="no-access" />
+      ) : (
+        <div className={`dash-grid${customizing ? " is-customizing" : ""}`} ref={gridRef}>
+          {visible.map((tile, index) => {
+            const { Component } = tile;
+            return (
               <div
                 key={tile.id}
                 data-testid={`dashboard-tile-${tile.id}`}
-                className={`summary-tile tile-span-${getTileColumnSpan(tile, (tileScales[tile.id] ?? DEFAULT_SCALES[tile.id]).x)} ${tile.tileClassName ?? ""}${draggedTileId === tile.id ? " dragging" : ""}${
-                  dropTargetTileId === tile.id ? " drop-target" : ""
-                }${resizingTileId === tile.id ? " resizing" : ""}`}
-                style={{
-                  "--tile-scale-x": (
-                    tileScales[tile.id] ?? DEFAULT_SCALES[tile.id]
-                  ).x,
-                  "--tile-scale-y": (
-                    tileScales[tile.id] ?? DEFAULT_SCALES[tile.id]
-                  ).y,
-                }}
-                draggable={resizingTileId === null}
-                onDragStart={(e) => {
-                  if (resizingTileId !== null) {
-                    e.preventDefault();
-                    return;
-                  }
-                  handleDragStart(tile.id);
-                }}
-                onDragEnd={() => {
-                  setDraggedTileId(null);
-                  setDropTargetTileId(null);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (draggedTileId !== tile.id) {
-                    setDropTargetTileId(tile.id);
-                  }
-                }}
-                onDragLeave={() => {
-                  if (dropTargetTileId === tile.id) {
-                    setDropTargetTileId(null);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleDrop(tile.id);
-                }}
-                title={t("dashboard.reorderHint", "Drag to reorder")}
+                className={`dash-grid__cell dash-grid__cell--${layout.sizes[tile.id]}${
+                  dragged === tile.id ? " is-dragging" : ""
+                }`}
+                draggable={customizing}
+                onDragStart={customizing ? () => setDragged(tile.id) : undefined}
+                onDragEnd={() => setDragged(null)}
+                onDragOver={customizing ? (e) => e.preventDefault() : undefined}
+                onDrop={
+                  customizing
+                    ? (e) => {
+                        e.preventDefault();
+                        moveTo(dragged, tile.id);
+                        setDragged(null);
+                      }
+                    : undefined
+                }
               >
-                <div
-                  data-testid={`dashboard-resize-${tile.id}`}
-                  className="summary-tile-resize-handle"
-                  onMouseDown={(e) => handleResizeStart(e, tile.id)}
-                  onClick={(e) => e.stopPropagation()}
-                  title={t("dashboard.resizeHint", "Drag to resize")}
-                  role="button"
-                  tabIndex={0}
-                />
-                {tile.render()}
+                <Component frame={frameFor(tile, index)} />
               </div>
-            ))}
-          </div>
-        </main>
-      </div>
-
-      {showResetConfirm && (
-        <ConfirmModal
-          title={t("dashboard.resetConfirmTitle", "Reset tile settings?")}
-          message={t(
-            "dashboard.resetConfirmMessage",
-            "This will restore the default tile order and sizes.",
-          )}
-          confirmLabel={t("dashboard.resetConfirmAction", "Reset")}
-          cancelLabel={t("dashboard.resetConfirmCancel", "Cancel")}
-          onConfirm={handleResetLayout}
-          onCancel={() => setShowResetConfirm(false)}
-        />
+            );
+          })}
+        </div>
       )}
     </div>
   );

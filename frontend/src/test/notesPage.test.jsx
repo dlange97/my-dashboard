@@ -1,146 +1,253 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import NotesPage from "../pages/NotesPage";
+import { ToastProvider } from "../components/ui";
+import { ApiError } from "../api/api";
+import { setDraftScope } from "../utils/drafts";
 
-const getNotesMock = vi.fn();
-const createNoteMock = vi.fn();
-const updateNoteMock = vi.fn();
-const deleteNoteMock = vi.fn();
+import { QueryWrapper } from "./utils/queryClient";
+import { mockViewport } from "./mocks/matchMedia";
 
-const editorState = {
-  html: "<p>Updated body</p>",
-  currentColor: "#112233",
-  setContent: vi.fn((content) => {
-    editorState.html = content;
-  }),
-  run: vi.fn(),
-};
+const tiptap = vi.hoisted(() => ({ options: null, html: "", active: new Set(), run: null }));
 
-const editor = {
-  getHTML: vi.fn(() => editorState.html),
-  getAttributes: vi.fn(() => ({ color: editorState.currentColor })),
-  isActive: vi.fn(() => false),
-  commands: {
-    setContent: (...args) => editorState.setContent(...args),
-  },
-  chain: vi.fn(() => ({
-    focus: () => ({
-      toggleBold: () => ({ run: editorState.run }),
-      toggleItalic: () => ({ run: editorState.run }),
-      toggleStrike: () => ({ run: editorState.run }),
-      toggleHeading: () => ({ run: editorState.run }),
-      toggleBlockquote: () => ({ run: editorState.run }),
-      toggleCode: () => ({ run: editorState.run }),
-      toggleCodeBlock: () => ({ run: editorState.run }),
-      toggleBulletList: () => ({ run: editorState.run }),
-      toggleOrderedList: () => ({ run: editorState.run }),
-      setLink: () => ({ run: editorState.run }),
-      insertContent: () => ({ run: editorState.run }),
-      setHorizontalRule: () => ({ run: editorState.run }),
-      setColor: (color) => ({
-        run: () => {
-          editorState.currentColor = color;
-        },
-      }),
-      unsetColor: () => ({ run: editorState.run }),
-    }),
-  })),
-  state: {
-    selection: {
-      empty: true,
+function chain() {
+  const proxy = new Proxy(
+    {},
+    {
+      get: (_target, prop) => (prop === "run" ? () => tiptap.run?.() : () => proxy),
     },
-  },
-};
+  );
+  return proxy;
+}
 
 vi.mock("@tiptap/react", () => ({
-  useEditor: () => editor,
-  EditorContent: ({ className }) => (
-    <div className={className} data-testid="notes-editor" />
-  ),
+  useEditor: (options) => {
+    tiptap.options = options;
+    if (tiptap.html === "") tiptap.html = options.content;
+    return {
+      getHTML: () => tiptap.html,
+      getAttributes: () => ({}),
+      isActive: (type) => tiptap.active.has(type),
+      chain,
+      state: { selection: { empty: true } },
+    };
+  },
+  EditorContent: () => <div data-testid="notes-editor" />,
 }));
-
 vi.mock("@tiptap/starter-kit", () => ({ default: {} }));
 vi.mock("@tiptap/extension-color", () => ({ Color: {} }));
 vi.mock("@tiptap/extension-text-style", () => ({ TextStyle: {} }));
-vi.mock("@tiptap/extension-link", () => ({
-  default: { configure: () => ({}) },
-}));
+vi.mock("@tiptap/extension-link", () => ({ default: { configure: () => ({}) } }));
 
-vi.mock("../components/nav/NavBar", () => ({
-  default: () => <div data-testid="nav-bar" />,
+const { apiMock, authMock } = vi.hoisted(() => ({
+  apiMock: {
+    getNotes: vi.fn(),
+    createNote: vi.fn(),
+    updateNote: vi.fn(),
+    deleteNote: vi.fn(),
+    shareNote: vi.fn(),
+    getTrash: vi.fn(),
+    restoreItem: vi.fn(),
+    getShareableUsers: vi.fn(),
+  },
+  authMock: { permissions: ["notes.view", "notes.manage"] },
 }));
-
-vi.mock("../components/notifications/InboxSidebar", () => ({
-  default: () => <div data-testid="inbox-sidebar" />,
-}));
-
-vi.mock("../context/TranslationContext", () => ({
-  useTranslation: () => ({
-    t: (_key, fallback) => fallback ?? _key,
-  }),
-}));
-
+vi.mock("../api/api", async (importOriginal) => ({ ...(await importOriginal()), default: apiMock }));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
-    user: { id: 1, email: "test@example.com" },
-    hasPermission: () => true,
+    user: { id: 1, instanceId: 1 },
+    hasPermission: (p) => authMock.permissions.includes(p),
   }),
 }));
+vi.mock("../context/TranslationContext", () => import("./mocks/i18n"));
 
-vi.mock("../api/api", () => ({
-  default: {
-    getNotes: (...args) => getNotesMock(...args),
-    createNote: (...args) => createNoteMock(...args),
-    updateNote: (...args) => updateNoteMock(...args),
-    deleteNote: (...args) => deleteNoteMock(...args),
-  },
-}));
+const NOTES = [
+  { id: 10, title: "First note", content: "<p>Initial note</p>", color: "#fef3c7", ownerId: 1, updatedAt: "2026-12-14T10:00:00Z" },
+  { id: 11, title: "Second note", content: "<p>Other</p>", color: "#dbeafe", ownerId: 2, updatedAt: "2026-12-13T10:00:00Z" },
+];
+
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <output data-testid="location">{pathname + search + hash}</output>;
+}
+
+function renderAt(path) {
+  return render(
+    <QueryWrapper>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/notes/:noteId?" element={<NotesPage />} />
+          </Routes>
+          <LocationProbe />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryWrapper>,
+  );
+}
 
 describe("NotesPage", () => {
+  it("encodes a legacy ?noteId= value instead of injecting path, query or hash (N-2)", async () => {
+    renderAt("/notes?noteId=..%2F..%2Fusers%3Fx%3D1%23h");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/notes/..%2F..%2Fusers%3Fx%3D1%23h"));
+    expect(screen.getByTestId("location").textContent).not.toMatch(/[?#]/);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
-    editorState.html = "<p>Initial note</p>";
-    editorState.currentColor = "#112233";
-    getNotesMock.mockResolvedValue([
-      { id: 10, title: "First note", content: "<p>Initial note</p>" },
-    ]);
-    updateNoteMock.mockResolvedValue({
-      id: 10,
-      title: "Renamed note",
-      content: "<p>Updated body</p>",
-    });
+    sessionStorage.clear();
+    setDraftScope(1, 1); // L0W-01: AuthContext sets the session scope of drafts (mocked here)
+    tiptap.html = "";
+    tiptap.active = new Set();
+    authMock.permissions = ["notes.view", "notes.manage"];
+    mockViewport(1280);
+    apiMock.getNotes.mockResolvedValue(structuredClone(NOTES));
+    apiMock.getTrash.mockResolvedValue([]);
+    apiMock.updateNote.mockImplementation(async (id, payload) => ({ id, ...payload }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete window.matchMedia;
   });
 
-  it("loads notes and shows the editor toolbar", async () => {
-    render(<NotesPage />);
-
-    await waitFor(() => {
-      expect(getNotesMock).toHaveBeenCalledTimes(1);
-      expect(screen.getByDisplayValue("First note")).toBeInTheDocument();
-    });
-
-    expect(screen.getByTestId("notes-editor")).toBeInTheDocument();
-    expect(screen.getByTitle("Bold")).toBeInTheDocument();
-    expect(screen.getByTitle("Kolor tekstu")).toBeInTheDocument();
-    expect(editorState.setContent).toHaveBeenCalledWith("<p>Initial note</p>");
+  it("lists notes as links and opens the newest one on wide screens", async () => {
+    renderAt("/notes");
+    expect(await screen.findByDisplayValue("First note")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Notes" });
+    expect(within(nav).getByRole("link", { name: /First note/ })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: /Second note, Blue/ })).toHaveAttribute("href", "/notes/11");
   });
 
-  it("saves edited title and current editor HTML on mouse leave", async () => {
-    render(<NotesPage />);
+  it("never deletes with one click: the menu asks for confirmation with the title (P0)", async () => {
+    const user = userEvent.setup();
+    apiMock.deleteNote.mockResolvedValue(null);
+    renderAt("/notes/10");
+    await screen.findByDisplayValue("First note");
 
-    const titleInput = await screen.findByDisplayValue("First note");
-    fireEvent.change(titleInput, { target: { value: "Renamed note" } });
+    await user.click(screen.getByRole("link", { name: /First note/ }));
+    expect(apiMock.deleteNote).not.toHaveBeenCalled();
 
-    editorState.html = "<p>Updated body</p>";
-    fireEvent.mouseLeave(titleInput.closest(".notes-editor-wrap"));
+    await user.click(screen.getByRole("button", { name: "Note actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete note…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete note “First note”?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(apiMock.deleteNote).not.toHaveBeenCalled();
 
-    await waitFor(() => {
-      expect(updateNoteMock).toHaveBeenCalledWith(10, {
-        title: "Renamed note",
-        content: "<p>Updated body</p>",
+    await user.click(screen.getByRole("button", { name: "Note actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete note…" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete note" }));
+
+    // K6: the note goes to the trash at once; Undo restores it.
+    await waitFor(() => expect(apiMock.deleteNote).toHaveBeenCalledWith(10));
+    apiMock.restoreItem.mockResolvedValue({});
+    const toast = (await screen.findByText("Moved “First note” to the trash for 30 days.")).closest(".toast");
+    await user.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(apiMock.restoreItem).toHaveBeenCalledWith("/dashboard/notes", 10));
+  });
+
+  it("autosaves 1 s after typing stops and announces the status", async () => {
+    const user = userEvent.setup();
+    renderAt("/notes/10");
+    const title = await screen.findByDisplayValue("First note");
+    await user.clear(title);
+    await user.type(title, "Renamed");
+    tiptap.html = "<p>Updated body</p>";
+    act(() => tiptap.options.onUpdate());
+
+    expect(apiMock.updateNote).not.toHaveBeenCalled();
+    await waitFor(
+      () =>
+        expect(apiMock.updateNote).toHaveBeenCalledWith(10, {
+          title: "Renamed",
+          content: "<p>Updated body</p>",
+          color: "#fef3c7",
+        }),
+      { timeout: 2500 },
+    );
+    expect(await screen.findByText(/^Saved · /)).toBeInTheDocument();
+    expect(screen.getByText(/^Saved · /).closest("[aria-live='polite']")).not.toBeNull();
+    expect(apiMock.updateNote).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves on blur and shows 'Not saved – Try again' on failure, then asks before leaving", async () => {
+    const user = userEvent.setup();
+    apiMock.updateNote.mockRejectedValueOnce(new ApiError({ status: 0, message: "offline" }));
+    renderAt("/notes/10");
+    const title = await screen.findByDisplayValue("First note");
+    await user.type(title, "!");
+    await user.tab();
+
+    expect(await screen.findByText(/Not saved/)).toBeInTheDocument();
+    expect(sessionStorage.getItem("mydashboard_draft:1:1|note:10")).toContain("First note!");
+
+    await user.click(screen.getByRole("link", { name: /Second note/ }));
+    const dialog = await screen.findByRole("dialog", { name: "You have unsaved changes" });
+    await user.click(within(dialog).getByRole("button", { name: "Try saving again" }));
+    await waitFor(() => expect(apiMock.updateNote).toHaveBeenLastCalledWith(10, expect.objectContaining({ title: "First note!" })));
+    expect(await screen.findByDisplayValue("Second note")).toBeInTheDocument();
+  });
+
+  it("restores a draft kept after a failed save or forced logout", async () => {
+    sessionStorage.setItem(
+      "mydashboard_draft:1:1|note:10",
+      JSON.stringify({
+        title: "Draft title",
+        content: "<p>draft</p>",
         color: "#fef3c7",
-      });
-    });
+        // L0W-02: taken from the version the server still has → no "changed elsewhere" notice
+        base: JSON.stringify(["First note", "<p>Initial note</p>", "#fef3c7"]),
+      }),
+    );
+    renderAt("/notes/10");
+    expect(await screen.findByDisplayValue("Draft title")).toBeInTheDocument();
+    expect(screen.getByText("Restored your unsaved changes.")).toBeInTheDocument();
+    expect(screen.queryByText(/Changed elsewhere/)).not.toBeInTheDocument();
+  });
+
+  it("has an accessible formatting toolbar with aria-pressed and arrow keys", async () => {
+    const user = userEvent.setup();
+    tiptap.active = new Set(["bold"]);
+    renderAt("/notes/10");
+    const toolbar = await screen.findByRole("toolbar", { name: "Formatting" });
+    const bold = within(toolbar).getByRole("button", { name: "Bold" });
+    expect(bold).toHaveAttribute("aria-pressed", "true");
+    expect(within(toolbar).getByRole("button", { name: "Italic" })).toHaveAttribute("aria-pressed", "false");
+    expect(bold).toHaveAttribute("tabindex", "0");
+
+    bold.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(within(toolbar).getByRole("button", { name: "Italic" })).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(within(toolbar).getByLabelText("Text colour")).toHaveFocus();
+  });
+
+  it("creates an empty note at once and focuses its title", async () => {
+    const user = userEvent.setup();
+    apiMock.createNote.mockResolvedValue({ id: 12, title: "Untitled", content: "", color: "#fef3c7", ownerId: 1, updatedAt: "2026-12-15T10:00:00Z" });
+    renderAt("/notes/10");
+    await screen.findByDisplayValue("First note");
+    await user.click(screen.getByRole("button", { name: "New note" }));
+    const title = await screen.findByDisplayValue("Untitled");
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(apiMock.createNote).toHaveBeenCalledWith({ title: "Untitled", content: "", color: "#fef3c7" });
+  });
+
+  it("is read-only without notes.manage", async () => {
+    authMock.permissions = ["notes.view"];
+    renderAt("/notes/10");
+    expect(await screen.findByRole("heading", { level: 2, name: "First note" })).toBeInTheDocument();
+    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New note" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Note actions" })).not.toBeInTheDocument();
+    expect(tiptap.options.editable).toBe(false);
+  });
+
+  it("shows not found for an unknown note", async () => {
+    renderAt("/notes/999");
+    expect(await screen.findByRole("heading", { name: "Note not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /All notes/ })).toHaveAttribute("href", "/notes");
   });
 });

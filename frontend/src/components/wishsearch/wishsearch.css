@@ -5,33 +5,6 @@
   margin: 0 auto;
 }
 
-.wishsearch-header h1 {
-  margin: 0 0 0.25rem;
-  font-size: 1.6rem;
-}
-
-.wishsearch-subtitle {
-  margin: 0 0 0.5rem;
-  color: #64748b;
-  font-size: 0.95rem;
-}
-
-.wishsearch-provider-badge {
-  display: inline-block;
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.wishsearch-loading,
-.wishsearch-empty {
-  color: #64748b;
-  padding: 1rem 0;
-}
-
 /* ─── Topic picker ─────────────────────────────────────────── */
 .wishsearch-topics {
   display: grid;
@@ -46,9 +19,9 @@
   align-items: center;
   gap: 0.4rem;
   padding: 1rem;
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--color-border);
   border-radius: 14px;
-  background: #fff;
+  background: var(--color-surface);
   cursor: pointer;
   transition:
     border-color 0.15s,
@@ -57,12 +30,12 @@
 }
 
 .wishsearch-topic-card:hover {
-  border-color: #c7d2fe;
+  border-color: var(--color-border);
   transform: translateY(-2px);
 }
 
-.wishsearch-topic-card.selected {
-  border-color: #6366f1;
+.wishsearch-topic-card[aria-pressed="true"] {
+  border-color: var(--color-primary);
   box-shadow: 0 4px 14px rgba(99, 102, 241, 0.18);
 }
 
@@ -77,8 +50,8 @@
 
 /* ─── Criteria form ────────────────────────────────────────── */
 .wishsearch-form {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
   border-radius: 14px;
   padding: 1.25rem;
   margin-bottom: 1.5rem;
@@ -96,19 +69,13 @@
   gap: 0.3rem;
 }
 
-.wishsearch-field-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #475569;
-}
-
 .wishsearch-field input,
 .wishsearch-field select {
   padding: 0.5rem 0.65rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   font-size: 0.9rem;
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .wishsearch-controls {
@@ -120,18 +87,6 @@
 
 .wishsearch-limit {
   max-width: 160px;
-}
-
-.wishsearch-submit {
-  height: 40px;
-}
-
-.wishsearch-error {
-  padding: 0.75rem 1rem;
-  border-radius: 10px;
-  background: #fef2f2;
-  color: #b91c1c;
-  margin-bottom: 1rem;
 }
 
 /* ─── Results ──────────────────────────────────────────────── */
@@ -149,10 +104,10 @@
 }
 
 .wishsearch-card {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 1rem 1.1rem;
-  background: #fff;
+  background: var(--color-surface);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
@@ -162,7 +117,7 @@
 }
 
 .wishsearch-card-title a {
-  color: #4338ca;
+  color: var(--color-primary-text);
   text-decoration: none;
 }
 
@@ -180,39 +135,50 @@
 .wishsearch-chip {
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--color-surface-2);
+  color: var(--color-text);
   font-size: 0.78rem;
 }
 
 .wishsearch-chip strong {
-  color: #0f172a;
+  color: var(--color-text);
   text-transform: capitalize;
 }
 
 .wishsearch-card-desc {
   margin: 0.25rem 0 0.5rem;
-  color: #475569;
+  color: var(--color-text-muted);
   font-size: 0.9rem;
 }
 
 .wishsearch-card-source {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: var(--color-text-muted);
 }
 
-/* ─── Settings section ─────────────────────────────────────── */
-.wishsearch-settings-row {
+.wishsearch {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1rem;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
-.wishsearch-settings-info {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: 0.75rem;
-  font-size: 0.85rem;
-  color: #475569;
+ul.wishsearch-chips {
+  list-style: none;
+  padding: 0;
+}
+
+.wishsearch-topic-card:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.wishsearch-limit {
+  margin: 0;
+}
+
+.wishsearch-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 32rem;
 }

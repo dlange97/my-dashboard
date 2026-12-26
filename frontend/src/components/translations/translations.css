@@ -18,9 +18,9 @@
 }
 
 .transl-locale-tab {
-  background: var(--surface-2, #f1f5f9);
-  border: 1px solid var(--border, #e2e8f0);
-  color: var(--text-2, #475569);
+  background: var(--surface-2, var(--color-surface-2));
+  border: 1px solid var(--border, var(--color-border));
+  color: var(--text-2, var(--color-text-2));
   padding: 0.35rem 0.85rem;
   border-radius: 7px;
   font-size: 0.82rem;
@@ -31,24 +31,24 @@
 }
 
 .transl-locale-tab.active {
-  background: var(--accent, #6366f1);
-  border-color: var(--accent, #6366f1);
-  color: #fff;
+  background: var(--accent, var(--color-primary));
+  border-color: var(--accent, var(--color-primary));
+  color: var(--color-on-primary);
 }
 
 .transl-search {
   flex: 1;
   min-width: 160px;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--color-border));
   border-radius: 7px;
   font-size: 0.85rem;
-  background: var(--surface-2, #f8fafc);
+  background: var(--surface-2, var(--color-surface-2));
 }
 
 .transl-add-btn {
-  background: var(--accent, #6366f1);
-  color: #fff;
+  background: var(--accent, var(--color-primary));
+  color: var(--color-on-primary);
   border: none;
   padding: 0.4rem 1rem;
   border-radius: 7px;
@@ -68,15 +68,15 @@
   gap: 0.5rem;
   flex-wrap: wrap;
   padding: 0.75rem;
-  background: var(--surface-2, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--surface-2, var(--color-surface-2));
+  border: 1px solid var(--border, var(--color-border));
   border-radius: 8px;
 }
 
 .transl-add-locale {
   width: 72px;
   padding: 0.4rem;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--color-border));
   border-radius: 6px;
   font-size: 0.85rem;
 }
@@ -85,7 +85,7 @@
   flex: 1;
   min-width: 160px;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--color-border));
   border-radius: 6px;
   font-size: 0.85rem;
   font-family: monospace;
@@ -95,23 +95,23 @@
   flex: 2;
   min-width: 200px;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border, var(--color-border));
   border-radius: 6px;
   font-size: 0.85rem;
 }
 
 /* Error / loading */
 .transl-error {
-  color: #dc2626;
+  color: var(--color-danger);
   font-size: 0.85rem;
   padding: 0.5rem 0.75rem;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  background: var(--color-danger-subtle);
+  border: 1px solid var(--color-danger-subtle);
   border-radius: 7px;
 }
 
 .transl-loading {
-  color: var(--text-2, #64748b);
+  color: var(--text-2, var(--color-text-2));
   font-size: 0.9rem;
   padding: 1rem;
   text-align: center;
@@ -131,19 +131,19 @@
 .transl-table th {
   text-align: left;
   padding: 0.6rem 0.75rem;
-  background: var(--surface-2, #f1f5f9);
-  color: var(--text-2, #475569);
+  background: var(--surface-2, var(--color-surface-2));
+  color: var(--text-2, var(--color-text-2));
   font-weight: 600;
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-bottom: 1px solid var(--border, var(--color-border));
   white-space: nowrap;
 }
 
 .transl-table td {
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--border, #f1f5f9);
+  border-bottom: 1px solid var(--border, var(--color-surface-2));
   vertical-align: middle;
 }
 
@@ -154,7 +154,7 @@
 .transl-key-cell {
   font-family: monospace;
   font-size: 0.82rem;
-  color: var(--text-2, #475569);
+  color: var(--text-2, var(--color-text-2));
   white-space: nowrap;
 }
 
@@ -171,13 +171,13 @@
 }
 
 .transl-value-text:hover {
-  background: var(--surface-2, #f1f5f9);
+  background: var(--surface-2, var(--color-surface-2));
 }
 
 .transl-edit-input {
   width: 100%;
   padding: 0.3rem 0.5rem;
-  border: 1px solid var(--accent, #6366f1);
+  border: 1px solid var(--accent, var(--color-primary));
   border-radius: 5px;
   font-size: 0.875rem;
 }
@@ -202,26 +202,26 @@
 }
 
 .transl-edit-btn {
-  background: var(--surface-2, #f1f5f9);
-  border-color: var(--border, #e2e8f0);
-  color: var(--text, #334155);
+  background: var(--surface-2, var(--color-surface-2));
+  border-color: var(--border, var(--color-border));
+  color: var(--text, var(--color-text));
 }
 
 .transl-save-btn {
-  background: var(--accent, #6366f1);
-  color: #fff;
+  background: var(--accent, var(--color-primary));
+  color: var(--color-on-primary);
 }
 
 .transl-cancel-btn {
   background: transparent;
-  border-color: var(--border, #e2e8f0);
-  color: var(--text-2, #64748b);
+  border-color: var(--border, var(--color-border));
+  color: var(--text-2, var(--color-text-2));
 }
 
 .transl-delete-btn {
   background: transparent;
-  border-color: #fca5a5;
-  color: #dc2626;
+  border-color: var(--color-danger-subtle);
+  color: var(--color-danger);
 }
 
 .transl-edit-btn:hover,
@@ -232,7 +232,7 @@
 }
 
 .transl-empty {
-  color: var(--text-2, #94a3b8);
+  color: var(--text-2, var(--color-text-muted));
   text-align: center;
   padding: 2rem;
   font-size: 0.9rem;
@@ -241,6 +241,6 @@
 .transl-count {
   margin-top: 0.5rem;
   font-size: 0.78rem;
-  color: var(--text-2, #94a3b8);
+  color: var(--text-2, var(--color-text-muted));
   text-align: right;
 }
