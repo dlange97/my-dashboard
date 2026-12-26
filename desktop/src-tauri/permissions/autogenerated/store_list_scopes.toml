@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-store-list-scopes"
+description = "Enables the store_list_scopes command without any pre-configured scope."
+commands.allow = ["store_list_scopes"]
+
+[[permission]]
+identifier = "deny-store-list-scopes"
+description = "Denies the store_list_scopes command without any pre-configured scope."
+commands.deny = ["store_list_scopes"]
