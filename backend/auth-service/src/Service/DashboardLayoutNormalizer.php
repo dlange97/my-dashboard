@@ -37,10 +37,21 @@ final class DashboardLayoutNormalizer
             return false;
         }
 
-        return [
+        $layout = [
             'order'  => array_values(array_unique($normalizedOrder)),
             'scales' => $normalizedScales,
         ];
+
+        // W4: tiles hidden by the user (optional; absent = keep the stored value, see UserProfileService).
+        if (array_key_exists('hidden', $payload)) {
+            $hidden = is_array($payload['hidden']) ? $this->normalizeOrder($payload['hidden']) : false;
+            if ($hidden === false) {
+                return false;
+            }
+            $layout['hidden'] = array_values(array_unique($hidden));
+        }
+
+        return $layout;
     }
 
     /**

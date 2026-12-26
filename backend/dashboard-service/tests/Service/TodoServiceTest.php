@@ -41,7 +41,7 @@ final class TodoServiceTest extends TestCase
             $this->validator,
             $this->actorIdResolver,
             new DateInputParser(),
-            new SharedResourceAccessService(),
+            new SharedResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
             $this->createMock(NotificationGateway::class),
         );
     }
@@ -134,13 +134,15 @@ final class TodoServiceTest extends TestCase
         $this->assertTrue($item->isDone());
     }
 
-    public function testDeleteCallsRepository(): void
+    public function testDeleteMovesToTrash(): void
     {
         $item = $this->makeTodoItem('Task', false, 'owner-1');
 
-        $this->repository->expects($this->once())->method('remove')->with($item, true);
+        $this->repository->expects($this->never())->method('remove');
 
         $this->service->delete($item);
+
+        self::assertTrue($item->isInTrash());
     }
 
     public function testSerializeReturnsExpectedKeys(): void

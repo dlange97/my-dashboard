@@ -8,16 +8,20 @@ use App\Repository\MapPointRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Live\LiveVersionTrait;
+use MyDashboard\Shared\Live\LiveVersionedInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: MapPointRepository::class)]
 #[ORM\Table(name: 'map_point')]
+#[ORM\Index(name: 'idx_map_point_instance', columns: ['instance_id'])]
 #[ORM\Index(columns: ['owner_id'])]
 #[ORM\HasLifecycleCallbacks]
-class MapPoint
+class MapPoint implements LiveVersionedInterface
 {
     use HasInstanceId;
     use TimestampableTrait;
+    use LiveVersionTrait;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

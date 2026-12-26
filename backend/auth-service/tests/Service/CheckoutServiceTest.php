@@ -11,13 +11,11 @@ use App\Repository\InstanceRepository;
 use App\Repository\UserRepository;
 use App\Service\CheckoutService;
 use Doctrine\ORM\EntityManagerInterface;
-use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -28,7 +26,6 @@ final class CheckoutServiceTest extends TestCase
     private InstanceRepository&MockObject $instanceRepository;
     private UserRepository&MockObject $userRepository;
     private EntityManagerInterface&MockObject $em;
-    private JWTTokenManagerInterface&MockObject $jwtManager;
     private UserPasswordHasherInterface&MockObject $passwordHasher;
     private ValidatorInterface&MockObject $validator;
     private CheckoutService $service;
@@ -39,7 +36,6 @@ final class CheckoutServiceTest extends TestCase
         $this->instanceRepository = $this->createMock(InstanceRepository::class);
         $this->userRepository     = $this->createMock(UserRepository::class);
         $this->em                 = $this->createMock(EntityManagerInterface::class);
-        $this->jwtManager         = $this->createMock(JWTTokenManagerInterface::class);
         $this->passwordHasher     = $this->createMock(UserPasswordHasherInterface::class);
         $this->validator          = $this->createMock(ValidatorInterface::class);
 
@@ -48,7 +44,6 @@ final class CheckoutServiceTest extends TestCase
             $this->instanceRepository,
             $this->userRepository,
             $this->em,
-            $this->jwtManager,
             $this->passwordHasher,
             $this->validator,
         );
@@ -74,7 +69,7 @@ final class CheckoutServiceTest extends TestCase
 
     public function testCompleteCheckoutThrowsOnMissingRequiredFields(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('instanceName, instanceSubdomain, adminEmail and adminPassword are required.');
 
         $this->service->completeCheckout(new CheckoutInvite(), []);
@@ -82,7 +77,7 @@ final class CheckoutServiceTest extends TestCase
 
     public function testCompleteCheckoutThrowsOnShortPassword(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Password must be at least 8 characters.');
 
         $this->service->completeCheckout(new CheckoutInvite(), [
@@ -140,7 +135,7 @@ final class CheckoutServiceTest extends TestCase
         $violations = new ConstraintViolationList([$violation]);
         $this->validator->method('validate')->willReturn($violations);
 
-        $this->expectException(UnprocessableEntityHttpException::class);
+        $this->expectException(ValidationFailedException::class);
 
         $this->service->completeCheckout(new CheckoutInvite(), [
             'instanceName'      => 'Acme',
@@ -156,7 +151,6 @@ final class CheckoutServiceTest extends TestCase
         $this->userRepository->method('findOneBy')->willReturn(null);
         $this->passwordHasher->method('hashPassword')->willReturn('hashed_password');
         $this->validator->method('validate')->willReturn(new ConstraintViolationList());
-        $this->jwtManager->method('create')->willReturn('jwt.token.here');
 
         $this->em->expects($this->once())->method('beginTransaction');
         $this->em->expects($this->once())->method('flush');
@@ -174,7 +168,8 @@ final class CheckoutServiceTest extends TestCase
         ]);
 
         $this->assertSame('acme', $result['subdomain']);
-        $this->assertSame('jwt.token.here', $result['token']);
+        $this->assertSame('admin@acme.com', $result['user']->getEmail());
+        $this->assertContains($result['instanceId'], $result['user']->getInstanceIds());
         $this->assertNotEmpty($result['instanceId']);
         $this->assertTrue($invite->isUsed());
     }

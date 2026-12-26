@@ -4,31 +4,40 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Service\SecurityLogService;
-use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
+use App\Entity\User;
+use App\Service\PermissionGuard;
+use MyDashboard\Shared\Controller\AbstractSecurityLogController;
+use MyDashboard\Shared\SecurityLog\SecurityLogService;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
+/** SEC-11: the log is global (all tenants), so only the platform operator (`platform.manage`) reads or clears it. */
+#[AsController]
 #[Route('/auth/admin/security-log', name: 'auth_security_log_')]
-class SecurityLogController extends AbstractController
+final class SecurityLogController extends AbstractSecurityLogController
 {
-    public function __construct(private readonly SecurityLogService $securityLogService)
-    {
+    public function __construct(
+        SecurityLogService $securityLogService,
+        private readonly Security $security,
+        private readonly PermissionGuard $permissionGuard,
+    ) {
+        parent::__construct($securityLogService);
     }
 
-    #[Route('', name: 'index', methods: ['GET'])]
-    public function index(Request $request): JsonResponse
+    protected function serviceName(): string
     {
-        $page    = (int) $request->query->get('page', 1);
-        $perPage = (int) $request->query->get('perPage', 50);
-
-        return $this->json($this->securityLogService->getPaginatedList($page, $perPage, 'auth'));
+        return 'auth';
     }
 
-    #[Route('/clear', name: 'clear', methods: ['DELETE'])]
-    public function clear(): JsonResponse
+    protected function authorize(): void
     {
-        return $this->json(['deleted' => $this->securityLogService->clear()]);
+        $user = $this->security->getUser();
+        if (!$user instanceof User) {
+            throw new AccessDeniedHttpException('Forbidden.');
+        }
+
+        $this->permissionGuard->ensurePlatform($user);
     }
 }

@@ -6,31 +6,60 @@
   "version": "1.0.0",
   "require": {
     "php": ">=8.3",
+    "doctrine/dbal": "^4.2",
     "doctrine/orm": "^3.3",
+    "doctrine/persistence": "^3.4 || ^4.0",
     "lexik/jwt-authentication-bundle": "^3.1",
+    "monolog/monolog": "^3.0",
+    "nelmio/api-doc-bundle": "^5.1",
     "psr/log": "^3.0",
-    "symfony/http-foundation": "^7.2",
-    "symfony/http-kernel": "^7.2",
-    "symfony/rate-limiter": "^7.2",
-    "symfony/validator": "^7.2"
+    "symfony/console": "7.4.*",
+    "symfony/event-dispatcher": "7.4.*",
+    "symfony/http-foundation": "7.4.*",
+    "symfony/http-kernel": "7.4.*",
+    "symfony/rate-limiter": "7.4.*",
+    "symfony/routing": "7.4.*",
+    "symfony/security-core": "7.4.*",
+    "symfony/uid": "7.4.*",
+    "symfony/validator": "7.4.*",
+    "zircote/swagger-php": "^7.0"
   },
   "require-dev": {
     "phpstan/phpstan": "^1.12",
     "phpunit/phpunit": "^11.0",
-    "squizlabs/php_codesniffer": "^3.11"
+    "squizlabs/php_codesniffer": "^3.13",
+    "symfony/messenger": "7.4.*",
+    "symfony/serializer": "7.4.*",
+    "symfony/http-client": "7.4.*"
+  },
+  "suggest": {
+    "symfony/messenger": "Request ID propagation to consumers (RequestIdMiddleware, RequestIdWorkerSubscriber)",
+    "ext-amqp": "AMQP readiness check (Health\\AmqpCheck)",
+    "symfony/http-client": "Share target check against auth-service (Sharing\\ShareTargetVerifier)"
   },
   "autoload": {
     "psr-4": {
       "MyDashboard\\Shared\\": "src/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "MyDashboard\\Shared\\Tests\\": "tests/"
+    }
+  },
   "scripts": {
     "lint:phpcs": "vendor/bin/phpcs --standard=phpcs.xml.dist --warning-severity=0 src",
-    "lint:phpstan": "vendor/bin/phpstan analyse --configuration=phpstan.neon.dist --no-progress",
+    "lint:phpstan": "vendor/bin/phpstan analyse --configuration=phpstan.neon.dist --no-progress --memory-limit=1G",
     "test": "vendor/bin/phpunit",
     "quality": [
       "@lint:phpcs",
-      "@lint:phpstan"
+      "@lint:phpstan",
+      "@test"
     ]
+  },
+  "config": {
+    "platform": {
+      "php": "8.3.0"
+    }
   }
 }

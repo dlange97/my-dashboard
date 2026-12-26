@@ -30,3 +30,10 @@ framework:
       policy: sliding_window
       limit: 3
       interval: "15 minutes"
+
+when@test:
+  framework:
+    # Functional tests send many requests from one IP; limits are covered by unit tests.
+    rate_limiter:
+      api: { policy: no_limit }
+      api_sensitive: { policy: no_limit }

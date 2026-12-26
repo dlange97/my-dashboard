@@ -60,6 +60,40 @@ class TranslationRepository extends ServiceEntityRepository
     }
 
     /**
+     * Keys starting with one of the prefixes only (public catalogue before login).
+     *
+     * @param list<string> $prefixes
+     * @return array<string, string>
+     */
+    public function getFlatMapByLocaleAndPrefixes(string $locale, array $prefixes): array
+    {
+        if ($prefixes === []) {
+            return [];
+        }
+
+        $qb = $this->createQueryBuilder('t')
+            ->select('g.translationKey AS translationKey, t.translationValue')
+            ->join('t.group', 'g')
+            ->where('t.locale = :locale')
+            ->setParameter('locale', $locale)
+            ->orderBy('g.translationKey', 'ASC');
+
+        $or = $qb->expr()->orX();
+        foreach (array_values($prefixes) as $i => $prefix) {
+            $or->add($qb->expr()->like('g.translationKey', ':prefix' . $i));
+            $qb->setParameter('prefix' . $i, addcslashes($prefix, '%_\\') . '%');
+        }
+        $qb->andWhere($or);
+
+        $map = [];
+        foreach ($qb->getQuery()->getArrayResult() as $row) {
+            $map[$row['translationKey']] = $row['translationValue'];
+        }
+
+        return $map;
+    }
+
+    /**
      * @param list<string> $supportedLocales
      * @return list<array<string, mixed>>
      */

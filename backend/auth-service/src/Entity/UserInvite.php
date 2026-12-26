@@ -10,6 +10,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: UserInviteRepository::class)]
 #[ORM\Table(name: 'user_invite')]
+#[ORM\Index(name: 'IDX_user_invite_user_id', columns: ['user_id'])]
+#[ORM\Index(name: 'IDX_user_invite_status', columns: ['status'])]
 class UserInvite
 {
     public const STATUS_PENDING  = 'pending';

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace MyDashboard\Shared\Message;
 
+/**
+ * @deprecated since W3 (contract K5), use AccessRequested. Kept only so the notification worker can
+ *             drain messages already queued by an older auth-service; remove after one release.
+ */
 final class RequestAccessNotificationMessage
 {
     /**

@@ -4,14 +4,30 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Dto\Input\MapPointCreateInput;
+use App\Dto\Input\MapPointUpdateInput;
+use App\Dto\View\MapPointView;
 use App\Entity\MapPoint;
 use App\Service\MapPointService;
+use MyDashboard\Shared\Http\PageRequest;
+use MyDashboard\Shared\OpenApi\InstanceHeader;
+use MyDashboard\Shared\OpenApi\ListResponse;
+use MyDashboard\Shared\OpenApi\PageQuery;
+use MyDashboard\Shared\OpenApi\PerPageQuery;
+use MyDashboard\Shared\OpenApi\ProblemResponse;
+use Nelmio\ApiDocBundle\Attribute\Model;
+use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/events/points', name: 'events_points_')]
+#[OA\Tag(name: 'Map points')]
+#[InstanceHeader]
+#[ProblemResponse(401)]
+#[ProblemResponse(403)]
 final class MapPointController extends AbstractAppController
 {
     public function __construct(private readonly MapPointService $mapPointService)
@@ -19,39 +35,43 @@ final class MapPointController extends AbstractAppController
     }
 
     #[Route('', name: 'index', methods: ['GET'])]
-    public function index(): JsonResponse
+    #[OA\Get(summary: 'Map points of the user')]
+    #[PageQuery]
+    #[PerPageQuery]
+    #[ListResponse(MapPointView::class, 'Map points.')]
+    public function index(Request $request): JsonResponse
     {
-        return $this->json($this->mapPointService->findAllByOwner($this->getOwnerId()));
+        return $this->json(PageRequest::listOrPage($request, $this->mapPointService->findAllByOwner($this->getOwnerId())));
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
-    public function create(Request $request): JsonResponse
+    #[OA\Post(summary: 'Create a map point')]
+    #[OA\Response(response: 201, description: 'Created.', content: new OA\JsonContent(ref: new Model(type: MapPointView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(422)]
+    public function create(#[MapRequestPayload] MapPointCreateInput $input): JsonResponse
     {
-        $data = json_decode($request->getContent(), true) ?? [];
-
-        try {
-            $point = $this->mapPointService->create($this->getOwnerId(), $data);
-
-            return $this->json($point, Response::HTTP_CREATED);
-        } catch (\InvalidArgumentException $exception) {
-            return $this->json(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
-        }
+        return $this->json($this->mapPointService->create($this->getOwnerId(), $input->toArray()), Response::HTTP_CREATED);
     }
 
-    #[Route('/{id}', name: 'update', methods: ['PUT', 'PATCH'])]
-    public function update(Request $request, MapPoint $point): JsonResponse
+    #[Route('/{id:point}', name: 'update', methods: ['PUT', 'PATCH'])]
+    #[OA\Put(summary: 'Update a map point (only sent fields)', description: 'Owner only.')]
+    #[OA\Patch(summary: 'Update a map point (only sent fields)', description: 'Owner only.')]
+    #[OA\Response(response: 200, description: 'Updated.', content: new OA\JsonContent(ref: new Model(type: MapPointView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(404)]
+    #[ProblemResponse(422)]
+    public function update(MapPoint $point, #[MapRequestPayload] MapPointUpdateInput $input = new MapPointUpdateInput()): JsonResponse
     {
         $this->mapPointService->assertOwner($point, $this->getOwnerId());
-        $data = json_decode($request->getContent(), true) ?? [];
 
-        try {
-            return $this->json($this->mapPointService->update($point, $data));
-        } catch (\InvalidArgumentException $exception) {
-            return $this->json(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
-        }
+        return $this->json($this->mapPointService->update($point, $input->toArray()));
     }
 
-    #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
+    #[Route('/{id:point}', name: 'delete', methods: ['DELETE'])]
+    #[OA\Delete(summary: 'Delete a map point', description: 'Owner only.')]
+    #[OA\Response(response: 204, description: 'Deleted.')]
+    #[ProblemResponse(404)]
     public function delete(MapPoint $point): JsonResponse
     {
         $this->mapPointService->assertOwner($point, $this->getOwnerId());

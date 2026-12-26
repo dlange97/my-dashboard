@@ -13,6 +13,7 @@ final class MapPointViewSerializer
     {
         return [
             'id' => $point->getId(),
+            'version' => $point->getVersion(),
             'name' => $point->getName(),
             'description' => $point->getDescription(),
             'lat' => $point->getLat(),

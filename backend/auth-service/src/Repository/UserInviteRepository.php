@@ -33,4 +33,19 @@ class UserInviteRepository extends ServiceEntityRepository
             'status' => UserInvite::STATUS_PENDING,
         ]);
     }
+
+    /** Revokes every pending invitation of the user (reissue, deactivation: SEC-14). */
+    public function revokeAllPending(string $userId): int
+    {
+        return (int) $this->getEntityManager()->createQueryBuilder()
+            ->update(UserInvite::class, 'i')
+            ->set('i.status', ':revoked')
+            ->where('i.userId = :userId')
+            ->andWhere('i.status = :pending')
+            ->setParameter('revoked', UserInvite::STATUS_REVOKED)
+            ->setParameter('pending', UserInvite::STATUS_PENDING)
+            ->setParameter('userId', $userId)
+            ->getQuery()
+            ->execute();
+    }
 }

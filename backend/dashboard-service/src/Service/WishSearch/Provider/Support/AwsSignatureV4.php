@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 namespace App\Service\WishSearch\Provider\Support;
+
 final class AwsSignatureV4
 {
     private const ALGORITHM = 'AWS4-HMAC-SHA256';

@@ -1,0 +1,9 @@
+translation_api_doc_json:
+  path: /translation/docs.json
+  methods: [GET]
+  defaults: { _controller: nelmio_api_doc.controller.swagger, area: default }
+
+translation_api_doc_ui:
+  path: /translation/docs
+  methods: [GET]
+  defaults: { _controller: nelmio_api_doc.controller.swagger_ui, area: default }

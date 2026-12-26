@@ -8,7 +8,6 @@ use App\Entity\NotificationTemplate;
 use App\Service\RequestAccessTemplateUpdater;
 use App\Service\TemplateUpdate\ChannelsPayloadNormalizerStrategy;
 use App\Service\TemplateUpdate\LegacyFlatPayloadNormalizerStrategy;
-use App\Service\TemplateUpdate\TemplateChannelUpdaterInterface;
 use App\Service\TemplateUpdate\TemplatePayloadNormalizer;
 use PHPUnit\Framework\TestCase;
 
@@ -65,25 +64,5 @@ final class RequestAccessTemplateUpdaterTest extends TestCase
         ]);
 
         $this->assertSame('legacy value', $inboxSpy->receivedPayload['title']);
-    }
-}
-
-final class ChannelPayloadSpy implements TemplateChannelUpdaterInterface
-{
-    /** @var array<string, mixed> */
-    public array $receivedPayload = [];
-
-    public function __construct(private readonly string $channel)
-    {
-    }
-
-    public function channel(): string
-    {
-        return $this->channel;
-    }
-
-    public function update(NotificationTemplate $template, array $payload): void
-    {
-        $this->receivedPayload = $payload;
     }
 }

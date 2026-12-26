@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\WishSearch;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use App\Service\WishSearch\Provider\MockSearchProvider;
 use App\Service\WishSearch\Topic\JobOffersTopic;
 use App\Service\WishSearch\Topic\RealEstateTopic;
@@ -78,7 +79,7 @@ final class WishSearchServiceTest extends TestCase
 
     public function testUnknownTopicThrows(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(ValidationFailedException::class);
 
         $this->service()->search('does-not-exist', [], 5);
     }

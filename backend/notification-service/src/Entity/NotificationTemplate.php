@@ -7,10 +7,13 @@ namespace App\Entity;
 use App\Repository\NotificationTemplateRepository;
 use App\Traits\HasInstanceId;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Doctrine\InstanceScope;
+use MyDashboard\Shared\Doctrine\InstanceScoped;
 
 #[ORM\Entity(repositoryClass: NotificationTemplateRepository::class)]
 #[ORM\Table(name: 'notification_template')]
 #[ORM\UniqueConstraint(name: 'uniq_notification_template_key', columns: ['template_key'])]
+#[InstanceScoped(InstanceScope::Global, reason: 'One template per key (unique template_key) shared by all instances.')]
 #[ORM\HasLifecycleCallbacks]
 class NotificationTemplate
 {

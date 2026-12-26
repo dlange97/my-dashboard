@@ -8,15 +8,24 @@ use App\Repository\TodoItemRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Live\LiveVersionTrait;
+use MyDashboard\Shared\Live\LiveVersionedInterface;
+use MyDashboard\Shared\SoftDelete\SoftDeletableInterface;
+use MyDashboard\Shared\SoftDelete\SoftDeletableTrait;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: TodoItemRepository::class)]
 #[ORM\Table(name: 'todo_item')]
+#[ORM\Index(name: 'IDX_TODO_OWNER', columns: ['owner_id'])]
+#[ORM\Index(name: 'idx_todo_item_instance', columns: ['instance_id'])]
+#[ORM\Index(name: 'idx_todo_item_deleted_at', columns: ['deleted_at'])]
 #[ORM\HasLifecycleCallbacks]
-class TodoItem implements ShareableResourceInterface
+class TodoItem implements ShareableResourceInterface, SoftDeletableInterface, LiveVersionedInterface
 {
+    use SoftDeletableTrait;
     use HasInstanceId;
     use TimestampableTrait;
+    use LiveVersionTrait;
 
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -27,7 +36,7 @@ class TodoItem implements ShareableResourceInterface
     #[Assert\NotBlank]
     private ?string $text = null;
 
-    #[ORM\Column(type: 'boolean')]
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $done = false;
 
     #[ORM\Column(type: 'date_immutable', nullable: true)]

@@ -8,6 +8,7 @@ use App\Service\WishSearch\Provider\Support\AwsSignatureV4;
 use App\Service\WishSearch\Provider\Support\JsonResultExtractor;
 use App\Service\WishSearch\WishSearchRequest;
 use Psr\Log\LoggerInterface;
+
 final class BedrockSearchProvider implements AiSearchProviderInterface
 {
     public function __construct(

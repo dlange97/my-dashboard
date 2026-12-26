@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Locale;
 
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use MyDashboard\Shared\Validation\Violation;
 
 final class LanguagePolicy
 {
@@ -15,10 +15,7 @@ final class LanguagePolicy
     {
         $lang = strtolower(trim((string) $value));
         if (!in_array($lang, self::SUPPORTED_LANGUAGES, true)) {
-            throw new BadRequestHttpException(sprintf(
-                'Unsupported language. Use: %s.',
-                implode(', ', self::SUPPORTED_LANGUAGES),
-            ));
+            throw Violation::exception('language', sprintf('Unsupported language. Use: %s.', implode(', ', self::SUPPORTED_LANGUAGES)), $value);
         }
 
         return $lang;

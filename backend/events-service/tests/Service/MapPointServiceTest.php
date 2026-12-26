@@ -30,7 +30,7 @@ class MapPointServiceTest extends TestCase
             $this->repo,
             new EntityValidator($this->validator),
             new MapPointViewSerializer(),
-            new ResourceAccessService(),
+            new ResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
         );
     }
 

@@ -10,7 +10,12 @@ security:
       security: false
 
     health:
-      pattern: ^/translation/health$
+      pattern: ^/translation/(health|ready)$
+      security: false
+
+    # Public catalogue before login (no JWT, no instance): GET /translation/public/{locale}.
+    public:
+      pattern: ^/translation/public/
       security: false
 
     api:
@@ -21,13 +26,27 @@ security:
 
   access_control:
     - { path: ^/translation/health, roles: PUBLIC_ACCESS }
+    - { path: ^/translation/ready$, roles: PUBLIC_ACCESS }
+    - { path: ^/translation/public/, roles: PUBLIC_ACCESS }
     - { path: ^/translation/docs(?:\.json)?$, roles: ROLE_ADMIN }
-    - { path: ^/translation/admin/security-log, roles: ROLE_ADMIN }
-    - { path: ^/translation/admin, roles: ROLE_ADMIN }
+    # SEC-11: the log is global (all tenants): platform operator only.
+    - {
+        path: ^/translation/admin/security-log,
+        allow_if: "user and 'platform.manage' in user.getPermissions()",
+      }
+    # SEC-02: the catalogue is global (served to every tenant, also before login): reading the admin list
+    # stays with the administrator, every write needs the platform permission.
+    - {
+        path: ^/translation/admin,
+        methods: [POST, PUT, PATCH, DELETE],
+        allow_if: "user and 'platform.manage' in user.getPermissions()",
+      }
+    - {
+        path: ^/translation/admin,
+        allow_if: "is_granted('ROLE_ADMIN') or (user and 'platform.manage' in user.getPermissions())",
+      }
     - { path: ^/translation/translations, methods: [GET], roles: ROLE_USER }
     - { path: ^/translation/, roles: ROLE_USER }
 
-when@prod:
-  security:
-    access_control:
-      - { path: ^/, requires_channel: https }
+# HTTPS is enforced at the edge (nginx / load balancer: redirect + HSTS).
+# Do not add access_control under when@prod: Symfony rejects overriding it.

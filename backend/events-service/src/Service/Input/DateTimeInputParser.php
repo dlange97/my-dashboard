@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Input;
 
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use MyDashboard\Shared\Validation\Violation;
 
 final class DateTimeInputParser
 {
@@ -12,7 +12,7 @@ final class DateTimeInputParser
     {
         $normalized = trim((string) $value);
         if ($normalized === '') {
-            throw new UnprocessableEntityHttpException(sprintf('Field "%s" is required.', $field));
+            throw Violation::exception($field, 'This value should not be blank.');
         }
 
         return $this->parse($normalized, $field);
@@ -37,7 +37,7 @@ final class DateTimeInputParser
         try {
             return new \DateTimeImmutable($value);
         } catch (\Exception) {
-            throw new UnprocessableEntityHttpException(sprintf('Field "%s" must be a valid datetime.', $field));
+            throw Violation::exception($field, 'This value is not a valid datetime.', $value);
         }
     }
 }

@@ -7,11 +7,14 @@ namespace App\Entity;
 use App\Repository\ShoppingListProductRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
+use App\Validator\ShoppingCategoryKey;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ShoppingListProductRepository::class)]
 #[ORM\Table(name: 'shopping_list_product')]
+#[ORM\Index(name: 'IDX_SLP_LIST', columns: ['shopping_list_id'])]
+#[ORM\Index(name: 'idx_shopping_list_product_instance', columns: ['instance_id'])]
 #[ORM\HasLifecycleCallbacks]
 class ShoppingListProduct
 {
@@ -31,16 +34,18 @@ class ShoppingListProduct
     #[Assert\NotBlank]
     private ?string $name = null;
 
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(type: 'integer', options: ['default' => 1])]
     private int $qty = 1;
 
     #[ORM\Column(length: 100, nullable: true)]
     private ?string $weight = null;
 
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
     private int $position = 0;
 
+    /** Key of ShoppingCategory or NULL; legacy rows may hold free text (exposed as null, SR-8). */
     #[ORM\Column(length: 50, nullable: true)]
+    #[ShoppingCategoryKey]
     private ?string $category = null;
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]

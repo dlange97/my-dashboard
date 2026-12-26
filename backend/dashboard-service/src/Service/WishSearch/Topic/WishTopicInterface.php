@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 namespace App\Service\WishSearch\Topic;
+
 interface WishTopicInterface
 {
     public function key(): string;

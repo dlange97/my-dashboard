@@ -4,59 +4,114 @@ declare(strict_types=1);
 
 namespace MyDashboard\Shared\EventListener;
 
+use MyDashboard\Shared\Http\ProblemHttpException;
+use MyDashboard\Shared\Http\ProblemJsonResponse;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
- * Catches all exceptions and returns appropriate HTTP responses.
- * - 400 for validation errors
- * - 400 for client errors (bad input)
- * - 500 for unexpected errors
+ * Turns every exception into an RFC 7807 `application/problem+json` response (contract K2).
+ *
+ * - Validation (`ValidationFailedException`, also wrapped by `#[MapRequestPayload]`): 422 with
+ *   `violations: [{propertyPath, message}]`.
+ * - Malformed JSON (`#[MapRequestPayload]`, `\JsonException`): 400.
+ * - `ProblemHttpException`: its status, headers, message and stable `code` (+ `violations` for 422).
+ * - `HttpExceptionInterface`: its status code, headers and message (401, 403, 404, 409, 429 ...).
+ * - Security `AccessDeniedException` that reached the kernel: 403.
+ * - Anything else: 500. The message is shown only in debug; production gets a generic detail.
+ *
+ * `requestId` (correlation ID, X-Request-Id) is added by RequestIdListener on kernel.response.
+ * Register on kernel.exception with a priority below the security firewall listener (1) and above
+ * Symfony's ErrorListener (-128), e.g. -64.
  */
 readonly class ExceptionListener
 {
-    public function __construct(private LoggerInterface $logger)
-    {
+    public function __construct(
+        private LoggerInterface $logger,
+        private bool $debug = false,
+    ) {
     }
 
     public function onKernelException(ExceptionEvent $event): void
     {
         $exception = $event->getThrowable();
+        $violations = $this->findViolations($exception);
 
-        if ($exception instanceof HttpExceptionInterface) {
-            $level = 'info';
+        if ($violations !== null) {
+            $response = ProblemJsonResponse::validationFailed($violations);
+        } elseif ($exception instanceof ProblemHttpException) {
+            $response = $exception->toResponse();
+        } elseif ($exception instanceof HttpExceptionInterface) {
+            $status = $exception->getStatusCode();
+            $response = new ProblemJsonResponse(
+                $status,
+                $this->httpDetail($exception, $status),
+                headers: $exception->getHeaders(),
+            );
+        } elseif ($exception instanceof \JsonException) {
+            $response = new ProblemJsonResponse(Response::HTTP_BAD_REQUEST, 'Invalid JSON body.');
+        } elseif ($exception instanceof AccessDeniedException) {
+            $response = new ProblemJsonResponse(Response::HTTP_FORBIDDEN, $exception->getMessage());
         } else {
-            $level = 'error';
+            $response = new ProblemJsonResponse(
+                Response::HTTP_INTERNAL_SERVER_ERROR,
+                $this->debug && $exception->getMessage() !== '' ? $exception->getMessage() : 'Internal server error',
+            );
         }
 
-        $this->logger->log($level, 'Exception caught: ' . $exception->getMessage(), [
-            'exception' => $exception::class,
-            'code'      => $exception->getCode(),
+        $status = $response->getStatusCode();
+        $this->logger->log($status >= 500 ? 'error' : 'info', 'Exception caught: ' . $exception->getMessage(), [
+            'exception' => $status >= 500 ? $exception : $exception::class,
+            'status'    => $status,
         ]);
 
-        $statusCode = Response::HTTP_INTERNAL_SERVER_ERROR;
-        $data       = ['error' => 'Internal server error'];
+        $event->setResponse($response);
+    }
 
-        if ($exception instanceof ValidationFailedException) {
-            $statusCode = Response::HTTP_BAD_REQUEST;
-            $messages   = [];
-            foreach ($exception->getViolations() as $v) {
-                $messages[] = $v->getPropertyPath() . ': ' . $v->getMessage();
+    private function findViolations(\Throwable $exception): ?ConstraintViolationListInterface
+    {
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof ValidationFailedException) {
+                return $current->getViolations();
             }
-            $data = ['error' => 'Validation error', 'details' => $messages];
-        } elseif ($exception instanceof \InvalidArgumentException) {
-            $statusCode = Response::HTTP_BAD_REQUEST;
-            $data       = ['error' => $exception->getMessage()];
-        } elseif ($exception instanceof HttpExceptionInterface) {
-            $statusCode = $exception->getStatusCode();
-            $data       = ['error' => $exception->getMessage()];
+            // Only look through HTTP wrappers (MapRequestPayload wraps the validator exception).
+            if (!$current instanceof HttpExceptionInterface) {
+                return null;
+            }
         }
 
-        $response = new JsonResponse($data, $statusCode);
-        $event->setResponse($response);
+        return null;
+    }
+
+    private function httpDetail(HttpExceptionInterface&\Throwable $exception, int $status): string
+    {
+        // SEC-16: framework messages carry class names and routes ("App\Entity\Note object not found by the
+        // EntityValueResolver", "No route found for GET http://...: Method Not Allowed (Allow: ...)"). The client
+        // gets a generic detail; the original message stays in the log. Messages written by application code
+        // (e.g. "Role not found.") are meant for the client and pass through.
+        if ($exception instanceof MethodNotAllowedHttpException) {
+            return 'Method not allowed';
+        }
+        if ($exception instanceof NotFoundHttpException && $this->isFrameworkNotFound($exception->getMessage())) {
+            return 'Not found';
+        }
+
+        $message = $exception->getMessage();
+
+        return $message !== '' ? $message : (Response::$statusTexts[$status] ?? 'Error');
+    }
+
+    private function isFrameworkNotFound(string $message): bool
+    {
+        return str_contains($message, 'No route found for')
+            || str_contains($message, 'object not found by the')
+            || str_contains($message, 'EntityValueResolver');
     }
 }

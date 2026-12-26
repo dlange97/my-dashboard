@@ -1,0 +1,13 @@
+# L2: E1-E6 and the `version` counter from Doctrine. Import (after live.yaml) where the service owns live aggregates
+# and alias MyDashboard\Shared\Live\LiveResourceMapperInterface to its mapper.
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+
+  MyDashboard\Shared\Live\Doctrine\LiveResourceListener:
+    arguments:
+      $logger: "@logger"
+    tags:
+      - { name: doctrine.event_listener, event: onFlush }
+      - { name: doctrine.event_listener, event: postFlush }

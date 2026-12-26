@@ -1,0 +1,26 @@
+# K33 / SR-L19: refuse access JWTs of deactivated users within seconds, in every service that verifies them.
+# Import from config/services.yaml:
+#   imports: [{ resource: '../vendor/mydashboard/shared-bundle/config/revocation.yaml' }]
+# The service also needs:
+#   - a migration creating `revoked_user` (user_id VARCHAR(64) PK, revoked_at INT UNSIGNED) and `revoked_user` in
+#     doctrine.dbal.schema_filter;
+#   - a `user_events` transport (fanout exchange `user_events`, its own queue `user_events.<service>`) consumed by a
+#     worker, with UserDeactivated in the serializer allow-list.
+services:
+  MyDashboard\Shared\Security\Revocation\RevokedUserStore:
+    arguments:
+      $connection: "@doctrine.dbal.default_connection"
+    tags: [{ name: kernel.reset, method: reset }]
+
+  MyDashboard\Shared\Security\Revocation\RevokedUserJwtListener:
+    arguments:
+      $store: '@MyDashboard\Shared\Security\Revocation\RevokedUserStore'
+    tags:
+      - { name: kernel.event_listener, event: lexik_jwt_authentication.on_jwt_decoded }
+
+  MyDashboard\Shared\Security\Revocation\UserDeactivatedHandler:
+    arguments:
+      $store: '@MyDashboard\Shared\Security\Revocation\RevokedUserStore'
+      $logger: "@logger"
+    tags:
+      - { name: messenger.message_handler, from_transport: user_events }

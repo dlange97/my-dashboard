@@ -14,4 +14,7 @@ interface ShareableResourceInterface
     public function addSharedUserId(string $userId): static;
 
     public function removeSharedUserId(string $userId): static;
+
+    /** Instance of the resource (K4); recipients must belong to it (SR-C21). */
+    public function getInstanceId(): ?string;
 }

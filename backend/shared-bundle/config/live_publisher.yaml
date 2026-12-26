@@ -1,0 +1,36 @@
+# L2: live-publisher side (D-L2, SR-L12...SR-L14). Import ONLY in the service whose image runs the live-publisher
+# container (notification-service). The handler runs only for messages received from the `live` transport, and only
+# that container has MERCURE_PUBLISHER_KEY; elsewhere the services below are never instantiated.
+parameters:
+  env(MERCURE_PUBLISHER_KEY): ""
+  env(MERCURE_PUBLISH_URL): "http://mercure:8080/.well-known/mercure"
+  env(MERCURE_ISSUER): ""
+  env(MERCURE_RESOURCE_IDENTIFIER): ""
+
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: false
+
+  mydashboard.live.publisher_signer:
+    class: MyDashboard\Shared\Live\Es256JwtSigner
+    arguments:
+      $keyFile: "%env(string:MERCURE_PUBLISHER_KEY)%"
+
+  MyDashboard\Shared\Live\Publisher\PublisherToken:
+    arguments:
+      $signer: "@mydashboard.live.publisher_signer"
+      $issuer: "%env(string:MERCURE_ISSUER)%"
+      $audience: "%env(string:MERCURE_RESOURCE_IDENTIFIER)%"
+
+  MyDashboard\Shared\Live\Publisher\CurlHubClient:
+    arguments:
+      $hubUrl: "%env(string:MERCURE_PUBLISH_URL)%"
+
+  MyDashboard\Shared\Live\Publisher\HubClient: '@MyDashboard\Shared\Live\Publisher\CurlHubClient'
+
+  MyDashboard\Shared\Live\Publisher\LiveChangeHandler:
+    arguments:
+      $logger: "@logger"
+    tags:
+      - { name: messenger.message_handler, handles: MyDashboard\Shared\Message\LiveChange, from_transport: live }

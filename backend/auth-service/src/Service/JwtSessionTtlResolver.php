@@ -9,6 +9,10 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Throwable;
 
+/**
+ * Session lifetime = refresh token TTL (contract K1): the newest JwtSessionSetting,
+ * otherwise JWT_SESSION_TTL (default 30 days). The access JWT uses JWT_TOKEN_TTL instead.
+ */
 final class JwtSessionTtlResolver
 {
     private const MIN_TTL_SECONDS = 300;
@@ -17,7 +21,7 @@ final class JwtSessionTtlResolver
     public function __construct(
         private readonly JwtSessionSettingRepository $settingRepository,
         private readonly LoggerInterface $logger,
-        #[Autowire('%env(int:JWT_TOKEN_TTL)%')] private readonly int $fallbackTtlSeconds,
+        #[Autowire('%env(int:JWT_SESSION_TTL)%')] private readonly int $fallbackTtlSeconds,
     ) {
     }
 

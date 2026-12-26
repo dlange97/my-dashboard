@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use MyDashboard\Shared\Validation\Violation;
 use App\Entity\User;
 use App\Entity\UserInvite;
 use App\Repository\UserInviteRepository;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Ramsey\Uuid\Uuid;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -61,6 +62,19 @@ final class InviteService
         ];
     }
 
+    /**
+     * "Resend invitation": revokes every pending invitation of the user (old links stop working)
+     * and issues a new one.
+     *
+     * @return array{invite: UserInvite, rawToken: string, link: string}
+     */
+    public function reissueInvite(User $user): array
+    {
+        $this->inviteRepository->revokeAllPending((string) $user->getId());
+
+        return $this->createInvite($user);
+    }
+
     public function buildInviteLink(string $rawToken): string
     {
         return rtrim($this->appBaseUrl, '/') . '/set-password/' . $rawToken;
@@ -95,7 +109,7 @@ final class InviteService
      * Validates the token and sets the user's password, activating the account.
      *
      * @throws NotFoundHttpException when the token is invalid, used or expired
-     * @throws BadRequestHttpException when the password is too weak
+     * @throws ValidationFailedException when the password is too weak
      * @throws \RuntimeException on persistence failure
      */
     public function acceptInvite(string $rawToken, string $password): User
@@ -107,12 +121,13 @@ final class InviteService
         }
 
         if (strlen($password) < self::MIN_PASSWORD_LENGTH) {
-            throw new BadRequestHttpException('Password must be at least 8 characters.');
+            throw Violation::exception('password', 'Password must be at least 8 characters.');
         }
 
         $user = $this->userRepository->findById($invite->getUserId());
 
-        if ($user === null) {
+        // SEC-14: only a still-invited account can be activated; an invitation never revives a deactivated one.
+        if ($user === null || $user->getStatus() !== User::STATUS_INVITED) {
             throw new NotFoundHttpException('This invitation link is invalid or has already been used.');
         }
 

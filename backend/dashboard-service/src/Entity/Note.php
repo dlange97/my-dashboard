@@ -8,15 +8,24 @@ use App\Repository\NoteRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Live\LiveVersionTrait;
+use MyDashboard\Shared\Live\LiveVersionedInterface;
+use MyDashboard\Shared\SoftDelete\SoftDeletableInterface;
+use MyDashboard\Shared\SoftDelete\SoftDeletableTrait;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: NoteRepository::class)]
 #[ORM\Table(name: 'note')]
+#[ORM\Index(name: 'IDX_NOTE_OWNER', columns: ['owner_id'])]
+#[ORM\Index(name: 'IDX_NOTE_INSTANCE', columns: ['instance_id'])]
+#[ORM\Index(name: 'idx_note_deleted_at', columns: ['deleted_at'])]
 #[ORM\HasLifecycleCallbacks]
-class Note implements ShareableResourceInterface
+class Note implements ShareableResourceInterface, SoftDeletableInterface, LiveVersionedInterface
 {
+    use SoftDeletableTrait;
     use HasInstanceId;
     use TimestampableTrait;
+    use LiveVersionTrait;
 
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -33,7 +42,7 @@ class Note implements ShareableResourceInterface
     #[ORM\Column(type: 'string', length: 7, options: ['default' => '#fef3c7'])]
     private string $color = '#fef3c7';
 
-    #[ORM\Column(type: 'string', length: 36, nullable: true)]
+    #[ORM\Column(type: 'string', length: 36, nullable: false)]
     private ?string $ownerId = null;
 
     /** @var list<string> */

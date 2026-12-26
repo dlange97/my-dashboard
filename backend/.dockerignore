@@ -1,0 +1,24 @@
+# Build context: ./backend (backend/docker/php/Dockerfile). Keep it small and free of secrets.
+**/.git
+**/.github
+**/.idea
+**/.vscode
+**/vendor
+**/var
+**/node_modules
+**/.phpunit.cache
+**/test-output
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/config/jwt
+**/compose.yaml
+**/compose.override.yaml
+**/phpunit.xml
+helper-scripts
+*/doc
+*/tests
+*/tools
+shared-bundle/tests

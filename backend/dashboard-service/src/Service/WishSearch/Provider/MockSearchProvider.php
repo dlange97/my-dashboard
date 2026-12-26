@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\WishSearch\Provider;
 
 use App\Service\WishSearch\WishSearchRequest;
+
 final class MockSearchProvider implements AiSearchProviderInterface
 {
     public function name(): string

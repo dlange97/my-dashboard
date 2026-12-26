@@ -12,7 +12,7 @@ use App\Service\InviteService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -146,7 +146,7 @@ final class InviteServiceTest extends TestCase
         $invite = (new UserInvite())->setUserId('user-1')->setEmail('invitee@example.com');
         $this->inviteRepository->method('findByTokenHash')->willReturn($invite);
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Password must be at least 8 characters.');
 
         $this->service->acceptInvite('token', 'short');
@@ -161,5 +161,31 @@ final class InviteServiceTest extends TestCase
         $this->expectException(NotFoundHttpException::class);
 
         $this->service->acceptInvite('token', 'SecurePass123');
+    }
+
+    /** SEC-14: an old invitation never revives a deactivated (or already active) account. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('nonInvitedStatuses')]
+    public function testAcceptInviteRefusesAccountThatIsNoLongerInvited(string $status): void
+    {
+        $invite = (new UserInvite())->setUserId('user-1')->setEmail('invitee@example.com');
+        $user = (new User())->setId('user-1')->setEmail('invitee@example.com')->setStatus($status);
+        $this->inviteRepository->method('findByTokenHash')->willReturn($invite);
+        $this->userRepository->method('findById')->willReturn($user);
+        $this->em->expects($this->never())->method('flush');
+
+        try {
+            $this->service->acceptInvite('token', 'SecurePass123');
+            $this->fail('NotFoundHttpException expected');
+        } catch (NotFoundHttpException) {
+            $this->assertSame($status, $user->getStatus());
+            $this->assertNull($user->getPassword());
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function nonInvitedStatuses(): iterable
+    {
+        yield 'inactive' => [User::STATUS_INACTIVE];
+        yield 'active' => [User::STATUS_ACTIVE];
     }
 }

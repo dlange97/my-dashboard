@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\WishSearch;
 
+use MyDashboard\Shared\Validation\Violation;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use App\Service\WishSearch\Provider\AiSearchProviderInterface;
 use App\Service\WishSearch\Topic\WishTopicInterface;
+
 final class WishSearchService
 {
     /** @var array<string, WishTopicInterface> */
@@ -74,13 +77,13 @@ final class WishSearchService
      *
      * @return array<string, mixed>
      *
-     * @throws \InvalidArgumentException when the topic is unknown
+     * @throws ValidationFailedException when the topic is unknown (422)
      */
     public function search(string $topicKey, array $criteria, ?int $limit): array
     {
         $topic = $this->topics[$topicKey] ?? null;
         if (!$topic instanceof WishTopicInterface) {
-            throw new \InvalidArgumentException(sprintf('Unknown topic "%s".', $topicKey));
+            throw Violation::exception('topic', sprintf('Unknown topic "%s".', $topicKey), $topicKey);
         }
 
         $resolvedLimit = $this->clampLimit($limit);

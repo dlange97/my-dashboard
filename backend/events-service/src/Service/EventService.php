@@ -11,7 +11,10 @@ use App\Service\Input\DateTimeInputParser;
 use App\Service\Input\EventLocationInputNormalizer;
 use App\Service\Serialization\EventViewSerializer;
 use App\Validator\EntityValidator;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use MyDashboard\Shared\Http\PageRequest;
+use MyDashboard\Shared\Message\ResourceShared;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use MyDashboard\Shared\Validation\Violation;
 
 final class EventService
 {
@@ -51,7 +54,7 @@ final class EventService
     /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws \InvalidArgumentException on validation failure
+     * @throws \Symfony\Component\Validator\Exception\ValidationFailedException on validation failure (422)
      */
     public function create(string $ownerId, array $data): array
     {
@@ -59,7 +62,7 @@ final class EventService
         $event->setOwnerId($ownerId);
 
         if (!array_key_exists('startAt', $data)) {
-            throw new UnprocessableEntityHttpException('Field "startAt" is required.');
+            throw Violation::exception('startAt', 'This value should not be blank.');
         }
 
         $this->applyData($event, $data);
@@ -73,7 +76,7 @@ final class EventService
     /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws \InvalidArgumentException on validation failure
+     * @throws \Symfony\Component\Validator\Exception\ValidationFailedException on validation failure (422)
      */
     public function update(Event $event, array $data): array
     {
@@ -85,9 +88,46 @@ final class EventService
         return $this->serializer->serialize($event);
     }
 
+    /** Moves to the trash (K6); purged after 30 days by app:purge-trash. */
     public function delete(Event $event): void
     {
-        $this->eventRepository->remove($event, true);
+        $event->moveToTrash(new \DateTimeImmutable());
+        $this->eventRepository->save($event, true);
+    }
+
+    /**
+     * Trash of the owner only (K6), newest first.
+     *
+     * @return array{items: list<array<string, mixed>>, total: int}
+     */
+    public function findTrash(string $ownerId, PageRequest $page): array
+    {
+        $result = $this->eventRepository->findTrashPageByOwner($ownerId, $page->perPage, $page->offset());
+        $items = [];
+        foreach ($result['items'] as $event) {
+            if ($event instanceof Event) {
+                $items[] = $this->serializer->serialize($event);
+            }
+        }
+
+        return ['items' => $items, 'total' => $result['total']];
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws NotFoundHttpException when the event is not in the trash of this owner
+     */
+    public function restore(int $id, string $ownerId): array
+    {
+        $event = $this->eventRepository->findInTrashOfOwner($id, $ownerId);
+        if (!$event instanceof Event) {
+            throw new NotFoundHttpException('Event not found in trash.');
+        }
+
+        $event->restoreFromTrash();
+        $this->eventRepository->save($event, true);
+
+        return $this->serializer->serialize($event);
     }
 
     /**
@@ -97,17 +137,24 @@ final class EventService
     {
         $normalizedUserId = $this->resourceAccessService->normalizeShareTarget(
             $event->getOwnerId(),
+            $event->getSharedWithUserIds(),
+            $event->getInstanceId(),
             $userId,
             'Owner already has access to this event.',
         );
+        if ($normalizedUserId === null) {
+            return $this->serializer->serialize($event); // already shared: no write, no second ResourceShared
+        }
 
         $event->addSharedUserId($normalizedUserId);
         $this->eventRepository->save($event, true);
         $this->notificationGateway->notifyResourceShared(
-            'event',
+            ResourceShared::TYPE_EVENT,
+            (string) $event->getId(),
             $event->getTitle(),
             $normalizedUserId,
             $event->getOwnerId(),
+            $event->getInstanceId(),
         );
 
         return $this->serializer->serialize($event);

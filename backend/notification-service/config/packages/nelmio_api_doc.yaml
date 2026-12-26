@@ -2,7 +2,11 @@ nelmio_api_doc:
   documentation:
     info:
       title: Notification Service API
-      description: Inbox notifications, notification templates, internal notification commands, and health endpoints.
+      description: |
+        Inbox notifications and notification templates (inbox, e-mail, push).
+        Errors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`
+        (deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).
+        Changes are additive only; breaking changes are detected in CI (oasdiff).
       version: 1.0.0
     components:
       securitySchemes:
@@ -15,5 +19,4 @@ nelmio_api_doc:
   areas:
     default:
       path_patterns:
-        - ^/notification
-        - ^/notification/health$
+        - ^/notification/(?!docs(\.json)?$)

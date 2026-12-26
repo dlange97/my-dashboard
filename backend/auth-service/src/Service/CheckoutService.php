@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use MyDashboard\Shared\Validation\Violation;
 use App\Entity\CheckoutInvite;
 use App\Entity\Instance;
 use App\Entity\User;
@@ -12,12 +14,9 @@ use App\Repository\InstanceRepository;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use Doctrine\ORM\EntityManagerInterface;
-use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Ramsey\Uuid\Uuid;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -28,7 +27,6 @@ final class CheckoutService
         private readonly InstanceRepository $instanceRepository,
         private readonly UserRepository $userRepository,
         private readonly EntityManagerInterface $em,
-        private readonly JWTTokenManagerInterface $jwtManager,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly ValidatorInterface $validator,
     ) {
@@ -50,11 +48,11 @@ final class CheckoutService
 
     /**
      * @param array<string, mixed> $data
-     * @return array{instanceId: string, subdomain: string, token: string}
+     * @return array{instanceId: string, subdomain: string, user: User}
      *
-     * @throws BadRequestHttpException
+     * @throws ValidationFailedException
      * @throws ConflictHttpException
-     * @throws UnprocessableEntityHttpException
+     * @throws ValidationFailedException
      * @throws \RuntimeException on persistence failure
      */
     public function completeCheckout(CheckoutInvite $invite, array $data): array
@@ -67,13 +65,11 @@ final class CheckoutService
         $adminLastName     = trim((string) ($data['adminLastName'] ?? '')) ?: null;
 
         if ($instanceName === '' || $instanceSubdomain === '' || $adminEmail === '' || $adminPassword === '') {
-            throw new BadRequestHttpException(
-                'instanceName, instanceSubdomain, adminEmail and adminPassword are required.',
-            );
+            throw Violation::exception('instanceName', 'instanceName, instanceSubdomain, adminEmail and adminPassword are required.');
         }
 
         if (strlen($adminPassword) < 8) {
-            throw new BadRequestHttpException('Password must be at least 8 characters.');
+            throw Violation::exception('adminPassword', 'Password must be at least 8 characters.');
         }
 
         if ($this->instanceRepository->findBySubdomain($instanceSubdomain) !== null) {
@@ -116,7 +112,7 @@ final class CheckoutService
         return [
             'instanceId' => (string) $instance->getId(),
             'subdomain'  => $instance->getSubdomain(),
-            'token'      => $this->jwtManager->create($user),
+            'user'       => $user,
         ];
     }
 
@@ -128,11 +124,6 @@ final class CheckoutService
             return;
         }
 
-        $messages = [];
-        foreach ($errors as $err) {
-            $messages[] = $err->getPropertyPath() . ': ' . $err->getMessage();
-        }
-
-        throw new UnprocessableEntityHttpException(implode(' | ', $messages));
+        throw new ValidationFailedException($entity, $errors);
     }
 }

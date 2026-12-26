@@ -32,4 +32,52 @@ final class PermissionGuard
 
         throw new AccessDeniedHttpException('Forbidden. Admin role required.');
     }
+
+    /** SEC-02: writes of global resources belong to the platform operator, not to an instance administrator. */
+    public function ensurePlatform(User $user): void
+    {
+        $this->ensure($user, PermissionService::PERMISSION_PLATFORM_MANAGE);
+    }
+
+    /**
+     * SEC-01: who may hand out which role.
+     *
+     * The default `ROLE_USER` can be given by anyone who may create users. Any other role needs
+     * `users.assign_roles` AND must not carry a permission the actor does not have (no escalation).
+     */
+    public function ensureCanGrantRole(User $actor, string $role): void
+    {
+        if ($role === PermissionService::ROLE_USER) {
+            return;
+        }
+
+        $this->ensure($actor, 'users.assign_roles');
+
+        $missing = array_diff(
+            $this->permissionService->getPermissionsForRoles([$role]),
+            $this->permissionService->getPermissionsForUser($actor),
+        );
+        if ($missing !== []) {
+            throw new AccessDeniedHttpException('Forbidden. You cannot grant a role with more permissions than your own.');
+        }
+    }
+
+    /**
+     * SEC-01: an actor may change (role, data, deactivation) only users whose permissions are
+     * covered by their own, so a weaker account never edits a stronger one.
+     */
+    public function ensureCanManageUser(User $actor, User $target): void
+    {
+        if ($actor->getId() === $target->getId()) {
+            return;
+        }
+
+        $missing = array_diff(
+            $this->permissionService->getPermissionsForUser($target),
+            $this->permissionService->getPermissionsForUser($actor),
+        );
+        if ($missing !== []) {
+            throw new AccessDeniedHttpException('Forbidden. You cannot modify a user with more permissions than your own.');
+        }
+    }
 }

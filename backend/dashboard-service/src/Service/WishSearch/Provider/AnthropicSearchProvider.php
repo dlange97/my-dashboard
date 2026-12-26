@@ -7,6 +7,7 @@ namespace App\Service\WishSearch\Provider;
 use App\Service\WishSearch\Provider\Support\JsonResultExtractor;
 use App\Service\WishSearch\WishSearchRequest;
 use Psr\Log\LoggerInterface;
+
 final class AnthropicSearchProvider implements AiSearchProviderInterface
 {
     public function __construct(

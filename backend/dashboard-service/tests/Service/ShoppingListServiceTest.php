@@ -45,7 +45,7 @@ final class ShoppingListServiceTest extends TestCase
             $this->validator,
             $this->actorIdResolver,
             new DateInputParser(),
-            new SharedResourceAccessService(),
+            new SharedResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
             $this->createMock(NotificationGateway::class),
         );
     }
@@ -110,13 +110,15 @@ final class ShoppingListServiceTest extends TestCase
         $this->service->create(['name' => ''], 'owner-1');
     }
 
-    public function testDeleteCallsRepository(): void
+    public function testDeleteMovesToTrash(): void
     {
         $list = $this->makeList('To delete', 'owner-1');
 
-        $this->listRepository->expects($this->once())->method('remove')->with($list, true);
+        $this->listRepository->expects($this->never())->method('remove');
 
         $this->service->delete($list);
+
+        self::assertTrue($list->isInTrash());
     }
 
     public function testSerializeListReturnsExpectedStructure(): void

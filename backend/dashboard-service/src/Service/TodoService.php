@@ -8,6 +8,9 @@ use App\Entity\TodoItem;
 use App\Repository\TodoItemRepository;
 use App\Service\Input\DateInputParser;
 use Doctrine\ORM\EntityManagerInterface;
+use MyDashboard\Shared\Http\PageRequest;
+use MyDashboard\Shared\Message\ResourceShared;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -83,9 +86,39 @@ final class TodoService
         return $item;
     }
 
+    /** Moves to the trash (K6); purged after 30 days by app:purge-trash. */
     public function delete(TodoItem $item): void
     {
-        $this->repository->remove($item, true);
+        $item->moveToTrash(new \DateTimeImmutable());
+        $this->em->flush();
+    }
+
+    /**
+     * Trash of the owner only (K6), newest first.
+     *
+     * @return array{items: list<TodoItem>, total: int}
+     */
+    public function findTrash(string $ownerId, PageRequest $page): array
+    {
+        /** @var array{items: list<TodoItem>, total: int} $result */
+        $result = $this->repository->findTrashPageByOwner($ownerId, $page->perPage, $page->offset());
+
+        return $result;
+    }
+
+    /** @throws NotFoundHttpException when the Todo item is not in the trash of this owner */
+    public function restore(int $id, string $ownerId): TodoItem
+    {
+        $item = $this->repository->findInTrashOfOwner($id, $ownerId);
+        if (!$item instanceof TodoItem) {
+            throw new NotFoundHttpException('Todo item not found in trash.');
+        }
+
+        $item->restoreFromTrash();
+        $item->setUpdatedBy($this->actorIdResolver->resolve($ownerId));
+        $this->em->flush();
+
+        return $item;
     }
 
     public function shareWithUser(TodoItem $item, string $userId, string $actorId): TodoItem
@@ -95,15 +128,20 @@ final class TodoService
             $userId,
             'Owner already has access to this todo item.',
         );
+        if ($normalizedUserId === null) {
+            return $item; // already shared: no write, no second ResourceShared
+        }
 
         $item->addSharedUserId($normalizedUserId);
         $item->setUpdatedBy($this->actorIdResolver->resolve($actorId));
         $this->em->flush();
         $this->notificationGateway->notifyResourceShared(
-            'todo',
+            ResourceShared::TYPE_TODO,
+            (string) $item->getId(),
             (string) $item->getText(),
             $normalizedUserId,
             $actorId,
+            $item->getInstanceId(),
         );
 
         return $item;
@@ -133,6 +171,7 @@ final class TodoService
     {
         return [
             'id'        => $item->getId(),
+            'version'   => $item->getVersion(),
             'text'      => $item->getText(),
             'done'      => $item->isDone(),
             'dueDate'   => $item->getDueDate()?->format('Y-m-d'),
@@ -141,6 +180,7 @@ final class TodoService
             'createdBy' => $item->getCreatedBy(),
             'createdAt' => $item->getCreatedAt()?->format('c'),
             'updatedAt' => $item->getUpdatedAt()?->format('c'),
+            'deletedAt' => $item->getDeletedAt()?->format('c'),
         ];
     }
 

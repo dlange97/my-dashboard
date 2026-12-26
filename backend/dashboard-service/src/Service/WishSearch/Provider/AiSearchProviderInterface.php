@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\WishSearch\Provider;
 
 use App\Service\WishSearch\WishSearchRequest;
+
 interface AiSearchProviderInterface
 {
     public function name(): string;

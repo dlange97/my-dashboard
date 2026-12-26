@@ -10,6 +10,7 @@ use App\Repository\InboxNotificationRepository;
 use App\Repository\NotificationTemplateRepository;
 use App\Service\TemplateSerialization\NotificationTemplateChannelSerializerInterface;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class NotificationService
 {
@@ -18,7 +19,17 @@ final class NotificationService
         'todo' => 'resource-shared-todo',
         'shopping-list' => 'resource-shared-shopping-list',
         'event' => 'resource-shared-event',
+        'checklist' => 'resource-shared-checklist',
     ];
+
+    /**
+     * SR-C29: resource types whose title must not leave the inbox (lock screen, notification centre, e-mail
+     * previews). Push and e-mail get the template text without {{resourceName}} / {{sharedByUserId}} and a payload
+     * without the name, whatever an administrator puts into the template. The inbox title is cut to
+     * RESOURCE_NAME_MAX characters.
+     */
+    private const GENERIC_CHANNEL_TYPES = ['checklist'];
+    private const RESOURCE_NAME_MAX = 100;
 
 
     /**
@@ -30,7 +41,6 @@ final class NotificationService
         private readonly RequestAccessTemplateUpdater $requestAccessTemplateUpdater,
         private readonly iterable $templateChannelSerializers,
         private readonly NotificationTransportService $notificationTransport,
-
     ) {
     }
 
@@ -51,15 +61,20 @@ final class NotificationService
         return $items;
     }
 
+    /** @throws NotFoundHttpException for an unknown template key (HTTP API) */
     public function getTemplate(string $templateKey): NotificationTemplate
     {
+        if (!in_array($templateKey, $this->getSupportedTemplateKeys(), true)) {
+            throw new NotFoundHttpException(sprintf('Unknown notification template "%s".', $templateKey));
+        }
+
         return $this->getOrCreateTemplate($templateKey);
     }
 
     /** @param array<string, mixed> $payload */
     public function updateTemplate(string $templateKey, array $payload): NotificationTemplate
     {
-        $template = $this->getOrCreateTemplate($templateKey);
+        $template = $this->getTemplate($templateKey);
 
         $this->requestAccessTemplateUpdater->update($template, $payload);
 
@@ -122,7 +137,7 @@ final class NotificationService
     }
 
     /**
-     * @param array<int, array{id:string,email:string}> $recipients
+     * @param array<int, array{id:string,email:string,instanceId?:string|null}> $recipients
      * @param array<string, mixed> $requester
      */
     public function createRequestAccessNotifications(array $recipients, array $requester): int
@@ -146,7 +161,8 @@ final class NotificationService
                     ->setType(NotificationTemplate::REQUEST_ACCESS_KEY)
                     ->setTitle($this->renderTemplate($template->getInboxTitle(), $requester))
                     ->setBody($this->renderTemplate($template->getInboxBody(), $requester))
-                    ->setPayload($payload);
+                    ->setPayload($payload)
+                    ->setInstanceId($recipient['instanceId'] ?? null);
 
                 $this->inboxRepository->save($notification);
                 ++$created;
@@ -163,7 +179,7 @@ final class NotificationService
     }
 
     /** @param array<string, mixed> $payload */
-    public function createResourceSharedNotification(array $payload): bool
+    public function createResourceSharedNotification(array $payload, ?string $instanceId = null): bool
     {
         $resourceType = trim((string) ($payload['resourceType'] ?? ''));
         $templateKey = $this->getResourceSharedTemplateKeyForType($resourceType);
@@ -178,7 +194,11 @@ final class NotificationService
 
         $template = $this->getOrCreateTemplate($templateKey);
 
-        $resourceName = trim((string) ($payload['resourceName'] ?? '')); 
+        $resourceName = trim((string) ($payload['resourceName'] ?? ''));
+        $generic = in_array($resourceType, self::GENERIC_CHANNEL_TYPES, true);
+        if ($generic) {
+            $resourceName = mb_substr($resourceName, 0, self::RESOURCE_NAME_MAX);
+        }
         $sharedBy = is_array($payload['sharedBy'] ?? null) ? $payload['sharedBy'] : [];
         $context = [
             'resourceType' => $resourceType,
@@ -187,6 +207,7 @@ final class NotificationService
         ];
         $notificationPayload = [
             'resourceType' => $resourceType,
+            'resourceId' => (string) ($payload['resourceId'] ?? ''),
             'resourceName' => $resourceName,
             'sharedBy' => $sharedBy,
             'sharedAt' => (new \DateTimeImmutable())->format('c'),
@@ -202,18 +223,23 @@ final class NotificationService
                 ->setType($templateKey)
                 ->setTitle($this->renderTemplate($template->getInboxTitle(), $context))
                 ->setBody($this->renderTemplate($template->getInboxBody(), $context))
-                ->setPayload($notificationPayload);
+                ->setPayload($notificationPayload)
+                ->setInstanceId($instanceId);
 
             $this->inboxRepository->save($notification, true);
         }
 
+        if ($generic) {
+            $context = ['resourceType' => $resourceType, 'resourceName' => '', 'sharedByUserId' => ''];
+            $notificationPayload = ['resourceType' => $resourceType, 'resourceId' => $notificationPayload['resourceId']];
+        }
         $this->dispatchConfiguredChannels($template, $recipientUserId, $recipientEmail, $context, $notificationPayload);
 
         return true;
     }
 
     /** @param array<string, mixed> $payload */
-    public function createUserInvitedNotification(array $payload): bool
+    public function createUserInvitedNotification(array $payload, ?string $instanceId = null): bool
     {
         $recipientUserId = trim((string) ($payload['recipientUserId'] ?? ''));
         $recipientEmail = trim((string) ($payload['recipientEmail'] ?? ''));
@@ -247,7 +273,8 @@ final class NotificationService
                 ->setType('user-invited')
                 ->setTitle($this->renderTemplate($template->getInboxTitle(), $context))
                 ->setBody($this->renderTemplate($template->getInboxBody(), $context))
-                ->setPayload($notificationPayload);
+                ->setPayload($notificationPayload)
+                ->setInstanceId($instanceId);
 
             $this->inboxRepository->save($notification, true);
         }
@@ -463,6 +490,24 @@ final class NotificationService
                     'enabled' => true,
                     'title' => 'Nowe współdzielone wydarzenie',
                     'body' => '{{resourceName}}',
+                ],
+            ],
+            // SR-C29: push and e-mail never carry the title or the sharer (see GENERIC_CHANNEL_TYPES).
+            'resource-shared-checklist' => [
+                'inbox' => [
+                    'enabled' => true,
+                    'title' => 'Udostępniono checklistę: {{resourceName}}',
+                    'body' => 'Udostępniono Ci checklistę {{resourceName}}.',
+                ],
+                'email' => [
+                    'enabled' => false,
+                    'title' => 'A checklist was shared with you',
+                    'body' => 'A checklist was shared with you. Open the app to see it.',
+                ],
+                'push' => [
+                    'enabled' => true,
+                    'title' => 'Udostępniono Ci checklistę',
+                    'body' => 'Otwórz aplikację, aby ją zobaczyć.',
                 ],
             ],
             'user-invited' => [

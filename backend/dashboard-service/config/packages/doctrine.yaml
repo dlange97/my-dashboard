@@ -1,6 +1,9 @@
 doctrine:
   dbal:
     url: "%env(resolve:DATABASE_URL)%"
+    # rate_limit_log is written by the shared RateLimitSubscriber via DBAL and has no entity:
+    # keep it out of schema diff/validate instead of letting Doctrine drop it.
+    schema_filter: ~^(?!(rate_limit_log|revoked_user)$)~
     charset: utf8mb4
     default_table_options:
       charset: utf8mb4
@@ -10,7 +13,20 @@ doctrine:
     auto_generate_proxy_classes: true
     enable_lazy_ghost_objects: true
     naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+    controller_resolver:
+      auto_mapping: false
     auto_mapping: true
+    # Tenant filter (contract K4): enabled per request by InstanceRequestListener after the
+    # X-Instance-Id has been verified against the JWT. Disabled in CLI and the Messenger worker.
+    filters:
+      instance:
+        class: MyDashboard\Shared\Doctrine\InstanceFilter
+        enabled: false
+      # Trash (contract K6): enabled per HTTP request by SoftDeleteRequestListener; CLI (app:purge-trash)
+      # and the worker see everything. Trash listing / restore bypass it explicitly.
+      soft_delete:
+        class: MyDashboard\Shared\SoftDelete\SoftDeleteFilter
+        enabled: false
     mappings:
       App:
         type: attribute
@@ -18,3 +34,9 @@ doctrine:
         dir: "%kernel.project_dir%/src/Entity"
         prefix: 'App\Entity'
         alias: App
+
+when@test:
+  doctrine:
+    dbal:
+      # Functional tests run against <db>_test (e.g. auth_test), never the dev database.
+      dbname_suffix: "_test%env(default::TEST_TOKEN)%"

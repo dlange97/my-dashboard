@@ -1,22 +1,78 @@
+# Messenger (contract K5). Single source of truth for Messenger config in this service.
+# notification-worker consumes `async` (AMQP). Handlers are idempotent (processed_message).
+# Failed messages: bin/console messenger:failed:show | messenger:failed:retry
 framework:
+  messenger:
+    # SEC-10: transports without an explicit serializer must not fall back to PHP unserialize().
+    serializer:
+      default_serializer: messenger.transport.symfony_serializer
+    # W5: stamps every dispatched message with the correlation ID (X-Request-Id).
+    buses:
+      messenger.bus.default:
+        middleware:
+          - MyDashboard\Shared\RequestId\RequestIdMiddleware
+    failure_transport: failed
+    transports:
+      async:
+        dsn: "%env(MESSENGER_TRANSPORT_DSN)%"
+        # SEC-10: JSON + allow-list of message classes, never unserialize().
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+        retry_strategy:
+          max_retries: 5
+          delay: 1000
+          multiplier: 2
+          max_delay: 0
+      # L2 (D-L2): live-change envelopes; produced here (E8) and by the other services, consumed ONLY by the
+      # live-publisher container (messenger:consume live). No transport retry: LiveChangeHandler re-dispatches with a
+      # delay itself and drops after 3 attempts (SR-L13), so nothing of it ends in `failed`.
+      live:
+        dsn: "%env(MESSENGER_LIVE_DSN)%"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+        retry_strategy:
+          max_retries: 0
+      # Table messenger_messages is created by a migration (auto_setup off).
+      failed:
+        dsn: "doctrine://default?queue_name=failed&auto_setup=false"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+      # K33 / SR-L19: UserDeactivated from auth on the fanout exchange `user_events`; this service reads only its own
+      # queue (declared here and by auth), consumed by the worker. Idempotent handler, so retries are safe.
+      user_events:
+        dsn: "%env(MESSENGER_USER_EVENTS_DSN)%"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+        options:
+          exchange: { name: user_events, type: fanout }
+          queues:
+            user_events.notification: ~
+        retry_strategy:
+          max_retries: 5
+          delay: 1000
+          multiplier: 2
+    routing:
+      'MyDashboard\Shared\Message\LiveChange': live
+
+# SEC-10: Messenger serializer (JSON, allow-list). MESSENGER_ACCEPT_LEGACY_PHP=1 additionally reads messages
+# queued as PHP-serialized by the previous release (unserialize restricted to allowed classes); only for the
+# rollout, see docs/deploy.md ("Messenger: serializer JSON"). Default 0: PHP-serialized messages are rejected.
+parameters:
+  env(MESSENGER_ACCEPT_LEGACY_PHP): "0"
+
+services:
+  MyDashboard\Shared\Messenger\AllowListedMessageSerializer:
+    arguments:
+      $serializer: "@serializer"
+      $allowedMessages:
+        - 'MyDashboard\Shared\Message\UserDeactivated'
+        - 'MyDashboard\Shared\Message\AccessRequested'
+        - 'MyDashboard\Shared\Message\ResourceShared'
+        - 'MyDashboard\Shared\Message\UserInvited'
+        - 'MyDashboard\Shared\Message\LiveChange'
+      $acceptLegacyPhp: "%env(bool:MESSENGER_ACCEPT_LEGACY_PHP)%"
+
+when@test:
+  framework:
     messenger:
-        # Uncomment this (and the failed transport below) to send failed messages to this transport for later handling.
-        # failure_transport: failed
-
-        transports:
-            # https://symfony.com/doc/current/messenger.html#transport-configuration
-            # async: '%env(MESSENGER_TRANSPORT_DSN)%'
-            # failed: 'doctrine://default?queue_name=failed'
-            sync: 'sync://'
-
-        routing:
-            # Route your messages to the transports
-            # 'App\Message\YourMessage': async
-
-# when@test:
-#    framework:
-#        messenger:
-#            transports:
-#                # replace with your transport name here (e.g., my_transport: 'in-memory://')
-#                # For more Messenger testing tools, see https://github.com/zenstruck/messenger-test
-#                async: 'in-memory://'
+      transports:
+        async: "in-memory://"
+        failed: "in-memory://"
+        live: "in-memory://"
+        user_events: "in-memory://"

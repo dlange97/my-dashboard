@@ -11,7 +11,10 @@ use App\Service\Locale\LocaleStrategyInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use MyDashboard\Shared\Validation\Violation;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class TranslationService
@@ -41,7 +44,7 @@ final class TranslationService
     /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws UnprocessableEntityHttpException|ConflictHttpException
+     * @throws ValidationFailedException|ConflictHttpException
      */
     public function create(array $data): array
     {
@@ -50,7 +53,7 @@ final class TranslationService
         $locales = $this->localeStrategy->supportedLocales();
 
         if ($key === '') {
-            throw new UnprocessableEntityHttpException('Translation key is required.');
+            throw Violation::exception('translationKey', 'Translation key is required.');
         }
 
         if ($this->repo->hasAnyForKey($key)) {
@@ -62,10 +65,7 @@ final class TranslationService
             static fn(string $locale): bool => ($values[$locale] ?? '') === '',
         ));
         if ($missingLocales !== []) {
-            throw new UnprocessableEntityHttpException(sprintf(
-                'Translation values are required for locales: %s.',
-                implode(', ', $missingLocales),
-            ));
+            $this->failMissingLocales($missingLocales);
         }
 
         $group = (new TranslationGroup())->setTranslationKey($key);
@@ -95,13 +95,13 @@ final class TranslationService
     /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws NotFoundHttpException|UnprocessableEntityHttpException
+     * @throws NotFoundHttpException|ValidationFailedException
      */
     public function update(string $key, array $data): array
     {
         $decodedKey = trim(rawurldecode($key));
         if ($decodedKey === '') {
-            throw new UnprocessableEntityHttpException('Translation key is required.');
+            throw Violation::exception('translationKey', 'Translation key is required.');
         }
 
         $existingByLocale = $this->repo->findByKeyIndexedByLocale($decodedKey);
@@ -137,10 +137,7 @@ final class TranslationService
         }
 
         if ($missingLocales !== []) {
-            throw new UnprocessableEntityHttpException(sprintf(
-                'Translation values are required for locales: %s.',
-                implode(', ', $missingLocales),
-            ));
+            $this->failMissingLocales($missingLocales);
         }
 
         $this->validateEntities($translationGroup, array_values($translationsByLocale));
@@ -156,13 +153,13 @@ final class TranslationService
     }
 
     /**
-     * @throws NotFoundHttpException|UnprocessableEntityHttpException
+     * @throws NotFoundHttpException|ValidationFailedException
      */
     public function delete(string $key): void
     {
         $decodedKey = trim(rawurldecode($key));
         if ($decodedKey === '') {
-            throw new UnprocessableEntityHttpException('Translation key is required.');
+            throw Violation::exception('translationKey', 'Translation key is required.');
         }
 
         $deleted = $this->repo->deleteByKey($decodedKey);
@@ -246,12 +243,23 @@ final class TranslationService
         }
 
         if (count($errors) > 0) {
-            $messages = [];
-            foreach ($errors as $error) {
-                $messages[] = $error->getPropertyPath() . ': ' . $error->getMessage();
-            }
-            throw new UnprocessableEntityHttpException(implode(' | ', $messages));
+            throw new ValidationFailedException($group, new ConstraintViolationList($errors));
         }
+    }
+
+    /**
+     * @param list<string> $missingLocales
+     * @throws ValidationFailedException one violation per locale (`values.<locale>`), 422
+     */
+    private function failMissingLocales(array $missingLocales): never
+    {
+        $violations = new ConstraintViolationList();
+        foreach ($missingLocales as $locale) {
+            $message = sprintf('Translation value is required for locale "%s".', $locale);
+            $violations->add(new ConstraintViolation($message, $message, [], null, 'values.' . $locale, null));
+        }
+
+        throw new ValidationFailedException($missingLocales, $violations);
     }
 
     private function legacyLocaleSuffix(string $locale): string

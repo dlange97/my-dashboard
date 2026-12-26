@@ -58,6 +58,25 @@ final class UserSerializerTest extends TestCase
         $this->assertSame(['users.list', 'users.create'], $result['permissions']);
     }
 
+    public function testSerializeExposesInstanceMembership(): void
+    {
+        $user = $this->makeUser();
+        $user->setInstanceId('inst-a');
+        $this->permissionService->method('getPermissionsForUser')->willReturn([]);
+
+        $single = $this->serializer->serialize($user);
+        $this->assertSame('inst-a', $single['instanceId']);
+        $this->assertSame(['inst-a'], $single['instances']);
+
+        $other = new \App\Entity\Instance();
+        $other->setId('inst-b');
+        $user->addInstance($other);
+
+        $multi = $this->serializer->serialize($user);
+        $this->assertNull($multi['instanceId']);
+        $this->assertEqualsCanonicalizing(['inst-a', 'inst-b'], $multi['instances']);
+    }
+
     public function testSerializeReturnsNullForMissingOptionals(): void
     {
         $user = $this->makeUser();

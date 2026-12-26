@@ -32,7 +32,7 @@ class RoleDefinition
     #[ORM\Column(type: Types::JSON)]
     private array $permissions = [];
 
-    #[ORM\Column(type: Types::BOOLEAN)]
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $isSystem = false;
 
     public function getId(): ?int

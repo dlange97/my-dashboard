@@ -1,0 +1,87 @@
+# Server-side sanitising of note HTML (W3). Mirrors the web allow-list in
+# frontend/src/utils/sanitizeRichText.js (TipTap StarterKit + Link + TextStyle/Color):
+# - tags below, attributes href/target/rel/class/style/start;
+# - links: http(s), mailto, tel and relative only;
+# - style: only `color: <hex|rgb()|rgba()|name>`, class: only `language-*`, target: only `_blank`
+#   (NoteContentAttributeSanitizer); every link gets rel="noopener noreferrer nofollow".
+# Unknown containers are unwrapped (text kept, like DOMPurify); anything else (script, style,
+# iframe, svg, form controls, ...) is dropped with its content.
+framework:
+  html_sanitizer:
+    sanitizers:
+      note_content:
+        allow_elements:
+          p: [class, style]
+          br: [class, style]
+          strong: [class, style]
+          b: [class, style]
+          em: [class, style]
+          i: [class, style]
+          s: [class, style]
+          strike: [class, style]
+          del: [class, style]
+          u: [class, style]
+          code: [class, style]
+          pre: [class, style]
+          blockquote: [class, style]
+          h1: [class, style]
+          h2: [class, style]
+          h3: [class, style]
+          h4: [class, style]
+          h5: [class, style]
+          h6: [class, style]
+          ul: [class, style]
+          ol: [class, style, start]
+          li: [class, style]
+          hr: [class, style]
+          a: [href, target, rel, class, style]
+          span: [class, style]
+        block_elements:
+          - div
+          - section
+          - article
+          - aside
+          - header
+          - footer
+          - main
+          - nav
+          - figure
+          - figcaption
+          - font
+          - center
+          - small
+          - big
+          - sub
+          - sup
+          - mark
+          - abbr
+          - cite
+          - q
+          - ins
+          - kbd
+          - samp
+          - var
+          - dl
+          - dt
+          - dd
+          - table
+          - thead
+          - tbody
+          - tfoot
+          - tr
+          - td
+          - th
+          - caption
+          - address
+          - label
+        force_attributes:
+          a:
+            rel: "noopener noreferrer nofollow"
+        allowed_link_schemes: ["http", "https", "mailto", "tel"]
+        allow_relative_links: true
+        allowed_media_schemes: []
+        # SEC-03: NoteService rejects (422) content above 60000 bytes and deeper than 64 levels BEFORE sanitizing;
+        # this limit is only a second barrier for the DOM parser.
+        max_input_length: 70000
+        with_attribute_sanitizers:
+          - App\Sanitizer\NoteContentAttributeSanitizer

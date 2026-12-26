@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# UWAGA (legacy): skrypt ustawia słabe hasła (Admin123!, User123!) i tworzy dodatkowe konta; używaj tylko na jednorazowej bazie dev.
+# Bezpieczna alternatywa na żądanie: .\dev.cmd fixtures (rekordy "[demo] ", bez zmian w kontach).
 # create-fixtures.sh — bootstrap a dev instance and seed sample data
 #
 # Usage:
@@ -16,6 +18,13 @@
 #   User  : user@mydashboard.local  / User123!
 
 set -euo pipefail
+
+# Guard: this script creates accounts with WEAK, well-known passwords (and port 80 of the dev stack listens on all interfaces).
+# It refuses to run unless you opt in explicitly; prefer ./dev.sh fixtures (demo records only, no account changes).
+if [ "${I_UNDERSTAND_WEAK_PASSWORDS:-}" != "yes" ]; then
+  echo "Refusing to run: creates weak-password accounts. Use './dev.sh fixtures' instead, or re-run with I_UNDERSTAND_WEAK_PASSWORDS=yes on a throw-away local database." >&2
+  exit 1
+fi
 
 # ── Paths ──────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

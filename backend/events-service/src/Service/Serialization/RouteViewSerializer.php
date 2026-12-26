@@ -13,6 +13,7 @@ final class RouteViewSerializer
     {
         return [
             'id'              => $route->getId(),
+            'version'         => $route->getVersion(),
             'name'            => $route->getName(),
             'description'     => $route->getDescription(),
             'geoJson'         => $route->getGeoJson(),

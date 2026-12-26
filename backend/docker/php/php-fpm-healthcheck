@@ -1,0 +1,28 @@
+#!/bin/sh
+# Liveness probe: sends a FastCGI GET for $HEALTHCHECK_PATH (e.g. /dashboard/health) straight to the
+# local PHP-FPM pool, the same way nginx does, and expects {"status":"ok"}. Proves that FPM accepts
+# connections and that the Symfony kernel boots; deliberately checks no dependencies (that is /ready).
+#   php-fpm-healthcheck [path]      exit 0 = healthy
+set -eu
+
+path="${1:-${HEALTHCHECK_PATH:?HEALTHCHECK_PATH is not set}}"
+
+response=$(
+    SCRIPT_FILENAME=/app/public/index.php \
+    SCRIPT_NAME=/index.php \
+    DOCUMENT_ROOT=/app/public \
+    REQUEST_METHOD=GET \
+    REQUEST_URI="$path" \
+    QUERY_STRING= \
+    SERVER_NAME=localhost \
+    SERVER_PORT=9000 \
+    HTTP_HOST=localhost \
+    REMOTE_ADDR=127.0.0.1 \
+    HTTP_X_REQUEST_ID=healthcheck-probe \
+    cgi-fcgi -bind -connect 127.0.0.1:9000 2>/dev/null
+) || exit 1
+
+case "$response" in
+    *'"status":"ok"'*) exit 0 ;;
+    *) echo "unhealthy: $(printf '%s' "$response" | head -c 300)" >&2; exit 1 ;;
+esac

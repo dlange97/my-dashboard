@@ -10,5 +10,6 @@ final class RateLimitSubscriber extends BaseRateLimitSubscriber
 {
     protected array $bypassPaths = [
         '/events/health',
+        '/events/ready',
     ];
 }

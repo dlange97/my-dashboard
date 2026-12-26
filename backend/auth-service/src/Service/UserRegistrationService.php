@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use MyDashboard\Shared\Validation\Violation;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use Ramsey\Uuid\Uuid;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -26,7 +26,7 @@ final class UserRegistrationService
 
     /**
      * @param array<string, mixed> $data
-     * @throws BadRequestHttpException|ConflictHttpException|UnprocessableEntityHttpException
+     * @throws ConflictHttpException|ValidationFailedException
      */
     public function register(array $data): User
     {
@@ -47,7 +47,7 @@ final class UserRegistrationService
 
     /**
      * @param array<string, mixed> $data
-     * @throws BadRequestHttpException|ConflictHttpException|UnprocessableEntityHttpException
+     * @throws ConflictHttpException|ValidationFailedException
      */
     public function createUser(array $data): User
     {
@@ -58,7 +58,7 @@ final class UserRegistrationService
         $this->validateCredentials($email, $password);
 
         if (!$this->permissionService->isRoleSupported($role)) {
-            throw new BadRequestHttpException('Unsupported role.');
+            throw Violation::exception('role', 'Unsupported role.', $role);
         }
 
         $this->ensureEmailAvailable($email);
@@ -78,7 +78,7 @@ final class UserRegistrationService
      * their own password via a secure link.
      *
      * @param array<string, mixed> $data
-     * @throws BadRequestHttpException|ConflictHttpException|UnprocessableEntityHttpException
+     * @throws ConflictHttpException|ValidationFailedException
      */
     public function createInvitedUser(array $data): User
     {
@@ -86,11 +86,11 @@ final class UserRegistrationService
         $role  = $data['role'] ?? PermissionService::ROLE_USER;
 
         if ($email === '') {
-            throw new BadRequestHttpException('Email is required.');
+            throw Violation::exception('email', 'Email is required.');
         }
 
         if (!$this->permissionService->isRoleSupported($role)) {
-            throw new BadRequestHttpException('Unsupported role.');
+            throw Violation::exception('role', 'Unsupported role.', $role);
         }
 
         $this->ensureEmailAvailable($email);
@@ -112,11 +112,11 @@ final class UserRegistrationService
     private function validateCredentials(string $email, string $password): void
     {
         if ($email === '' || $password === '') {
-            throw new BadRequestHttpException('Email and password are required.');
+            throw Violation::exception($email === '' ? 'email' : 'password', 'Email and password are required.');
         }
 
         if (strlen($password) < 8) {
-            throw new BadRequestHttpException('Password must be at least 8 characters.');
+            throw Violation::exception('password', 'Password must be at least 8 characters.');
         }
     }
 
@@ -143,11 +143,7 @@ final class UserRegistrationService
     {
         $errors = $this->validator->validate($user);
         if (count($errors) > 0) {
-            $messages = [];
-            foreach ($errors as $error) {
-                $messages[] = $error->getPropertyPath() . ': ' . $error->getMessage();
-            }
-            throw new UnprocessableEntityHttpException(implode(' | ', $messages));
+            throw new ValidationFailedException($user, $errors);
         }
     }
 }

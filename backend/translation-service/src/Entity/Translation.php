@@ -8,11 +8,15 @@ use App\Repository\TranslationRepository;
 use App\Traits\HasInstanceId;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Doctrine\InstanceScope;
+use MyDashboard\Shared\Doctrine\InstanceScoped;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: TranslationRepository::class)]
 #[ORM\Table(name: 'translation')]
 #[ORM\UniqueConstraint(name: 'UNQ_LOCALE_GROUP', columns: ['locale', 'translation_group_id'])]
+#[ORM\Index(name: 'IDX_TRANSLATION_GROUP', columns: ['translation_group_id'])]
+#[InstanceScoped(InstanceScope::Global, reason: 'Global translation catalogue (unique translation_key).')]
 #[ORM\HasLifecycleCallbacks]
 class Translation
 {

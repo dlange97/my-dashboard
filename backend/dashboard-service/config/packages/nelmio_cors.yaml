@@ -3,11 +3,11 @@ nelmio_cors:
     origin_regex: true
     allow_origin: ["%env(CORS_ALLOW_ORIGIN)%"]
     allow_methods: ["GET", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
-    allow_headers: ["Content-Type", "Authorization", "X-Instance-Id"]
-    expose_headers: ["Link"]
+    allow_headers: ["Content-Type", "Authorization", "X-Instance-Id", "X-Client-Type", "X-Client-Version", "X-Client-Origin"]
+    expose_headers: ["Link", "X-Min-Client-Version", "Retry-After"]
     max_age: 3600
   paths:
     "^/dashboard/":
       allow_origin: ["%env(CORS_ALLOW_ORIGIN)%"]
-      allow_headers: ["Content-Type", "Authorization", "X-Instance-Id"]
+      allow_headers: ["Content-Type", "Authorization", "X-Instance-Id", "X-Client-Type", "X-Client-Version", "X-Client-Origin"]
       allow_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]

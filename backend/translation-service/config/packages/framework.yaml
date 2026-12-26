@@ -8,3 +8,7 @@ framework:
 
   session:
     enabled: false
+
+when@test:
+  framework:
+    test: true

@@ -52,7 +52,6 @@ class NotificationServiceTest extends TestCase
                 new PushTemplateChannelSerializer(),
             ],
             $this->notificationTransport,
-
         );
     }
 
@@ -183,6 +182,48 @@ class NotificationServiceTest extends TestCase
             'recipientUserId' => '',
             'recipientEmail' => '',
         ]));
+    }
+
+    /**
+     * SR-C29: a shared checklist template. Inbox: the title as plain text, cut to 100 characters (no markup is
+     * interpreted here, clients render text). Push (lock screen): generic, no title and no name, in text AND payload.
+     */
+    public function testChecklistShareIsGenericOnPushAndTruncatedInInbox(): void
+    {
+        $marker = '<img src=x onerror=alert(1)> https://evil.example SECRET-CHECKLIST-' . str_repeat('x', 150);
+        $this->templateRepository->method('findByKey')->willReturn(null);
+        $saved = null;
+        $this->inboxRepository->expects(self::once())->method('save')->willReturnCallback(static function (InboxNotification $n) use (&$saved): void {
+            $saved = $n;
+        });
+        $push = [];
+        $transport = $this->createMock(NotificationTransportService::class);
+        $transport->expects(self::once())->method('sendPush')->willReturnCallback(static function (string $user, string $title, string $body, array $payload) use (&$push): bool {
+            $push = ['title' => $title, 'body' => $body, 'payload' => $payload];
+
+            return true;
+        });
+        $transport->expects(self::never())->method('sendEmail');
+        $service = new NotificationService($this->templateRepository, $this->inboxRepository, new RequestAccessTemplateUpdater([], new TemplatePayloadNormalizer([new ChannelsPayloadNormalizerStrategy()])), [], $transport);
+
+        self::assertTrue($service->createResourceSharedNotification([
+            'resourceType' => 'checklist',
+            'resourceId' => '018f0000-0000-7000-8000-000000000001',
+            'resourceName' => $marker,
+            'recipientUserId' => 'user-b',
+            'sharedBy' => ['userId' => 'user-a'],
+        ], 'instance-a'));
+
+        self::assertInstanceOf(InboxNotification::class, $saved);
+        self::assertSame('resource-shared-checklist', $saved->getType());
+        self::assertStringContainsString('SECRET-CHECKLIST', (string) $saved->getTitle());
+        self::assertLessThanOrEqual(100, mb_strlen((string) $saved->getPayload()['resourceName']));
+        self::assertStringNotContainsString(str_repeat('x', 120), (string) $saved->getTitle());
+
+        $encoded = json_encode($push, JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString('SECRET-CHECKLIST', $encoded, 'push carries no title');
+        self::assertStringNotContainsString('user-a', $encoded, 'push carries no name of the sharer');
+        self::assertNotSame('', $push['title']);
     }
 
     public function testMarkAsReadSetsFlagAndPersists(): void

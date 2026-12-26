@@ -30,3 +30,31 @@ framework:
       policy: sliding_window
       limit: 3
       interval: "15 minutes"
+
+    # Token refresh (contract K1): 30 per minute per IP. A client refreshes
+    # about every 15 minutes, so this leaves room for many users behind one NAT.
+    token_refresh:
+      policy: sliding_window
+      limit: 30
+      interval: "1 minute"
+
+    # W4: "resend invitation", 3 per hour per invited user (POST /auth/users/{id}/invite/resend).
+    invite_resend:
+      policy: fixed_window
+      limit: 3
+      interval: "1 hour"
+
+    # L2 (SR-L06): POST /auth/live/token, 10 per minute per user with a burst of 10 (key = user id).
+    # The general per-IP limit (api, 100/min) applies as well.
+    live_token:
+      policy: token_bucket
+      limit: 10
+      rate: { interval: "1 minute", amount: 10 }
+
+when@test:
+  framework:
+    # Functional tests send many requests from one IP; limits are covered by unit tests.
+    rate_limiter:
+      api: { policy: no_limit }
+      api_sensitive: { policy: no_limit }
+      token_refresh: { policy: no_limit }

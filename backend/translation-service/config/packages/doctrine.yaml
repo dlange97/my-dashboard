@@ -1,6 +1,9 @@
 doctrine:
   dbal:
     url: "%env(resolve:DATABASE_URL)%"
+    # rate_limit_log (shared RateLimitSubscriber) and revoked_user (K33, shared RevokedUserStore) are written via DBAL
+    # and have no entity: keep them out of schema diff/validate instead of letting Doctrine drop them.
+    schema_filter: ~^(?!(rate_limit_log|revoked_user)$)~
     charset: utf8mb4
     default_table_options:
       charset: utf8mb4
@@ -10,6 +13,8 @@ doctrine:
     auto_generate_proxy_classes: true
     enable_lazy_ghost_objects: true
     naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+    controller_resolver:
+      auto_mapping: false
     auto_mapping: true
     mappings:
       App:
@@ -18,3 +23,9 @@ doctrine:
         dir: "%kernel.project_dir%/src/Entity"
         prefix: 'App\Entity'
         alias: App
+
+when@test:
+  doctrine:
+    dbal:
+      # Functional tests run against <db>_test (e.g. auth_test), never the dev database.
+      dbname_suffix: "_test%env(default::TEST_TOKEN)%"

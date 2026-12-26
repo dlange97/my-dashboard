@@ -9,6 +9,10 @@ use App\Security\PermissionService;
 use App\Service\JwtSessionTtlResolver;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\JWTCreatedEvent;
 
+/**
+ * Enriches the access JWT. Its lifetime (`exp`) is JWT_TOKEN_TTL (lexik `token_ttl`, 900 s by default);
+ * `sessionTtlSeconds` is the lifetime of the session, i.e. of the refresh token (JwtSessionSetting).
+ */
 class JwtCreatedListener
 {
     public function __construct(
@@ -19,37 +23,22 @@ class JwtCreatedListener
 
     public function onJWTCreated(JWTCreatedEvent $event): void
     {
-        /** @var User $user */
         $user = $event->getUser();
+        if (!$user instanceof User) {
+            return;
+        }
+
+        $instances = $user->getInstanceIds();
 
         $payload = $event->getData();
-        $issuedAt = time();
-        $ttlSeconds = $this->jwtSessionTtlResolver->resolve();
-
         $payload['id'] = $user->getId();
         $payload['firstName'] = $user->getFirstName();
         $payload['lastName'] = $user->getLastName();
-        $payload['instanceId'] = $this->resolveInstanceId($user);
+        $payload['instances'] = $instances;
+        $payload['instanceId'] = count($instances) === 1 ? $instances[0] : null;
         $payload['permissions'] = $this->permissionService->getPermissionsForUser($user);
-        $payload['iat'] = $issuedAt;
-        $payload['exp'] = $issuedAt + $ttlSeconds;
-        $payload['sessionTtlSeconds'] = $ttlSeconds;
+        $payload['sessionTtlSeconds'] = $this->jwtSessionTtlResolver->resolve();
 
         $event->setData($payload);
-    }
-
-    private function resolveInstanceId(User $user): ?string
-    {
-        $instances = $user->getInstances();
-
-        if ($instances->count() === 1) {
-            return $instances->first()->getId();
-        }
-
-        if ($instances->count() > 1) {
-            return null;
-        }
-
-        return $user->getInstanceId();
     }
 }

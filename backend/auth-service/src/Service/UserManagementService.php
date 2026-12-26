@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use MyDashboard\Shared\Validation\Violation;
 use App\Entity\User;
+use App\Repository\RefreshTokenRepository;
+use App\Repository\UserInviteRepository;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use App\Service\Locale\LanguagePolicy;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class UserManagementService
@@ -23,13 +25,19 @@ final class UserManagementService
         private readonly ValidatorInterface $validator,
         private readonly EntityManagerInterface $em,
         private readonly LanguagePolicy $languagePolicy,
+        private readonly RefreshTokenRepository $refreshTokenRepository,
+        private readonly UserInviteRepository $inviteRepository,
+        private readonly UserDeactivationRelay $deactivations,
     ) {
     }
 
-    public function findOrFail(string $id): User
+    /**
+     * A user of the given instance (K4). Users of other instances are reported as not found.
+     */
+    public function findOrFail(string $id, string $instanceId): User
     {
         $user = $this->userRepository->findById($id);
-        if (!$user) {
+        if (!$user || !in_array($instanceId, $user->getInstanceIds(), true)) {
             throw new NotFoundHttpException('User not found.');
         }
 
@@ -38,14 +46,14 @@ final class UserManagementService
 
     /**
      * @param array<string, mixed> $data
-     * @throws BadRequestHttpException|ConflictHttpException|UnprocessableEntityHttpException
+     * @throws ConflictHttpException|ValidationFailedException
      */
     public function updateUser(User $user, array $data): User
     {
         if (array_key_exists('email', $data)) {
             $email = trim((string) $data['email']);
             if ($email === '') {
-                throw new BadRequestHttpException('Email cannot be empty.');
+                throw Violation::exception('email', 'Email cannot be empty.');
             }
 
             $existing = $this->userRepository->findByEmail($email);
@@ -67,9 +75,9 @@ final class UserManagementService
         if (array_key_exists('role', $data)) {
             $role = (string) $data['role'];
             if (!$this->permissionService->isRoleSupported($role)) {
-                throw new BadRequestHttpException('Unsupported role.');
+                throw Violation::exception('role', 'Unsupported role.', $role);
             }
-            $user->setRoles([$role]);
+            $user->replaceAssignableRole($role);
         }
 
         if (array_key_exists('language', $data)) {
@@ -84,15 +92,15 @@ final class UserManagementService
     }
 
     /**
-     * @throws BadRequestHttpException
+     * @throws ValidationFailedException
      */
     public function assignRole(User $user, string $role): User
     {
         if (!$this->permissionService->isRoleSupported($role)) {
-            throw new BadRequestHttpException('Unsupported role.');
+            throw Violation::exception('role', 'Unsupported role.', $role);
         }
 
-        $user->setRoles([$role]);
+        $user->replaceAssignableRole($role);
         $this->em->flush();
 
         return $user;
@@ -108,18 +116,22 @@ final class UserManagementService
         }
 
         $user->setStatus(User::STATUS_INACTIVE);
+        // SEC-14: no pending invitation and no live session may outlive the deactivation.
+        $this->inviteRepository->revokeAllPending((string) $user->getId());
+        $this->refreshTokenRepository->revokeAllForUser($user, new \DateTimeImmutable());
+        // K33 / SR-L19, L2-04: the UserDeactivated outbox row is written by the same flush (transaction) as the status
+        // change, then sent right after the commit; if the broker is down, auth-scheduler retries it until it is
+        // accepted. A failed publish never undoes nor fails the deactivation (refresh is already refused).
+        $row = $this->deactivations->enqueue($user);
         $this->em->flush();
+        $this->deactivations->send($row);
     }
 
     private function validateEntity(User $user): void
     {
         $errors = $this->validator->validate($user);
         if (count($errors) > 0) {
-            $messages = [];
-            foreach ($errors as $error) {
-                $messages[] = $error->getPropertyPath() . ': ' . $error->getMessage();
-            }
-            throw new UnprocessableEntityHttpException(implode(' | ', $messages));
+            throw new ValidationFailedException($user, $errors);
         }
     }
 }
