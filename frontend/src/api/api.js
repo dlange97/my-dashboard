@@ -465,6 +465,16 @@ export function refreshSession(probe) {
   return refreshInFlight;
 }
 
+/**
+ * Renews the session outside of request() (checklist sync after a 403: the access token may carry old
+ * permissions). Resolves to the outcome of refreshSession(); an expired session ends like in request().
+ */
+export async function renewSession() {
+  const { outcome } = await refreshSession();
+  if (outcome === REFRESH_EXPIRED) emitSessionExpired();
+  return outcome;
+}
+
 // ── Instance access (K4) ───────────────────────────────────────────────
 
 const instanceAccessListeners = new Set();

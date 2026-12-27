@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export const SETTLE_MS = 600;
 export const HIGHLIGHT_MS = 2000;
+/** Someone else's change moves a row only this long after the last touch or key press of this user. */
+export const QUIET_MS = 2500;
 
 const isDone = (item) => item.state !== "unchecked";
 const reducedMotion = () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
@@ -27,6 +29,14 @@ export function useDoneGroups(items, me) {
   const known = useRef(new Map());
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const touched = useRef(0);
+
+  useEffect(() => {
+    const touch = () => (touched.current = Date.now());
+    const events = ["pointerdown", "keydown", "wheel", "touchmove"];
+    events.forEach((name) => window.addEventListener(name, touch, { capture: true, passive: true }));
+    return () => events.forEach((name) => window.removeEventListener(name, touch, { capture: true }));
+  }, []);
 
   const unseen = items.filter((item) => !placed.has(item.id));
   if (unseen.length) setPlaced(new Map([...placed, ...unseen.map((item) => [item.id, isDone(item)])]));
@@ -64,7 +74,8 @@ export function useDoneGroups(items, me) {
       const fromOther = Boolean(item.stateChangedByUserId) && item.stateChangedByUserId !== me;
       const attempt = () => {
         const row = rowOf(item.id);
-        if (fromOther && row && (row.contains(document.activeElement) || row.matches(":hover"))) {
+        const busy = Date.now() - touched.current < QUIET_MS;
+        if (fromOther && row && (busy || row.contains(document.activeElement) || row.matches(":hover"))) {
           timers.current.set(item.id, { handle: setTimeout(attempt, SETTLE_MS) });
           return;
         }

@@ -500,8 +500,28 @@
 }
 
 .checklists-run-item__meta:empty,
-.checklists-run-item__meta:has(> .visually-hidden:only-child) {
+.checklists-run-item__meta:not(:has(> :not(.visually-hidden))) {
   margin: 0;
+}
+
+/* sync state changes quietly: no jumping, soft colours (tokens.css turns transitions off for reduced motion) */
+.checklists-mark {
+  flex: none;
+  width: 0.75rem;
+  font-size: var(--text-sm);
+  color: var(--color-warning-text);
+  text-align: center;
+}
+
+.checklists-progress__line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.checklists-run-item {
+  transition: background var(--duration-slow);
 }
 
 .checklists-who {
@@ -650,6 +670,15 @@ html:has(.checklists-bar) {
   cursor: pointer;
 }
 
+.sync-chip {
+  min-width: var(--touch-target);
+  justify-content: center;
+  transition:
+    background var(--duration-slow),
+    border-color var(--duration-slow),
+    color var(--duration-slow);
+}
+
 .sync-chip:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
@@ -669,6 +698,8 @@ html:has(.checklists-bar) {
 
 .sync-chip__icon {
   display: inline-flex;
+  justify-content: center;
+  width: 1em;
 }
 
 @media (max-width: 640px) {

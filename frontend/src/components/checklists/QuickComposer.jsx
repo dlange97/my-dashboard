@@ -3,6 +3,7 @@ import { LIMITS } from "../../checklists/model";
 import { useTranslation } from "../../context/TranslationContext";
 import { Alert, Button } from "../ui";
 import ChecklistEditor from "./editor/ChecklistEditor";
+import { keepFocusOnButtons } from "./editor/focusOnMount";
 import { focusOnMount } from "./editor/focusOnMount";
 
 const typingTarget = (el) => Boolean(el?.closest?.("input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"));
@@ -42,10 +43,24 @@ export default function QuickComposer({ composer }) {
     );
   }
 
+  /** Buttons do not take the focus (see keepFocusOnButtons): leaving the field here records its text. */
+  const commitPendingLine = async () => {
+    const active = document.activeElement;
+    if (active?.tagName !== "TEXTAREA" || !rootRef.current?.contains(active)) return;
+    active.blur();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  const discard = async () => {
+    await commitPendingLine();
+    cancel();
+  };
+
   const submit = async (andRun) => {
     if (busy) return;
     setBusy(true);
     try {
+      await commitPendingLine();
       await save(andRun);
     } finally {
       setBusy(false);
@@ -53,10 +68,13 @@ export default function QuickComposer({ composer }) {
   };
 
   return (
+    // mouse only guards the focus of the lines; the buttons inside stay ordinary buttons
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <section
       ref={rootRef}
       className="checklists-composer"
       aria-label={t("checklists.create.title", "New checklist")}
+      onMouseDown={keepFocusOnButtons}
     >
       <input
         className="checklists-composer__title"
@@ -81,7 +99,7 @@ export default function QuickComposer({ composer }) {
       <ChecklistEditor model={model} />
       <p className="checklists-meta">{t("checklists.quick.hint", "Enter: next item. \"# Kitchen\" starts a section. You can paste a whole list.")}</p>
       <div className="checklists-composer__actions">
-        <Button variant="ghost" onClick={cancel}>
+        <Button variant="ghost" onClick={discard}>
           {t("common.cancel", "Cancel")}
         </Button>
         <Button variant="secondary" onClick={() => submit(false)}>

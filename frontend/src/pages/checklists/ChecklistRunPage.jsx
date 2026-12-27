@@ -1,15 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { UNDO_MS, useChecklists, useChecklistsPolling } from "../../checklists/ChecklistsContext";
 import { LIMITS, groupedRunItems, ops, progress, rankBetween, runItemsOf } from "../../checklists/model";
 import { participantName } from "../../checklists/people";
+import { useCalmPending } from "../../checklists/useCalm";
 import { useDoneGroups } from "../../checklists/useDoneGroups";
 import { useSend } from "../../checklists/useSend";
 import { attentionText } from "../../components/checklists/attentionText";
+import NoAccess from "../../components/checklists/NoAccess";
 import ProgressBar from "../../components/checklists/ProgressBar";
 import { MissingDialog, RenameDialog } from "../../components/checklists/RunDialogs";
 import RunItemRow from "../../components/checklists/RunItemRow";
-import { Alert, Button, EmptyState, IconButton, Input, Menu, PageHeader, useToast } from "../../components/ui";
+import { Alert, Button, EmptyState, IconButton, Input, ListSkeleton, Menu, PageHeader, useToast } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useTranslation } from "../../context/TranslationContext";
 import "../../styles/checklists.css";
@@ -18,12 +20,13 @@ import "../../styles/checklists.css";
 export default function ChecklistRunPage() {
   useChecklistsPolling();
   const { runId } = useParams();
-  const { state, ready } = useChecklists();
+  const { state, ready, moduleLost } = useChecklists();
   const { t } = useTranslation();
 
-  if (!ready) return <p role="status">{t("checklists.loading.download", "Downloading checklists to this device…")}</p>;
+  if (!ready) return <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />;
   const run = state.run.get(runId);
   if (!run || run.deletedAt) {
+    if (moduleLost) return <NoAccess />;
     return (
       <EmptyState
         as="h1"
@@ -35,7 +38,31 @@ export default function ChecklistRunPage() {
   return <RunView key={run.id} run={run} />;
 }
 
+/**
+ * The second click of a double click on "Start" lands on the new screen and would tick a row. Native listener in
+ * the capture phase: the event then never reaches React, and the checkbox keeps its state.
+ */
+function useIgnoreRepeatedClick(ms = 600) {
+  return useCallback(
+    (element) => {
+      if (!element) return;
+      const until = Date.now() + ms;
+      element.addEventListener(
+        "click",
+        (event) => {
+          if (event.detail < 2 || Date.now() > until) return;
+          event.preventDefault();
+          event.stopPropagation();
+        },
+        true,
+      );
+    },
+    [ms],
+  );
+}
+
 function RunView({ run }) {
+  const ignoreRepeatedClick = useIgnoreRepeatedClick();
   const checklists = useChecklists();
   const { state, canManage, takeBack } = checklists;
   const { user } = useAuth();
@@ -55,6 +82,7 @@ function RunView({ run }) {
   const template = run.templateId ? state.template.get(run.templateId) : null;
   const waiting = state.pendingRoot.get(run.templateId ?? run.id) ?? 0;
   const allDone = p.missing.length === 0 && p.total > 0;
+  const showSaved = useCalmPending(waiting > 0);
   const { inDone, highlighted } = useDoneGroups(items, user?.id);
 
   const done = inProgress ? items.filter(inDone) : [];
@@ -147,7 +175,8 @@ function RunView({ run }) {
   const finishButton = <Button onClick={() => (p.missing.length ? setMissingOpen(true) : finish())}>{t("checklists.run.finish", "Finish")}</Button>;
 
   return (
-    <div className="checklists-page checklists-page--narrow">
+    <div className="checklists-page checklists-page--narrow" ref={ignoreRepeatedClick}>
+      <NoAccess />
       <PageHeader
         title={run.title}
         back={template ? { to: `/checklists/${template.id}`, label: template.title } : { to: "/checklists", label: t("checklists.template.back", "Checklists") }}
@@ -158,10 +187,7 @@ function RunView({ run }) {
           </>
         }
       >
-        <p className="checklists-meta">
-          {!inProgress && t(`checklists.status.${run.status}`, run.status)}
-          {waiting > 0 && <span className="checklists-meta--pending"> {t("sync.status.savedLocallyShort", "Saved on this device")}</span>}
-        </p>
+        {!inProgress && <p className="checklists-meta">{t(`checklists.status.${run.status}`, run.status)}</p>}
       </PageHeader>
 
       {template && run.templateVersionAtStart && template.version && template.version > run.templateVersionAtStart && inProgress && (
@@ -178,10 +204,14 @@ function RunView({ run }) {
 
       <div className="checklists-progress">
         <ProgressBar done={p.done} total={p.total} />
-        <p className="checklists-meta" role="status">
-          {t("checklists.run.progressShort", "Done {done} of {total}", { done: p.done, total: p.total })}
-          {announced && <span className="visually-hidden"> {announced}</span>}
-        </p>
+        {/* "saved on this device" shares the line: nothing below moves when it appears */}
+        <div className="checklists-progress__line">
+          <p className="checklists-meta" role="status">
+            {t("checklists.run.progressShort", "Done {done} of {total}", { done: p.done, total: p.total })}
+            {announced && <span className="visually-hidden"> {announced}</span>}
+          </p>
+          {showSaved && <span className="checklists-meta--pending">{t("sync.status.savedLocallyShort", "Saved on this device")}</span>}
+        </div>
       </div>
 
       {inProgress && allDone && !celebrationClosed && (

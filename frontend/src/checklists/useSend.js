@@ -8,11 +8,15 @@ import { useChecklists } from "./ChecklistsContext";
  * false when nothing was recorded (the caller keeps the user's text).
  */
 export function useSend() {
-  const { enqueue, isQueueLimit } = useChecklists();
+  const { enqueue, isQueueLimit, canWrite, moduleLost } = useChecklists();
   const { t } = useTranslation();
   const toast = useToast();
   return useCallback(
     async (input, options) => {
+      if (!canWrite()) {
+        toast.error(moduleLost ? t("checklists.noAccess.notSaved", "Not saved: no access to checklists. Sign in again.") : t("checklists.errors.generic", "This change wasn't saved."));
+        return false;
+      }
       try {
         return await enqueue(input, options);
       } catch (error) {
@@ -20,6 +24,6 @@ export function useSend() {
         return false;
       }
     },
-    [enqueue, isQueueLimit, t, toast],
+    [enqueue, isQueueLimit, canWrite, moduleLost, t, toast],
   );
 }

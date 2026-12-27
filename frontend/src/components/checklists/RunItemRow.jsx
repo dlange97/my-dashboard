@@ -1,6 +1,7 @@
 import React from "react";
 import { useChecklists } from "../../checklists/ChecklistsContext";
 import { ops } from "../../checklists/model";
+import { useCalmPending } from "../../checklists/useCalm";
 import { useTranslation } from "../../context/TranslationContext";
 import { Alert, Button, IconButton, Menu } from "../ui";
 import { attentionText, stateLabel } from "./attentionText";
@@ -9,7 +10,7 @@ import { attentionText, stateLabel } from "./attentionText";
 export default function RunItemRow({ run, item, editable, open, highlighted, who, attention, send, onDelete }) {
   const { t } = useTranslation();
   const { state, dismissAttention } = useChecklists();
-  const pending = (state.pending.get(item.id) ?? 0) > 0;
+  const pending = useCalmPending((state.pending.get(item.id) ?? 0) > 0);
   const checked = item.state === "checked";
   const skipped = item.state === "skipped";
   const descId = `run-item-${item.id}-meta`;
@@ -39,6 +40,10 @@ export default function RunItemRow({ run, item, editable, open, highlighted, who
             {item.adHoc && <span className="checklists-badge">{t("checklists.run.adHoc", "added now")}</span>}
           </span>
         </label>
+        {/* a fixed slot: the marker never changes the height of the row */}
+        <span className="checklists-mark" aria-hidden="true" title={pending ? t("sync.item.pending", "not synced") : undefined}>
+          {pending && "●"}
+        </span>
         {who && (
           <span className="checklists-who" title={who.name}>
             <span aria-hidden="true">{who.initial}</span>
@@ -61,7 +66,7 @@ export default function RunItemRow({ run, item, editable, open, highlighted, who
         {item.note && <span className="checklists-note">{item.note}</span>}
         {skipped && <span className="checklists-badge">{stateLabel(t, "skipped")}</span>}
         {who && <span className="visually-hidden">{who.name}</span>}
-        {pending && <span className="checklists-pending">● {t("sync.item.pending", "not synced")}</span>}
+        {pending && <span className="visually-hidden">{t("sync.item.pending", "not synced")}</span>}
       </span>
       {!editable && <span className="visually-hidden">{stateLabel(t, item.state)}</span>}
       {attention.map((entry) => (

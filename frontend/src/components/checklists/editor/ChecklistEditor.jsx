@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { focusOnMount } from "./focusOnMount";
+import { focusOnMount, keepFocusOnButtons } from "./focusOnMount";
 import { useTranslation } from "../../../context/TranslationContext";
 import { LIMITS, splitLines } from "../../../checklists/model";
 import { Button, ConfirmDialog, IconButton, Input, Menu, useToast } from "../../ui";
@@ -105,7 +105,8 @@ export default function ChecklistEditor({ model, attention = [], attentionText, 
   };
 
   return (
-    <div className="checklists-editor" ref={rootRef}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps the focus of a line
+    <div className="checklists-editor" ref={rootRef} onMouseDown={keepFocusOnButtons}>
       {groups.map((group, groupIndex) => {
         const inline = insert?.groupKey === group.key && group.items.some((i) => i.id === insert.afterId) ? insert.afterId : null;
         const addRow = (

@@ -2,6 +2,7 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { groupedItems, lastRunOf, runsOf } from "../../checklists/model";
 import { participantName } from "../../checklists/people";
+import { useCalmPending } from "../../checklists/useCalm";
 import { useTranslation } from "../../context/TranslationContext";
 import { Button, IconButton, Menu } from "../ui";
 
@@ -14,6 +15,7 @@ export default function TemplateRow({ template, state, me, canManage, onStart })
   const last = lastRunOf(state, template.id);
   const active = runsOf(state, template.id).find((r) => r.status === "in_progress");
   const waiting = state.pendingRoot.get(template.id) ?? 0;
+  const showWaiting = useCalmPending(waiting > 0);
   const owner = template.participants?.find?.((p) => p.userId === template.ownerUserId);
   const name = template.title;
   const menuLabel = t("checklists.template.actions", "Actions for checklist \"{name}\"", { name });
@@ -32,7 +34,7 @@ export default function TemplateRow({ template, state, me, canManage, onStart })
           {name}
         </Link>
         <p className="checklists-meta">{meta.join(" · ")}</p>
-        {waiting > 0 && <p className="checklists-meta checklists-meta--pending">{tn("sync.status.pending", waiting, { one: "{n} change waiting", other: "{n} changes waiting" })}</p>}
+        {showWaiting && waiting > 0 && <p className="checklists-meta checklists-meta--pending">{tn("sync.status.pending", waiting, { one: "{n} change waiting", other: "{n} changes waiting" })}</p>}
       </div>
       {active ? (
         <Link to={`/checklists/runs/${active.id}`} className="btn btn--primary btn--md" aria-label={t("checklists.run.continueNamed", "Continue: {name}", { name })}>

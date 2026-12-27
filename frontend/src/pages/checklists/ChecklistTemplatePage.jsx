@@ -8,8 +8,9 @@ import { useTemplateEditor } from "../../checklists/useTemplateEditor";
 import ChecklistEditor from "../../components/checklists/editor/ChecklistEditor";
 import { useLineDraft } from "../../components/checklists/editor/EditorRow";
 import { attentionText } from "../../components/checklists/attentionText";
+import NoAccess from "../../components/checklists/NoAccess";
 import ShareChecklistDialog from "../../components/checklists/ShareChecklistDialog";
-import { Alert, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, ReadOnlyNotice, useToast } from "../../components/ui";
+import { Alert, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Menu, PageHeader, ReadOnlyNotice, useToast, ListSkeleton } from "../../components/ui";
 import api from "../../api/api";
 import { useAuth } from "../../context/AuthContext";
 import { useTranslation } from "../../context/TranslationContext";
@@ -31,8 +32,9 @@ export default function ChecklistTemplatePage() {
   const { state, ready, canManage, takeBack, syncNow, scope, isQueued } = checklists;
   const template = state.template.get(templateId);
 
-  if (!ready) return <p role="status">{t("checklists.loading.download", "Downloading checklists to this device…")}</p>;
+  if (!ready) return <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />;
   if (!template) {
+    if (checklists.moduleLost) return <NoAccess />;
     return (
       <EmptyState
         as="h1"
@@ -109,6 +111,7 @@ export default function ChecklistTemplatePage() {
 
   return (
     <div className="checklists-page checklists-page--narrow">
+      <NoAccess />
       <PageHeader
         title={template.title}
         description={template.description || undefined}

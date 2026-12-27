@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useTranslation } from "../../../context/TranslationContext";
 import { LIMITS } from "../../../checklists/model";
 import { Alert, Button, IconButton, Menu, Textarea } from "../../ui";
+import { useCalmPending } from "../../../checklists/useCalm";
 import EditorLine, { lineStep } from "./EditorLine";
 import { focusOnMount } from "./focusOnMount";
 
@@ -34,7 +35,7 @@ export default function EditorRow({ item, model, groupKey, groups, onEnter, onRe
   const text = useLineDraft(item.text, (next, base) => (next.length > LIMITS.itemText ? false : model.updateItem(item.id, "text", next, base)));
   const note = useLineDraft(item.note ?? "", () => true);
   const tooLong = text.value.trim().length > LIMITS.itemText;
-  const pending = model.pending(item.id);
+  const pending = useCalmPending(model.pending(item.id));
   const index = groups.find((g) => g.key === groupKey)?.items.findIndex((i) => i.id === item.id) ?? 0;
   const size = groups.find((g) => g.key === groupKey)?.items.length ?? 0;
 
@@ -111,7 +112,14 @@ export default function EditorRow({ item, model, groupKey, groups, onEnter, onRe
           onPaste={(e) => onPaste(e, item.id)}
         />
         {item.required === false && <span className="checklists-badge">{t("checklists.item.optional", "(optional)")}</span>}
-        {pending && <span className="checklists-pending">● {t("sync.item.pending", "not synced")}</span>}
+        <span className="checklists-mark" title={pending ? t("sync.item.pending", "not synced") : undefined}>
+          {pending && (
+            <>
+              <span aria-hidden="true">●</span>
+              <span className="visually-hidden">{t("sync.item.pending", "not synced")}</span>
+            </>
+          )}
+        </span>
         <Menu
           label={menuLabel}
           items={menu}

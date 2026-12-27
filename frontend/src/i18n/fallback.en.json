@@ -973,5 +973,11 @@
   "checklists.starters.guests.3": "Chill the drinks",
   "checklists.starters.guests.4": "Set the table",
   "checklists.starters.guests.5": "Put out clean towels",
-  "checklists.starters.guests.6": "Air the rooms"
+  "checklists.starters.guests.6": "Air the rooms",
+  "checklists.noAccess.title": "No access to checklists",
+  "checklists.noAccess.body": "The server refused access to your lists. Sign in again. If that doesn't help, ask an administrator for the permission.",
+  "checklists.noAccess.signIn": "Sign in again",
+  "checklists.noAccess.unsentWarning": "Unsent changes will be lost: {count}. Press again to sign out.",
+  "checklists.noAccess.unsaved": "The server did not take this. Copy it before signing out:",
+  "checklists.noAccess.notSaved": "Not saved: no access to checklists. Sign in again."
 }

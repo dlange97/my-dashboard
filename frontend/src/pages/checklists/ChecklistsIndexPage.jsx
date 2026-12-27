@@ -4,6 +4,7 @@ import { useChecklists, useChecklistsPolling } from "../../checklists/Checklists
 import { runsInProgress, templates as allTemplates } from "../../checklists/model";
 import { useQuickComposer } from "../../checklists/useQuickComposer";
 import { useStartRun } from "../../checklists/useStartRun";
+import NoAccess from "../../components/checklists/NoAccess";
 import QuickComposer from "../../components/checklists/QuickComposer";
 import RunTile from "../../components/checklists/RunTile";
 import StarterChips from "../../components/checklists/StarterChips";
@@ -34,7 +35,7 @@ export default function ChecklistsIndexPage() {
 }
 
 function StartScreen({ me }) {
-  const { state, canManage } = useChecklists();
+  const { state, canManage, moduleLost } = useChecklists();
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const composer = useQuickComposer(me);
@@ -62,6 +63,16 @@ function StartScreen({ me }) {
     composer.begin(preset);
     window.scrollTo?.({ top: 0 });
   };
+
+  // no access: never "no lists yet"; an open composer stays with what was typed
+  if (moduleLost) {
+    return (
+      <>
+        <NoAccess />
+        {composer.open && <QuickComposer composer={composer} />}
+      </>
+    );
+  }
 
   return (
     <>

@@ -1,7 +1,7 @@
 // Web TransportPort of @mydashboard/sync-core over the app's single API client (api.js): JWT cookies,
 // single-flight refresh and problem+json mapping stay there. This file only maps outcomes to the
 // transport kinds of C0 4.5. The service worker plays no part (SR-C31).
-import api, { INSTANCE_CHANGED } from "../api/api";
+import api, { INSTANCE_CHANGED, REFRESH_EXPIRED, REFRESH_OK, renewSession } from "../api/api";
 import { noteMinClientVersion } from "../pwa/clientVersion";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -29,14 +29,30 @@ export function toTransportFailure(error) {
 }
 
 /**
- * @param {{ client?: { checklistsSync: Function, checklistsChanges: Function } }} [deps]
+ * A 403 for the module may only mean an access token with old permissions: renew the session once and repeat.
+ * Only a second 403 reaches the engine (which then drops the local copy, C0 4.4).
+ */
+function withRenewal(call, renew) {
+  // without a renewal the call passes through as it is (no extra promise step)
+  if (!renew) return call();
+  return call().catch(async (error) => {
+    if (toTransportFailure(error).kind !== "module_forbidden") throw error;
+    const outcome = await renew();
+    if (outcome === REFRESH_OK) return call();
+    // no renewal possible: keep the queue and the copy, the session handling (or a retry) decides
+    throw Object.assign(new Error("session not renewed"), { status: outcome === REFRESH_EXPIRED ? 401 : 0 });
+  });
+}
+
+/**
+ * @param {{ client?: { checklistsSync: Function, checklistsChanges: Function }, renew?: Function|null }} [deps]
  * @returns {import("@mydashboard/sync-core").TransportPort}
  */
-export function createWebTransport({ client = api } = {}) {
+export function createWebTransport({ client = api, renew = client === api ? renewSession : null } = {}) {
   return {
     async push(scope, request) {
       try {
-        const data = await client.checklistsSync(scope.instanceId, request);
+        const data = await withRenewal(() => client.checklistsSync(scope.instanceId, request), renew);
         if (!validPage(data) || !Array.isArray(data.results)) return { ok: false, kind: "transient" };
         return { ok: true, data };
       } catch (error) {
@@ -45,7 +61,7 @@ export function createWebTransport({ client = api } = {}) {
     },
     async pull(scope, cursor, limit) {
       try {
-        const data = await client.checklistsChanges(scope.instanceId, cursor, limit);
+        const data = await withRenewal(() => client.checklistsChanges(scope.instanceId, cursor, limit), renew);
         if (!validPage(data)) return { ok: false, kind: "transient" };
         return { ok: true, data };
       } catch (error) {

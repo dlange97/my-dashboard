@@ -973,5 +973,11 @@
   "checklists.starters.guests.3": "Schłodzić napoje",
   "checklists.starters.guests.4": "Nakryć stół",
   "checklists.starters.guests.5": "Przygotować czyste ręczniki",
-  "checklists.starters.guests.6": "Przewietrzyć mieszkanie"
+  "checklists.starters.guests.6": "Przewietrzyć mieszkanie",
+  "checklists.noAccess.title": "Brak dostępu do checklist",
+  "checklists.noAccess.body": "Serwer odmówił dostępu do list. Zaloguj się ponownie. Jeśli to nie pomoże, poproś administratora o uprawnienie.",
+  "checklists.noAccess.signIn": "Zaloguj ponownie",
+  "checklists.noAccess.unsentWarning": "Niewysłane zmiany przepadną: {count}. Naciśnij ponownie, aby się wylogować.",
+  "checklists.noAccess.unsaved": "Tego serwer nie przyjął. Skopiuj przed wylogowaniem:",
+  "checklists.noAccess.notSaved": "Nie zapisano: brak dostępu do checklist. Zaloguj się ponownie."
 }

@@ -387,10 +387,13 @@ export const ops = {
 
 export const LIMITS = Object.freeze({ title: 200, description: 2000, sectionTitle: 100, itemText: 500, itemNote: 1000, items: 500, sections: 30, adHoc: 100 });
 
-/** Plain text, one item per non-empty line (paste / "New checklist"). */
+/** "- ", "* ", "• " and "[ ] " / "[x] " that a list copied from notes carries in front of each line. */
+const LIST_MARKER = /^(?:[-*+•](?:\s+|$))?(?:\[[ xX]?\](?:\s+|$))?/;
+
+/** Plain text, one item per non-empty line (paste), without the list markers. */
 export function splitLines(text) {
   return String(text ?? "")
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => line.trim().replace(LIST_MARKER, "").trim())
     .filter(Boolean);
 }

@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { progress, runItemsOf } from "../../checklists/model";
+import { useCalmPending } from "../../checklists/useCalm";
 import { useTranslation } from "../../context/TranslationContext";
 import ProgressBar from "./ProgressBar";
 
@@ -17,6 +18,7 @@ export default function RunTile({ run, state }) {
   const { t, tn } = useTranslation();
   const p = progress(runItemsOf(state, run.id));
   const waiting = state.pending.get(run.id) ?? 0;
+  const showWaiting = useCalmPending(waiting > 0);
   return (
     <li className={`checklists-tile checklists-tile--${toneOf(run.templateId ?? run.id)}`}>
       <Link to={`/checklists/runs/${run.id}`} className="checklists-tile__title">
@@ -27,7 +29,7 @@ export default function RunTile({ run, state }) {
         <p className="checklists-meta">
           {t("checklists.run.countShort", "{done} of {total}", { done: p.done, total: p.total })}
           {p.total - p.done > 0 && ` · ${t("checklists.run.left", "{n} left", { n: p.total - p.done })}`}
-          {waiting > 0 && <span className="checklists-meta--pending"> · {tn("sync.status.pending", waiting, { one: "{n} change waiting", other: "{n} changes waiting" })}</span>}
+          {showWaiting && waiting > 0 && <span className="checklists-meta--pending"> · {tn("sync.status.pending", waiting, { one: "{n} change waiting", other: "{n} changes waiting" })}</span>}
         </p>
         <Link to={`/checklists/runs/${run.id}`} className="btn btn--primary btn--md" aria-label={t("checklists.run.continueNamed", "Continue: {name}", { name: run.title })}>
           {t("checklists.run.continue", "Continue")}

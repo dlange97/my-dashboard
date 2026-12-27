@@ -20,6 +20,10 @@ import { onLive } from "../live/liveStore";
 
 const ChecklistsContext = createContext(null);
 
+// The composer draft of "Sign in again" (403): memory only, taken back by the same user and instance, dropped by
+// any other sign-in.
+let reloginDraft = null;
+
 export const POLL_MS = 60_000;
 export const ATTENTION_META = ATTENTION_META_KEY;
 const ATTENTION_MAX = 50;
@@ -38,6 +42,17 @@ function mineOf(op) {
   const p = isObject(op.payload) ? op.payload : {};
   const value = p.text ?? p.title ?? p.state ?? p.note ?? null;
   return typeof value === "string" ? value : null;
+}
+
+/** The texts a user typed into a queued op. */
+function typedTexts(op) {
+  const p = isObject(op.payload) ? op.payload : {};
+  const rows = (list) => (Array.isArray(list) ? list : []);
+  const items = rows(p.items).map((item) => item?.text);
+  const sections = rows(p.sections).map((section) => section?.title);
+  // a run's snapshot repeats the list: nothing typed there
+  const own = op.type === "run.start" ? [] : [p.title, p.text, p.note, ...sections, ...items];
+  return own.filter((value) => typeof value === "string" && value);
 }
 
 /**
@@ -89,7 +104,7 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
   const [statusState, setStatus] = useState(null);
   const [attentionState, setAttention] = useState({ key: null, list: [] });
   const [accessLostState, setAccessLost] = useState(null);
-  const [moduleLost, setModuleLost] = useState(false);
+  const [moduleLostState, setModuleLost] = useState(null); // { key, texts }
   const [pollers, setPollers] = useState(0);
   const handlers = useRef({});
   const stateRef = useRef(null);
@@ -98,6 +113,11 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
   // Quick-composer draft: memory of this tab only (never storage), dropped when the signed-in scope changes.
   const draftRef = useRef({ key, value: null });
   if (draftRef.current.key !== key) draftRef.current = { key, value: null };
+  if (key && reloginDraft) {
+    if (reloginDraft.key === key) draftRef.current = { key, value: reloginDraft.value };
+    reloginDraft = null;
+  }
+  const moduleLost = moduleLostState && moduleLostState.key === key ? moduleLostState : null;
   const readDraft = useCallback(() => (draftRef.current.key === key ? draftRef.current.value : null), [key]);
   const writeDraft = useCallback(
     (value) => {
@@ -150,6 +170,11 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
     }
   }, [sync, engine, scope]);
 
+  // signed out: the next sign-in (also of the same user) starts without the "no access" state
+  useEffect(() => {
+    if (!scope) setModuleLost(null);
+  }, [scope]);
+
   // engine of the active instance
   useEffect(() => {
     if (!sync || !scope) return undefined;
@@ -161,7 +186,7 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
     setData(EMPTY_DATA);
     setAttention({ key: null, list: [] });
     setAccessLost(null);
-    setModuleLost(false);
+    setModuleLost(null);
     sync.registry
       .engineFor(scope)
       .then(async (created) => {
@@ -235,10 +260,13 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
       refresh();
     },
     async onModuleForbidden(s) {
-      // C0 4.4: no checklists.view: the local checklist data of that instance goes, the feature hides.
+      // C0 4.4: no checklists.view: the local checklist data of that instance goes. What the user typed and the
+      // server never took is shown (memory only) so it can be copied.
+      const engineOfScope = await sync?.registry.engineFor(s).catch(() => null);
+      const texts = (engineOfScope?.queue.all() ?? []).flatMap(typedTexts);
       await sync?.registry.drop(s).catch(() => {});
       await offline.onInstanceForbidden(s.userId, s.instanceId).catch(() => {});
-      if (sameScope(s, scope)) setModuleLost(true);
+      if (sameScope(s, scope)) setModuleLost({ key: keyOf(s), texts });
     },
   };
 
@@ -326,6 +354,11 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
       attention,
       accessLost,
       moduleLost,
+      /** False: nothing can be recorded now (no engine of this scope, or the server refused the module). */
+      canWrite: () => Boolean(engine && sameScope(engine.scope, scope) && engine.status.state !== "stopped"),
+      keepDraftForRelogin: () => {
+        if (draftRef.current.value) reloginDraft = { ...draftRef.current };
+      },
       canManage: hasPermission("checklists.manage"),
       enqueue,
       takeBack,
