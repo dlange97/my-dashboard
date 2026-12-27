@@ -478,3 +478,5 @@ Publikować `UserDeactivated` może więc tylko auth, a czytać `live` tylko liv
 - `trusted_proxies` ufa podsieci `live_edge` (`LIVE_EDGE_SUBNET`, domyślnie `/29`). `/30` nie wystarcza, bo Docker zajmuje adres bramy. Skład sieci pilnuje CI. Za load balancerem limit na źródło jest tak dobry jak konfiguracja `real_ip` (7.1).
 - `Last-Event-ID` nie dociera do huba (D-L4, L2-09): nginx go nie przekazuje, a `last_event_id=` w query to 400. Historii nie ma, klient po każdym połączeniu robi catch-up przez API i deduplikuje po `eventId`/`version`.
 - Access log nginx redaguje query huba i geokodera także przy zakodowanej ścieżce (L2-01: `$uri` po normalizacji, `snippets/geocode-log.conf`).
+
+> `JWT_TOKEN_TTL` nie może przekraczać 3600 s: usługi odrzucają każdy access token żyjący dłużej (`AccessTokenClaims`).

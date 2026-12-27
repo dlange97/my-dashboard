@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace MyDashboard\Shared\Security\Revocation;
 
 use Lexik\Bundle\JWTAuthenticationBundle\Event\JWTDecodedEvent;
+use MyDashboard\Shared\Security\AccessTokenClaims;
 
 /**
  * K33 / SR-L19 (3): an access JWT of a deactivated user, issued at or before the deactivation, is invalid (lexik
  * answers 401 "Invalid JWT Token", as problem+json through JwtProblemResponseSubscriber). A token without `iat` or
- * without the user id is invalid as well: auth always sets both.
+ * without the user id or the instance list is invalid as well: auth always sets all three.
  *
  * Fail closed: a database error propagates (the request fails) instead of letting the token through.
  */
@@ -27,7 +28,9 @@ final readonly class RevokedUserJwtListener
         $payload = $event->getPayload();
         $userId = $payload['id'] ?? null;
         $iat = $payload['iat'] ?? null;
-        if (!is_string($userId) || !RevokedUserStore::isValidUserId($userId) || !is_int($iat)) {
+        // K4: tokens issued before instance memberships existed (no `instances` claim, 30-day lifetime, outdated
+        // permission set) are rejected; see AccessTokenClaims.
+        if (!is_string($userId) || !RevokedUserStore::isValidUserId($userId) || !is_int($iat) || !AccessTokenClaims::isCurrent($payload)) {
             $event->markAsInvalid();
 
             return;
