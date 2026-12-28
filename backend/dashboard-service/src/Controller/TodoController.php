@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Dto\Input\ShareInput;
+use App\Dto\Input\TodoChecklistRunInput;
+use App\Dto\Input\TodoShoppingListInput;
 use App\Dto\Input\TodoCreateInput;
 use App\Dto\Input\TodoUpdateInput;
 use App\Dto\View\TodoView;
 use App\Entity\TodoItem;
+use App\Service\TodoLinkService;
 use App\Service\TodoService;
 use MyDashboard\Shared\Http\PageRequest;
 use MyDashboard\Shared\OpenApi\InstanceHeader;
@@ -35,6 +38,7 @@ class TodoController extends AbstractController
 {
     public function __construct(
         private readonly TodoService $todoService,
+        private readonly TodoLinkService $todoLinks,
     ) {
     }
 
@@ -50,14 +54,12 @@ class TodoController extends AbstractController
             $page  = PageRequest::fromRequest($request);
             $trash = $this->todoService->findTrash($this->getOwnerId(), $page);
 
-            return $this->json($page->envelope(array_map($this->todoService->serialize(...), $trash['items']), $trash['total']));
+            return $this->json($page->envelope(array_map($this->serializer($trash['items']), $trash['items']), $trash['total']));
         }
 
-        return $this->json(PageRequest::listOrPage(
-            $request,
-            $this->todoService->findAllByOwner($this->getOwnerId()),
-            $this->todoService->serialize(...),
-        ));
+        $items = $this->todoService->findAllByOwner($this->getOwnerId());
+
+        return $this->json(PageRequest::listOrPage($request, $items, $this->serializer($items)));
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
@@ -69,7 +71,7 @@ class TodoController extends AbstractController
     {
         $item = $this->todoService->create($input->toArray(), $this->getOwnerId());
 
-        return $this->json($this->todoService->serialize($item), Response::HTTP_CREATED);
+        return $this->json($this->view($item), Response::HTTP_CREATED);
     }
 
     #[Route('/{id:item}', name: 'update', methods: ['PUT', 'PATCH'])]
@@ -84,7 +86,7 @@ class TodoController extends AbstractController
         $this->todoService->assertAccessible($item, $this->getOwnerId());
         $item = $this->todoService->update($item, $input->toArray(), $this->getOwnerId());
 
-        return $this->json($this->todoService->serialize($item));
+        return $this->json($this->view($item));
     }
 
     #[Route('/{id:item}', name: 'delete', methods: ['DELETE'])]
@@ -108,7 +110,7 @@ class TodoController extends AbstractController
         $this->todoService->assertAccessible($item, $this->getOwnerId());
         $item = $this->todoService->toggle($item, $this->getOwnerId());
 
-        return $this->json($this->todoService->serialize($item));
+        return $this->json($this->view($item));
     }
 
     #[Route('/{id:item}/share', name: 'share', methods: ['POST'])]
@@ -123,7 +125,7 @@ class TodoController extends AbstractController
         $this->todoService->assertOwner($item, $this->getOwnerId());
         $updated = $this->todoService->shareWithUser($item, trim((string) $input->userId), $this->getOwnerId());
 
-        return $this->json($this->todoService->serialize($updated));
+        return $this->json($this->view($updated));
     }
 
     #[Route('/{id:item}/share/{userId}', name: 'unshare', methods: ['DELETE'])]
@@ -136,7 +138,59 @@ class TodoController extends AbstractController
 
         $updated = $this->todoService->unshareWithUser($item, $userId, $this->getOwnerId());
 
-        return $this->json($this->todoService->serialize($updated));
+        return $this->json($this->view($updated));
+    }
+
+    #[Route('/{id:item}/shopping-list', name: 'attach_shopping_list', methods: ['PUT'])]
+    #[OA\Put(summary: 'Attach a shopping list to a todo', description: 'Requires `todos.manage`, `shopping.view` and access to both. Attaching shares nothing. A list that is unknown, foreign or in the trash gives the same 422. Replacing an attachment the caller cannot see is allowed to the todo owner only (403).')]
+    #[OA\Response(response: 200, description: 'The todo.', content: new OA\JsonContent(ref: new Model(type: TodoView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(404)]
+    #[ProblemResponse(422)]
+    public function attachShoppingList(TodoItem $item, #[MapRequestPayload] TodoShoppingListInput $input): JsonResponse
+    {
+        $this->todoService->assertAccessible($item, $this->getOwnerId());
+        $this->todoLinks->attachShoppingList($item, (int) $input->shoppingListId, $this->getOwnerId(), $this->getPermissions());
+
+        return $this->json($this->view($item));
+    }
+
+    #[Route('/{id:item}/shopping-list', name: 'detach_shopping_list', methods: ['DELETE'])]
+    #[OA\Delete(summary: 'Detach the shopping list from a todo', description: 'Requires `todos.manage` and access. The todo owner, or a user who can see the attached list. The list itself is not changed.')]
+    #[OA\Response(response: 200, description: 'The todo.', content: new OA\JsonContent(ref: new Model(type: TodoView::class)))]
+    #[ProblemResponse(404)]
+    public function detachShoppingList(TodoItem $item): JsonResponse
+    {
+        $this->todoService->assertAccessible($item, $this->getOwnerId());
+        $this->todoLinks->detachShoppingList($item, $this->getOwnerId(), $this->getPermissions());
+
+        return $this->json($this->view($item));
+    }
+
+    #[Route('/{id:item}/checklist-run', name: 'attach_checklist_run', methods: ['PUT'])]
+    #[OA\Put(summary: 'Attach a checklist run to a todo', description: 'Requires `todos.manage`, `checklists.view` and access to both. Attaching shares nothing. A run that is unknown, foreign or in the trash gives the same 422. Replacing an attachment the caller cannot see is allowed to the todo owner only (403).')]
+    #[OA\Response(response: 200, description: 'The todo.', content: new OA\JsonContent(ref: new Model(type: TodoView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(404)]
+    #[ProblemResponse(422)]
+    public function attachChecklistRun(TodoItem $item, #[MapRequestPayload] TodoChecklistRunInput $input): JsonResponse
+    {
+        $this->todoService->assertAccessible($item, $this->getOwnerId());
+        $this->todoLinks->attachChecklistRun($item, strtolower((string) $input->checklistRunId), $this->getOwnerId(), $this->getPermissions());
+
+        return $this->json($this->view($item));
+    }
+
+    #[Route('/{id:item}/checklist-run', name: 'detach_checklist_run', methods: ['DELETE'])]
+    #[OA\Delete(summary: 'Detach the checklist run from a todo', description: 'Requires `todos.manage` and access. The todo owner, or a user who can see the attached run. The run itself is not changed.')]
+    #[OA\Response(response: 200, description: 'The todo.', content: new OA\JsonContent(ref: new Model(type: TodoView::class)))]
+    #[ProblemResponse(404)]
+    public function detachChecklistRun(TodoItem $item): JsonResponse
+    {
+        $this->todoService->assertAccessible($item, $this->getOwnerId());
+        $this->todoLinks->detachChecklistRun($item, $this->getOwnerId(), $this->getPermissions());
+
+        return $this->json($this->view($item));
     }
 
     /** K6: restores an item from the owner's trash; 404 when it is not in the trash. */
@@ -146,7 +200,33 @@ class TodoController extends AbstractController
     #[ProblemResponse(404)]
     public function restore(int $id): JsonResponse
     {
-        return $this->json($this->todoService->serialize($this->todoService->restore($id, $this->getOwnerId())));
+        return $this->json($this->view($this->todoService->restore($id, $this->getOwnerId())));
+    }
+
+    /**
+     * @param array<TodoItem> $items
+     * @return \Closure(TodoItem): array<string, mixed>
+     */
+    private function serializer(array $items): \Closure
+    {
+        $visible = $this->todoLinks->visible($items, $this->getOwnerId(), $this->getPermissions());
+
+        return fn (TodoItem $item): array => $this->todoService->serialize($item, $visible);
+    }
+
+    /** @return array<string, mixed> */
+    private function view(TodoItem $item): array
+    {
+        return $this->serializer([$item])($item);
+    }
+
+    /** @return list<string> */
+    private function getPermissions(): array
+    {
+        /** @var JwtUser $user */
+        $user = $this->getUser();
+
+        return array_values($user->getPermissions());
     }
 
     private function getOwnerId(): string

@@ -706,6 +706,13 @@ export const api = {
   updateTodo: (id, payload) =>
     request("PATCH", `/dashboard/todos/${id}`, payload),
   deleteTodo: (id) => request("DELETE", `/dashboard/todos/${id}`),
+  // Attachments of a task (todos.manage + access to the target); they share nothing.
+  attachTodoShoppingList: (id, shoppingListId) =>
+    request("PUT", `/dashboard/todos/${id}/shopping-list`, { shoppingListId }),
+  detachTodoShoppingList: (id) => request("DELETE", `/dashboard/todos/${id}/shopping-list`),
+  attachTodoChecklistRun: (id, checklistRunId) =>
+    request("PUT", `/dashboard/todos/${id}/checklist-run`, { checklistRunId }),
+  detachTodoChecklistRun: (id) => request("DELETE", `/dashboard/todos/${id}/checklist-run`),
   shareTodo: (id, userId) =>
     request("POST", `/dashboard/todos/${id}/share`, { userId }),
   unshareTodo: (id, userId) =>

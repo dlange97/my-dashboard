@@ -2,12 +2,15 @@ import React from "react";
 import { useTranslation } from "../../context/TranslationContext";
 import { Avatar, Badge, Menu, IconButton } from "../ui";
 import { daysUntil, formatDue } from "../../utils/dueDate";
+import TodoLinkBadges from "./TodoLinkBadges";
+import TodoLinks from "./TodoLinks";
 
 /**
- * One task: native checkbox (Space toggles), due date, author avatar for
+ * One task: native checkbox (Space toggles), the title that opens what is
+ * attached (shopping list, checklist) in place, due date, author avatar for
  * tasks shared with me, and the ⋯ menu (Edit, Share, Delete).
  */
-export default function TodoRow({ todo, canManage, canShare, isMine, onToggle, onEdit, onShare, onDelete }) {
+export default function TodoRow({ todo, canManage, canShare, isMine, onToggle, onEdit, onShare, onDelete, expanded, onExpand, onLink }) {
   const { t, locale } = useTranslation();
   const days = daysUntil(todo.dueDate);
   const overdue = !todo.done && days !== null && days < 0;
@@ -21,17 +24,29 @@ export default function TodoRow({ todo, canManage, canShare, isMine, onToggle, o
     { id: "delete", label: t("common.delete", "Delete"), danger: true, onSelect: () => onDelete(todo) },
   ].filter(Boolean);
 
+  const panelId = `todo-links-${todo.id}`;
+
   return (
     <li className={`todo-row${todo.done ? " is-done" : ""}`}>
       <label className="todo-row__check" title={readOnlyHint}>
         <input
           type="checkbox"
+          aria-label={todo.text}
           checked={Boolean(todo.done)}
           disabled={!canManage}
           onChange={() => onToggle(todo)}
         />
-        <span className="todo-row__text">{todo.text}</span>
       </label>
+      <button
+        type="button"
+        className="todo-row__open"
+        aria-expanded={expanded}
+        aria-controls={expanded ? panelId : undefined}
+        onClick={onExpand}
+      >
+        <span className="todo-row__text">{todo.text}</span>
+        <TodoLinkBadges todo={todo} />
+      </button>
       <span className="todo-row__meta">
         {overdue && (
           <Badge variant="danger">
@@ -59,6 +74,7 @@ export default function TodoRow({ todo, canManage, canShare, isMine, onToggle, o
           )}
         />
       )}
+      {expanded && <TodoLinks id={panelId} todo={todo} canManage={canManage} onLink={onLink} />}
     </li>
   );
 }

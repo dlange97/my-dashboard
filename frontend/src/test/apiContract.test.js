@@ -58,6 +58,10 @@ async function withInstance(call) {
 const CASES = {
   login: () => api.login("a@b.c", "x"),
   me: () => api.me(),
+  attachTodoShoppingList: () => api.attachTodoShoppingList(A, 1),
+  detachTodoShoppingList: () => api.detachTodoShoppingList(A),
+  attachTodoChecklistRun: () => api.attachTodoChecklistRun(A, A),
+  detachTodoChecklistRun: () => api.detachTodoChecklistRun(A),
   getLiveToken: () => api.getLiveToken(),
   updateMyLanguage: () => api.updateMyLanguage("pl"),
   updateMyDashboardLayout: () => api.updateMyDashboardLayout({ order: [], scales: {}, hidden: [] }),

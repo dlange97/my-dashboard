@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Entity\Checklist\ChecklistRun;
 use App\Repository\TodoItemRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
@@ -48,6 +49,38 @@ class TodoItem implements ShareableResourceInterface, SoftDeletableInterface, Li
     /** @var list<string> */
     #[ORM\Column(type: 'json')]
     private array $sharedWithUserIds = [];
+
+    /** Attached shopping list; grants no access to it. A purged list leaves NULL. */
+    #[ORM\ManyToOne(targetEntity: ShoppingList::class)]
+    #[ORM\JoinColumn(name: 'shopping_list_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?ShoppingList $shoppingList = null;
+
+    /** Attached checklist run; grants no access to it. A purged run leaves NULL. */
+    #[ORM\ManyToOne(targetEntity: ChecklistRun::class)]
+    #[ORM\JoinColumn(name: 'checklist_run_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?ChecklistRun $checklistRun = null;
+
+    public function getShoppingListId(): ?int
+    {
+        return $this->shoppingList?->getId();
+    }
+
+    public function setShoppingList(?ShoppingList $shoppingList): static
+    {
+        $this->shoppingList = $shoppingList;
+        return $this;
+    }
+
+    public function getChecklistRunId(): ?string
+    {
+        return $this->checklistRun?->getId();
+    }
+
+    public function setChecklistRun(?ChecklistRun $checklistRun): static
+    {
+        $this->checklistRun = $checklistRun;
+        return $this;
+    }
 
     public function getId(): ?int
     {

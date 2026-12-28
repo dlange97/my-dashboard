@@ -842,6 +842,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/todos/{id}/shopping-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Attach a shopping list to a todo
+         * @description Requires `todos.manage`, `shopping.view` and access to both. Attaching shares nothing. A list that is unknown, foreign or in the trash gives the same 422. Replacing an attachment the caller cannot see is allowed to the todo owner only (403).
+         */
+        put: operations["put_dashboard_todos_attach_shopping_list"];
+        post?: never;
+        /**
+         * Detach the shopping list from a todo
+         * @description Requires `todos.manage` and access. The todo owner, or a user who can see the attached list. The list itself is not changed.
+         */
+        delete: operations["delete_dashboard_todos_detach_shopping_list"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/todos/{id}/checklist-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Attach a checklist run to a todo
+         * @description Requires `todos.manage`, `checklists.view` and access to both. Attaching shares nothing. A run that is unknown, foreign or in the trash gives the same 422. Replacing an attachment the caller cannot see is allowed to the todo owner only (403).
+         */
+        put: operations["put_dashboard_todos_attach_checklist_run"];
+        post?: never;
+        /**
+         * Detach the checklist run from a todo
+         * @description Requires `todos.manage` and access. The todo owner, or a user who can see the attached run. The run itself is not changed.
+         */
+        delete: operations["delete_dashboard_todos_detach_checklist_run"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/todos/{id}/restore": {
         parameters: {
             query?: never;
@@ -988,6 +1036,13 @@ export interface components {
              * @example 2026-12-31
              */
             dueDate?: string | null;
+        };
+        TodoShoppingListInput: {
+            shoppingListId: number;
+        };
+        TodoChecklistRunInput: {
+            /** Format: uuid */
+            checklistRunId: string;
         };
         AiIntegrationListView: {
             /** @description Always one entry per vendor, configured or not. */
@@ -1485,6 +1540,15 @@ export interface components {
             dueDate?: string | null;
             ownerId: string;
             sharedWithUserIds: string[];
+            /** Null when nothing is attached or the caller cannot see it (no access, no permission, in the trash). */
+            shoppingListId?: number | null;
+            hasShoppingList: boolean;
+            /**
+             * Null when nothing is attached or the caller cannot see it (no access, no permission, in the trash).
+             * Format: uuid
+             */
+            checklistRunId?: string | null;
+            hasChecklistRun: boolean;
             createdBy?: string | null;
             /** Format: date-time */
             createdAt?: string | null;
@@ -4536,6 +4600,258 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Unshared. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_dashboard_todos_attach_shopping_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoShoppingListInput"];
+            };
+        };
+        responses: {
+            /** @description The todo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoView"];
+                };
+            };
+            /** @description Malformed JSON or invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_dashboard_todos_detach_shopping_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The todo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_dashboard_todos_attach_checklist_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TodoChecklistRunInput"];
+            };
+        };
+        responses: {
+            /** @description The todo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodoView"];
+                };
+            };
+            /** @description Malformed JSON or invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_dashboard_todos_detach_checklist_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The todo. */
             200: {
                 headers: {
                     [name: string]: unknown;

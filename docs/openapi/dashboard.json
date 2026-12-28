@@ -4536,6 +4536,346 @@
                 }
             }
         },
+        "/dashboard/todos/{id}/shopping-list": {
+            "put": {
+                "tags": [
+                    "Todos"
+                ],
+                "summary": "Attach a shopping list to a todo",
+                "description": "Requires `todos.manage`, `shopping.view` and access to both. Attaching shares nothing. A list that is unknown, foreign or in the trash gives the same 422. Replacing an attachment the caller cannot see is allowed to the todo owner only (403).",
+                "operationId": "put_dashboard_todos_attach_shopping_list",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TodoShoppingListInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The todo.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TodoView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Todos"
+                ],
+                "summary": "Detach the shopping list from a todo",
+                "description": "Requires `todos.manage` and access. The todo owner, or a user who can see the attached list. The list itself is not changed.",
+                "operationId": "delete_dashboard_todos_detach_shopping_list",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The todo.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TodoView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/todos/{id}/checklist-run": {
+            "put": {
+                "tags": [
+                    "Todos"
+                ],
+                "summary": "Attach a checklist run to a todo",
+                "description": "Requires `todos.manage`, `checklists.view` and access to both. Attaching shares nothing. A run that is unknown, foreign or in the trash gives the same 422. Replacing an attachment the caller cannot see is allowed to the todo owner only (403).",
+                "operationId": "put_dashboard_todos_attach_checklist_run",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TodoChecklistRunInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The todo.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TodoView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed JSON or invalid request.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Todos"
+                ],
+                "summary": "Detach the checklist run from a todo",
+                "description": "Requires `todos.manage` and access. The todo owner, or a user who can see the attached run. The run itself is not changed.",
+                "operationId": "delete_dashboard_todos_detach_checklist_run",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The todo.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TodoView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/dashboard/todos/{id}/restore": {
             "post": {
                 "tags": [
@@ -4986,6 +5326,31 @@
                         "format": "date",
                         "example": "2026-12-31",
                         "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TodoShoppingListInput": {
+                "required": [
+                    "shoppingListId"
+                ],
+                "properties": {
+                    "shoppingListId": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    }
+                },
+                "type": "object"
+            },
+            "TodoChecklistRunInput": {
+                "required": [
+                    "checklistRunId"
+                ],
+                "properties": {
+                    "checklistRunId": {
+                        "type": "string",
+                        "format": "uuid"
                     }
                 },
                 "type": "object"
@@ -6572,7 +6937,9 @@
                     "text",
                     "done",
                     "ownerId",
-                    "sharedWithUserIds"
+                    "sharedWithUserIds",
+                    "hasShoppingList",
+                    "hasChecklistRun"
                 ],
                 "properties": {
                     "id": {
@@ -6602,6 +6969,23 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "shoppingListId": {
+                        "title": "Null when nothing is attached or the caller cannot see it (no access, no permission, in the trash).",
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "hasShoppingList": {
+                        "type": "boolean"
+                    },
+                    "checklistRunId": {
+                        "title": "Null when nothing is attached or the caller cannot see it (no access, no permission, in the trash).",
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "hasChecklistRun": {
+                        "type": "boolean"
                     },
                     "createdBy": {
                         "type": "string",

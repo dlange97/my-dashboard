@@ -7,7 +7,7 @@ namespace App\Dto\View;
 use OpenApi\Attributes as OA;
 
 /** Response model (OpenAPI only) of TodoService::serialize(); kept in sync by ViewContractTest. */
-#[OA\Schema(required: ['id', 'version', 'text', 'done', 'ownerId', 'sharedWithUserIds'])]
+#[OA\Schema(required: ['id', 'version', 'text', 'done', 'ownerId', 'sharedWithUserIds', 'hasShoppingList', 'hasChecklistRun'])]
 final class TodoView
 {
     public int $id;
@@ -21,6 +21,13 @@ final class TodoView
     public string $ownerId;
     /** @var list<string> */
     public array $sharedWithUserIds;
+    /** Null when nothing is attached or the caller cannot see it (no access, no permission, in the trash). */
+    public ?int $shoppingListId;
+    public bool $hasShoppingList;
+    /** Null when nothing is attached or the caller cannot see it (no access, no permission, in the trash). */
+    #[OA\Property(format: 'uuid')]
+    public ?string $checklistRunId;
+    public bool $hasChecklistRun;
     public ?string $createdBy;
     #[OA\Property(format: 'date-time')]
     public ?string $createdAt;
