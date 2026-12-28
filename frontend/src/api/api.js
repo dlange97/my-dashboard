@@ -14,6 +14,12 @@
 /** @typedef {import("./generated/dashboard").components["schemas"]["AiIntegrationListView"]} ApiAiIntegrationList */
 /** @typedef {import("./generated/dashboard").components["schemas"]["AiIntegrationAuditView"]} ApiAiIntegrationAudit */
 /** @typedef {import("./generated/dashboard").paths["/dashboard/settings/ai-integrations/audit"]["get"]["responses"]["200"]["content"]["application/json"]} ApiAiIntegrationAuditPage */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingMetaView"]} ApiTrackingMeta */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingSettingsView"]} ApiTrackingSettings */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingTopicView"]} ApiTrackingTopic */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingTopicListView"]} ApiTrackingTopicList */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingRunView"]} ApiTrackingRun */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingResultListView"]} ApiTrackingResultList */
 /** @typedef {import("./generated/events").components["schemas"]["EventView"]} ApiEvent */
 /** @typedef {import("./generated/notification").components["schemas"]["InboxNotificationView"]} ApiInboxNotification */
 
@@ -965,6 +971,43 @@ export const api = {
   /** @returns {Promise<ApiAiIntegrationAuditPage>} */
   getAiIntegrationAudit: ({ page = 1, perPage = 20 } = {}, instanceId) =>
     request("GET", `/dashboard/settings/ai-integrations/audit?page=${page}&perPage=${perPage}`, undefined, undefined, instanceId),
+
+  // ── Tracking ──
+  /** @returns {Promise<ApiTrackingMeta>} */
+  getTrackingMeta: (instanceId) => request("GET", "/dashboard/tracking/meta", undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingSettings>} */
+  getTrackingSettings: (instanceId) => request("GET", "/dashboard/tracking/settings", undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingSettings>} */
+  saveTrackingSettings: (payload, instanceId) =>
+    requireInstance(instanceId) ?? request("PUT", "/dashboard/tracking/settings", payload, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingTopicList>} */
+  getTrackingTopics: (instanceId) => request("GET", "/dashboard/tracking/topics", undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingTopic>} */
+  getTrackingTopic: (id, instanceId) =>
+    request("GET", `/dashboard/tracking/topics/${encodeURIComponent(id)}`, undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingTopic>} */
+  createTrackingTopic: (payload, instanceId) =>
+    requireInstance(instanceId) ?? request("POST", "/dashboard/tracking/topics", payload, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingTopic>} */
+  updateTrackingTopic: (id, payload, instanceId) =>
+    requireInstance(instanceId) ??
+    request("PATCH", `/dashboard/tracking/topics/${encodeURIComponent(id)}`, payload, undefined, instanceId),
+  deleteTrackingTopic: (id, instanceId) =>
+    requireInstance(instanceId) ??
+    request("DELETE", `/dashboard/tracking/topics/${encodeURIComponent(id)}`, undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingRun>} */
+  runTrackingTopic: (id, instanceId) =>
+    requireInstance(instanceId) ??
+    request("POST", `/dashboard/tracking/topics/${encodeURIComponent(id)}/runs`, {}, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingResultList>} */
+  getTrackingResults: (id, { view = "all", page = 1 } = {}, instanceId) =>
+    request("GET", `/dashboard/tracking/topics/${encodeURIComponent(id)}/results?view=${encodeURIComponent(view)}&page=${page}`, undefined, undefined, instanceId),
+  updateTrackingResult: (id, state, instanceId) =>
+    requireInstance(instanceId) ??
+    request("PATCH", `/dashboard/tracking/results/${encodeURIComponent(id)}`, { state }, undefined, instanceId),
+  markTrackingSeen: (id, upTo, instanceId) =>
+    requireInstance(instanceId) ??
+    request("POST", `/dashboard/tracking/topics/${encodeURIComponent(id)}/seen`, { upTo }, undefined, instanceId),
 };
 
 export default api;

@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Status of the AI integrations of the instance
-         * @description Requires `settings.view`. Always three entries (Gemini, OpenAI, Anthropic). The API key is never returned: only `configured`, `keyLast4`, `enabled`, `model`, `updatedAt`. `Cache-Control: no-store`.
+         * @description Requires `settings.view`. Always one entry per provider (Gemini, OpenAI, Anthropic, Tavily, Exa, Brave). The API key is never returned: only `configured`, `keyLast4`, `enabled`, `model`, `updatedAt`. `Cache-Control: no-store`.
          */
         get: operations["get_dashboard_ai_integrations_index"];
         put?: never;
@@ -910,6 +910,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/tracking/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * State of the keys and of the monthly limit
+         * @description Requires `tracking.view`.
+         */
+        get: operations["get_dashboard_tracking_meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/tracking/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order of the keys and the monthly limit
+         * @description Requires `integrations.manage`.
+         */
+        get: operations["get_dashboard_tracking_settings"];
+        /**
+         * Change the order of the keys and the monthly limit
+         * @description Requires `integrations.manage`. `providerOrder` must name every provider exactly once; `monthlyLimitUsd` covers the paid keys (and the free ones listed in `billedProviders`) and is capped by the server.
+         */
+        put: operations["put_dashboard_tracking_settings_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/tracking/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracked topics of the instance
+         * @description Requires `tracking.view`. `newCount` is counted per user.
+         */
+        get: operations["get_dashboard_tracking_topics"];
+        put?: never;
+        /**
+         * Create a topic
+         * @description Requires `tracking.manage`. A first check is booked when a key is usable; its refusal does not fail the request.
+         */
+        post: operations["post_dashboard_tracking_topic_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/tracking/topics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One topic
+         * @description Requires `tracking.view`.
+         */
+        get: operations["get_dashboard_tracking_topic"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a topic
+         * @description Requires `tracking.manage`. Removed for good after 30 days.
+         */
+        delete: operations["delete_dashboard_tracking_topic_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change name, filters or schedule
+         * @description Requires `tracking.manage` and the current `version` (409 otherwise). Does not start a check.
+         */
+        patch: operations["patch_dashboard_tracking_topic_update"];
+        trace?: never;
+    };
+    "/dashboard/tracking/topics/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a topic now
+         * @description Requires `tracking.manage` and `Content-Type: application/json`. Asynchronous; poll the run. Codes: `tracking_disabled`, `tracking_ai_not_configured`, `tracking_run_in_progress` (409), `tracking_rate_limited`, `tracking_budget_exceeded`, `tracking_providers_exhausted` (429).
+         */
+        post: operations["post_dashboard_tracking_run_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/tracking/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * State of a check
+         * @description Requires `tracking.view`.
+         */
+        get: operations["get_dashboard_tracking_run_show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/tracking/topics/{id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Results of a topic
+         * @description Requires `tracking.view`.
+         */
+        get: operations["get_dashboard_tracking_results"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/tracking/results/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save, hide or restore a result
+         * @description Requires `tracking.manage`.
+         */
+        patch: operations["patch_dashboard_tracking_result_update"];
+        trace?: never;
+    };
+    "/dashboard/tracking/topics/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the results as seen by the current user
+         * @description Requires `tracking.view`. `upTo` = time of the newest result shown.
+         */
+        post: operations["post_dashboard_tracking_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1108,7 +1304,7 @@ export interface components {
             /** @enum {string} */
             action: "created" | "key_replaced" | "enabled" | "disabled" | "model_changed" | "deleted";
             /** @enum {string} */
-            provider: "gemini" | "openai" | "anthropic";
+            provider: "gemini" | "openai" | "anthropic" | "tavily" | "exa" | "brave";
             requestId: string | null;
         };
         Pagination: {
@@ -1123,7 +1319,7 @@ export interface components {
         };
         AiIntegrationView: {
             /** @enum {string} */
-            provider: "gemini" | "openai" | "anthropic";
+            provider: "gemini" | "openai" | "anthropic" | "tavily" | "exa" | "brave";
             label: string;
             configured: boolean;
             enabled: boolean;
@@ -1557,6 +1753,120 @@ export interface components {
             /** Format: date-time */
             deletedAt?: string | null;
         };
+        TrackingProviderView: {
+            /** @enum {string} */
+            provider: "gemini" | "openai" | "anthropic" | "tavily" | "exa" | "brave";
+            label: string;
+            /** @description Calls are charged against the monthly limit. */
+            paid: boolean;
+            /** @description The administrator may mark the account of this key as billed (or not). */
+            billable: boolean;
+            configured: boolean;
+            enabled: boolean;
+            /** @enum {string} */
+            state: "ready" | "no_key" | "disabled" | "model_not_allowed" | "blocked" | "quota_used" | "budget";
+            reason: string | null;
+            /** Format: date-time */
+            retryAt: string | null;
+        };
+        TrackingBudgetView: {
+            /** Format: float */
+            limitUsd: number;
+            /** Format: float */
+            spentUsd: number;
+            /** Format: float */
+            reservedUsd: number;
+            month: string;
+        };
+        TrackingMetaView: {
+            enabled: boolean;
+            providers: components["schemas"]["TrackingProviderView"][];
+            budget: components["schemas"]["TrackingBudgetView"];
+            maxTopics: number;
+        };
+        TrackingSettingsView: {
+            providers: components["schemas"]["TrackingProviderView"][];
+            budget: components["schemas"]["TrackingBudgetView"];
+            /** Format: float */
+            maxLimitUsd: number;
+        };
+        TrackingRunView: {
+            id: string;
+            topicId: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            errorCode: string | null;
+            provider: string | null;
+            attempts: {
+                provider?: string;
+                outcome?: string;
+            }[];
+            foundCount: number;
+            newCount: number;
+            rejectedCount: number;
+            /** Format: float */
+            costUsd: number;
+            /** @description Google Search Suggestions of a Gemini run; show in a sandboxed frame without scripts. */
+            searchSuggestionsHtml: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+        };
+        TrackingTopicView: {
+            id: string;
+            /** @enum {string} */
+            type: "real_estate" | "custom";
+            name: string;
+            filters: Record<string, never>;
+            /** @enum {string} */
+            schedule: "manual" | "daily" | "weekly";
+            pausedReason: string | null;
+            /** Format: date-time */
+            nextRunAt: string | null;
+            /** Format: date-time */
+            lastRunAt: string | null;
+            version: number;
+            newCount: number;
+            lastRun: components["schemas"]["TrackingRunView"] | (never | null);
+        };
+        TrackingTopicListView: {
+            items: components["schemas"]["TrackingTopicView"][];
+        };
+        TrackingResultView: {
+            id: string;
+            url: string;
+            domain: string;
+            title: string;
+            kind: string;
+            /** Format: float */
+            price: number | null;
+            currency: string | null;
+            /** Format: float */
+            areaM2: number | null;
+            rooms: number | null;
+            location: string | null;
+            publishedAt: string | null;
+            provider: string;
+            /** @enum {string} */
+            state: "active" | "saved" | "hidden";
+            isNew: boolean;
+            /** Format: date-time */
+            firstSeenAt: string;
+        };
+        TrackingResultListView: {
+            items: components["schemas"]["TrackingResultView"][];
+            listPages: components["schemas"]["TrackingResultView"][];
+            counts: {
+                new?: number;
+                all?: number;
+                saved?: number;
+                hidden?: number;
+            };
+            total: number;
+            page: number;
+            perPage: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -1682,7 +1992,7 @@ export interface operations {
                 "X-Instance-Id"?: string;
             };
             path: {
-                provider: "gemini" | "openai" | "anthropic";
+                provider: "gemini" | "openai" | "anthropic" | "tavily" | "exa" | "brave";
             };
             cookie?: never;
         };
@@ -1792,7 +2102,7 @@ export interface operations {
                 "X-Instance-Id"?: string;
             };
             path: {
-                provider: "gemini" | "openai" | "anthropic";
+                provider: "gemini" | "openai" | "anthropic" | "tavily" | "exa" | "brave";
             };
             cookie?: never;
         };
@@ -4932,6 +5242,770 @@ export interface operations {
             };
             /** @description Resource not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_meta: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingMetaView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_settings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingSettingsView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_dashboard_tracking_settings_save: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    providerOrder: string[];
+                    monthlyLimitUsd: number;
+                    /** @description Free providers whose account has billing on: their calls count against the limit. Omitted = unchanged. */
+                    billedProviders?: ("gemini" | "tavily" | "exa")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingSettingsView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Content-Type (send application/json). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_topics: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Topics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingTopicListView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_dashboard_tracking_topic_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    type: "real_estate" | "custom";
+                    name: string;
+                    filters: Record<string, never>;
+                    /** @enum {string} */
+                    schedule?: "manual" | "daily" | "weekly";
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingTopicView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Content-Type (send application/json). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_topic: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Topic. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingTopicView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_dashboard_tracking_topic_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_dashboard_tracking_topic_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    name?: string;
+                    filters?: Record<string, never>;
+                    /** @enum {string} */
+                    schedule?: "manual" | "daily" | "weekly";
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingTopicView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_dashboard_tracking_run_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Booked. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingRunView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Content-Type (send application/json). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests (rate limit). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_run_show: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingRunView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_results: {
+        parameters: {
+            query?: {
+                view?: "new" | "all" | "saved" | "hidden";
+                page?: number;
+                perPage?: number;
+            };
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingResultListView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_dashboard_tracking_result_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    state: "active" | "saved" | "hidden";
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingResultView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_dashboard_tracking_seen: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    upTo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

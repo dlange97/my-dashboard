@@ -20,6 +20,14 @@ framework:
         max_redirects: 0
         headers:
           Accept: application/json
+      # Tracking providers (SR-T16): fixed hosts, TLS verified, no redirects, no retries; the key goes into a header
+      # of the single request. Never configurable from the database or input.
+      anthropic.client: { base_uri: 'https://api.anthropic.com', max_redirects: 0 }
+      openai.client: { base_uri: 'https://api.openai.com', max_redirects: 0 }
+      gemini.client: { base_uri: 'https://generativelanguage.googleapis.com', max_redirects: 0 }
+      tavily.client: { base_uri: 'https://api.tavily.com', max_redirects: 0 }
+      exa.client: { base_uri: 'https://api.exa.ai', max_redirects: 0 }
+      brave.client: { base_uri: 'https://api.search.brave.com', max_redirects: 0 }
 
 when@test:
   framework:

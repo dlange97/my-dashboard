@@ -29,6 +29,7 @@ final class AuthServiceFake
         self::$users = [];
         self::$down  = false;
         self::$calls = [];
+        ProviderFake::reset();
     }
 
     /** @param list<string> $instances */
@@ -60,6 +61,10 @@ final class AuthServiceFake
 
         if (self::$down) {
             return new MockResponse('', ['error' => 'Connection refused (fake)']);
+        }
+
+        if (!str_contains($url, '/auth/')) {
+            return ProviderFake::respond($method, $url, $options);
         }
 
         $path = (string) parse_url($url, PHP_URL_PATH);

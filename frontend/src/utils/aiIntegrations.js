@@ -19,6 +19,10 @@ export const AI_PROVIDERS = Object.freeze([
   { id: "gemini", name: "Gemini", vendor: "Google" },
   { id: "openai", name: "ChatGPT", vendor: "OpenAI" },
   { id: "anthropic", name: "Claude", vendor: "Anthropic" },
+  // Search keys (tracking only): there is no model to choose.
+  { id: "tavily", name: "Tavily", vendor: "Tavily", search: true },
+  { id: "exa", name: "Exa", vendor: "Exa", search: true },
+  { id: "brave", name: "Brave Search", vendor: "Brave", search: true },
 ]);
 
 export const AI_UNAVAILABLE_CODE = "ai_integrations_unavailable";

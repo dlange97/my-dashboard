@@ -8,6 +8,7 @@ import {
   SettingsIcon,
   ShoppingIcon,
   TodoIcon,
+  TrackingIcon,
   UsersIcon,
 } from "../components/icons/FeatureIcons";
 
@@ -24,6 +25,7 @@ export const NAV_MODULES = [
   { id: "events", to: () => "/events", match: "/events/*", permission: "events.view", titleKey: "nav.events", fallback: "Events", group: "main", icon: EventIcon },
   // F8: the map is its own main menu item (it used to be a tab of Events).
   { id: "map", to: () => "/map", permission: "map.view", titleKey: "nav.map", fallback: "Map", group: "main", icon: MapIcon },
+  { id: "tracking", to: () => "/tracking", match: "/tracking/*", permission: "tracking.view", titleKey: "nav.tracking", fallback: "Tracking", group: "main", icon: TrackingIcon },
   { id: "users", to: () => "/users", match: "/users/*", permission: "users.view", titleKey: "nav.users", fallback: "Users", group: "admin", icon: UsersIcon },
   { id: "settings", to: () => "/settings", match: "/settings/*", permission: "settings.view", titleKey: "nav.settings", fallback: "Settings", group: "admin", icon: SettingsIcon },
 ];
@@ -35,6 +37,7 @@ export const ROUTE_TITLES = [
   { path: "/map", titleKey: "nav.map", fallback: "Map", fullBleed: true },
   { path: "/shopping/*", titleKey: "nav.shopping", fallback: "Shopping" },
   { path: "/checklists/*", titleKey: "nav.checklists", fallback: "Checklists" },
+  { path: "/tracking/*", titleKey: "nav.tracking", fallback: "Tracking" },
   { path: "/notes/*", titleKey: "nav.notes", fallback: "Notes" },
   { path: "/events/*", titleKey: "nav.events", fallback: "Events" },
   { path: "/users/*", titleKey: "nav.users", fallback: "Users" },
@@ -44,7 +47,7 @@ export const ROUTE_TITLES = [
 ];
 
 /** Known in-shell paths (unknown paths of signed-out users get a bare 404). */
-const KNOWN_PATHS = ["/", "/todos", "/shopping/*", "/checklists/*", "/notes/*", "/events/*", "/calendar", "/map", "/users/*", "/settings/*"];
+const KNOWN_PATHS = ["/", "/todos", "/shopping/*", "/checklists/*", "/tracking/*", "/notes/*", "/events/*", "/calendar", "/map", "/users/*", "/settings/*"];
 
 export function isKnownAppPath(pathname) {
   return KNOWN_PATHS.some((pattern) => matchPath({ path: pattern, end: true }, pathname));

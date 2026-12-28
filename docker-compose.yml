@@ -238,6 +238,10 @@ services:
       # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
       AUTH_SERVICE_URL: "http://nginx:8081"
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=dashboard-service}
+      # Tracking (searches on the keys of the AI integrations): off unless switched on; hard ceiling of the monthly limit.
+      TRACKING_ENABLED: ${TRACKING_ENABLED:-0}
+      TRACKING_MAX_MONTHLY_USD: ${TRACKING_MAX_MONTHLY_USD:-50}
+      MESSENGER_TRACKING_DSN: "amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/%2f/tracking"
     volumes:
       - ./backend/dashboard-service:/app
       - ./backend/shared-bundle:/shared-bundle
@@ -273,6 +277,33 @@ services:
       - dashboard_vendor:/app/vendor
       - dashboard_scheduler_var:/app/var
       - jwt_public:/app/config/jwt:ro
+    healthcheck: *worker-healthcheck
+    networks:
+      - mydashboard
+
+  # Tracking: the only consumer of the `tracking` queue and, besides dashboard-php, the only container with the
+  # encryption key of the AI integrations (it calls the providers with the decrypted keys). No port, no scheduler.
+  tracking-worker:
+    image: mydashboard/dashboard-php:dev
+    pull_policy: never
+    container_name: mydashboard-tracking-worker
+    restart: unless-stopped
+    depends_on:
+      dashboard-php:
+        condition: service_healthy
+    environment:
+      <<: *dashboard-env
+      XDEBUG_MODE: "off"
+    entrypoint: []
+    command: ["php", "bin/console", "messenger:consume", "tracking", "--time-limit=3600", "--memory-limit=128M", "--no-interaction"]
+    volumes:
+      - ./backend/dashboard-service:/app
+      - ./backend/shared-bundle:/shared-bundle
+      - dashboard_vendor:/app/vendor
+      - tracking_worker_var:/app/var
+      - jwt_public:/app/config/jwt:ro
+    secrets:
+      - AI_KEYS_ENCRYPTION_KEY
     healthcheck: *worker-healthcheck
     networks:
       - mydashboard
@@ -631,6 +662,7 @@ volumes:
   auth_scheduler_var:
   dashboard_vendor:
   dashboard_scheduler_var:
+  tracking_worker_var:
   events_vendor:
   events_scheduler_var:
   # auth-service only: private + public key (name kept from before W5, so existing sessions survive).

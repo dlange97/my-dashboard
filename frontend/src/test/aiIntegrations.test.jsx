@@ -23,6 +23,8 @@ const apiMock = vi.hoisted(() => ({
   saveAiIntegration: vi.fn(),
   deleteAiIntegration: vi.fn(),
   getAiIntegrationAudit: vi.fn(),
+  getTrackingSettings: vi.fn(),
+  saveTrackingSettings: vi.fn(),
   getAccessSettings: vi.fn(),
   getNotificationTemplates: vi.fn(),
 }));
@@ -84,6 +86,7 @@ beforeEach(() => {
   auth.instanceId = "inst-a";
   apiMock.getAiIntegrations.mockImplementation(async () => LIST());
   apiMock.getAiIntegrationAudit.mockResolvedValue(AUDIT);
+  apiMock.getTrackingSettings.mockResolvedValue({ providers: [], budget: { limitUsd: 10, spentUsd: 0, reservedUsd: 0, month: "2026-12" }, maxLimitUsd: 50 });
   apiMock.getAccessSettings.mockResolvedValue({ permissions: [], roleDefinitions: [] });
   apiMock.getNotificationTemplates.mockResolvedValue({ items: [] });
   logSpies = spyOnConsole();
@@ -139,7 +142,7 @@ describe("AI integrations: section visibility and permissions", () => {
     expect(await screen.findByText("Change history")).toBeInTheDocument();
     expect(await screen.findByText("user-uuid-1")).toBeInTheDocument();
     expect(screen.getByText("Key replaced")).toBeInTheDocument();
-    expect(screen.getAllByLabelText(/api key/i)).toHaveLength(3);
+    expect(screen.getAllByLabelText(/api key/i)).toHaveLength(6);
     expect(screen.getByRole("heading", { name: "Gemini (Google)" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "ChatGPT (OpenAI)" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Claude (Anthropic)" })).toBeInTheDocument();
@@ -154,9 +157,9 @@ describe("AI integrations: section visibility and permissions", () => {
     expect(apiMock.getAiIntegrations).not.toHaveBeenCalled();
   });
 
-  it("says that only storage exists (no connection test)", async () => {
+  it("says what the keys are for (no connection test)", async () => {
     renderSection();
-    expect(await screen.findByText(/only stores the API keys/i)).toBeInTheDocument();
+    expect(await screen.findByText(/used by Tracking/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /test/i })).not.toBeInTheDocument();
   });
 });

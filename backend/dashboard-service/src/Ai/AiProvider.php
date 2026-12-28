@@ -10,6 +10,10 @@ enum AiProvider: string
     case Gemini = 'gemini';
     case OpenAi = 'openai';
     case Anthropic = 'anthropic';
+    // Search-only APIs (tracking): they return links, no language model.
+    case Tavily = 'tavily';
+    case Exa = 'exa';
+    case Brave = 'brave';
 
     public function label(): string
     {
@@ -17,7 +21,16 @@ enum AiProvider: string
             self::Gemini => 'Gemini',
             self::OpenAi => 'ChatGPT (OpenAI)',
             self::Anthropic => 'Claude (Anthropic)',
+            self::Tavily => 'Tavily',
+            self::Exa => 'Exa',
+            self::Brave => 'Brave Search',
         };
+    }
+
+    /** Paid per use: covered by the monthly money limit of the instance. The others run on free quotas. */
+    public function isPaid(): bool
+    {
+        return $this === self::OpenAi || $this === self::Anthropic;
     }
 
     public function minKeyLength(): int
@@ -28,7 +41,7 @@ enum AiProvider: string
     public function maxKeyLength(): int
     {
         return match ($this) {
-            self::Gemini => 256,
+            self::Gemini, self::Tavily, self::Exa, self::Brave => 256,
             self::OpenAi, self::Anthropic => 512,
         };
     }

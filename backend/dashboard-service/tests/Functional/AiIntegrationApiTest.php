@@ -158,7 +158,7 @@ final class AiIntegrationApiTest extends DashboardWebTestCase
         $body = $this->json($this->api('GET', self::URL, $this->token('v', self::VIEW)));
 
         self::assertTrue($body['encryptionAvailable']);
-        self::assertSame(['gemini', 'openai', 'anthropic'], array_column($body['items'], 'provider'));
+        self::assertSame(['gemini', 'openai', 'anthropic', 'tavily', 'exa', 'brave'], array_column($body['items'], 'provider'));
         foreach ($body['items'] as $item) {
             self::assertSame(['provider', 'label', 'configured', 'enabled', 'keyLast4', 'model', 'updatedAt'], array_keys($item));
             self::assertFalse($item['configured']);

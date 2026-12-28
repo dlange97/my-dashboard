@@ -251,6 +251,17 @@ export function SettingsIcon(props) {
   );
 }
 
+/** Tracking: a magnifier watching a point. */
+export function TrackingIcon(props) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="10.5" cy="10.5" r="2" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M15.5 15.5L20 20" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </BaseIcon>
+  );
+}
+
 /** Checklists: a list with ticks (UX 1.1, no emoji). */
 export function ChecklistIcon(props) {
   return (

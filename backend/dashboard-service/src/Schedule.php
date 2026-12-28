@@ -27,6 +27,8 @@ final readonly class Schedule implements ScheduleProviderInterface
         'app:ai-audit:purge --months=12' => '03:30',
         // C-backend: checklist trash (30 days) and change log / sync idempotency (90 days, SR-C17).
         'app:checklists:purge --older-than=30d --retention-days=90' => '03:45',
+        // Tracking retention.
+        'app:tracking:purge' => '04:00',
     ];
 
     public function __construct(
@@ -45,6 +47,9 @@ final readonly class Schedule implements ScheduleProviderInterface
         foreach (self::JOBS as $command => $at) {
             $schedule->add(RecurringMessage::every('1 day', new RunCommandMessage($command), from: $at));
         }
+
+        // Tracking: due checks are booked every 15 minutes; the next run of a topic is moved in the database first.
+        $schedule->add(RecurringMessage::every('15 minutes', new RunCommandMessage('app:tracking:dispatch-due')));
 
         return $schedule;
     }

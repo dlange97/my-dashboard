@@ -12,7 +12,7 @@
                     "AI integrations"
                 ],
                 "summary": "Status of the AI integrations of the instance",
-                "description": "Requires `settings.view`. Always three entries (Gemini, OpenAI, Anthropic). The API key is never returned: only `configured`, `keyLast4`, `enabled`, `model`, `updatedAt`. `Cache-Control: no-store`.",
+                "description": "Requires `settings.view`. Always one entry per provider (Gemini, OpenAI, Anthropic, Tavily, Exa, Brave). The API key is never returned: only `configured`, `keyLast4`, `enabled`, `model`, `updatedAt`. `Cache-Control: no-store`.",
                 "operationId": "get_dashboard_ai_integrations_index",
                 "parameters": [
                     {
@@ -198,7 +198,10 @@
                             "enum": [
                                 "gemini",
                                 "openai",
-                                "anthropic"
+                                "anthropic",
+                                "tavily",
+                                "exa",
+                                "brave"
                             ]
                         }
                     },
@@ -342,7 +345,10 @@
                             "enum": [
                                 "gemini",
                                 "openai",
-                                "anthropic"
+                                "anthropic",
+                                "tavily",
+                                "exa",
+                                "brave"
                             ]
                         }
                     },
@@ -4947,6 +4953,1112 @@
                     }
                 }
             }
+        },
+        "/dashboard/tracking/meta": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "State of the keys and of the monthly limit",
+                "description": "Requires `tracking.view`.",
+                "operationId": "get_dashboard_tracking_meta",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "State.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingMetaView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/settings": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Order of the keys and the monthly limit",
+                "description": "Requires `integrations.manage`.",
+                "operationId": "get_dashboard_tracking_settings",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Settings.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingSettingsView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Change the order of the keys and the monthly limit",
+                "description": "Requires `integrations.manage`. `providerOrder` must name every provider exactly once; `monthlyLimitUsd` covers the paid keys (and the free ones listed in `billedProviders`) and is capped by the server.",
+                "operationId": "put_dashboard_tracking_settings_save",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "providerOrder",
+                                    "monthlyLimitUsd"
+                                ],
+                                "properties": {
+                                    "providerOrder": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "monthlyLimitUsd": {
+                                        "type": "number"
+                                    },
+                                    "billedProviders": {
+                                        "description": "Free providers whose account has billing on: their calls count against the limit. Omitted = unchanged.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "gemini",
+                                                "tavily",
+                                                "exa"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingSettingsView"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Content-Type (send application/json).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/topics": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Tracked topics of the instance",
+                "description": "Requires `tracking.view`. `newCount` is counted per user.",
+                "operationId": "get_dashboard_tracking_topics",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Topics.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingTopicListView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Create a topic",
+                "description": "Requires `tracking.manage`. A first check is booked when a key is usable; its refusal does not fail the request.",
+                "operationId": "post_dashboard_tracking_topic_create",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "type",
+                                    "name",
+                                    "filters"
+                                ],
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": [
+                                            "real_estate",
+                                            "custom"
+                                        ]
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                    },
+                                    "filters": {
+                                        "type": "object"
+                                    },
+                                    "schedule": {
+                                        "type": "string",
+                                        "enum": [
+                                            "manual",
+                                            "daily",
+                                            "weekly"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingTopicView"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Content-Type (send application/json).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/topics/{id}": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "One topic",
+                "description": "Requires `tracking.view`.",
+                "operationId": "get_dashboard_tracking_topic",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Topic.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingTopicView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Delete a topic",
+                "description": "Requires `tracking.manage`. Removed for good after 30 days.",
+                "operationId": "delete_dashboard_tracking_topic_delete",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted."
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Change name, filters or schedule",
+                "description": "Requires `tracking.manage` and the current `version` (409 otherwise). Does not start a check.",
+                "operationId": "patch_dashboard_tracking_topic_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "version"
+                                ],
+                                "properties": {
+                                    "version": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    },
+                                    "filters": {
+                                        "type": "object"
+                                    },
+                                    "schedule": {
+                                        "type": "string",
+                                        "enum": [
+                                            "manual",
+                                            "daily",
+                                            "weekly"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingTopicView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/topics/{id}/runs": {
+            "post": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Check a topic now",
+                "description": "Requires `tracking.manage` and `Content-Type: application/json`. Asynchronous; poll the run. Codes: `tracking_disabled`, `tracking_ai_not_configured`, `tracking_run_in_progress` (409), `tracking_rate_limited`, `tracking_budget_exceeded`, `tracking_providers_exhausted` (429).",
+                "operationId": "post_dashboard_tracking_run_create",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Booked.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingRunView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Content-Type (send application/json).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests (rate limit).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/runs/{id}": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "State of a check",
+                "description": "Requires `tracking.view`.",
+                "operationId": "get_dashboard_tracking_run_show",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Run.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingRunView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/topics/{id}/results": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Results of a topic",
+                "description": "Requires `tracking.view`.",
+                "operationId": "get_dashboard_tracking_results",
+                "parameters": [
+                    {
+                        "name": "view",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "new",
+                                "all",
+                                "saved",
+                                "hidden"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingResultListView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/results/{id}": {
+            "patch": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Save, hide or restore a result",
+                "description": "Requires `tracking.manage`.",
+                "operationId": "patch_dashboard_tracking_result_update",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "state"
+                                ],
+                                "properties": {
+                                    "state": {
+                                        "type": "string",
+                                        "enum": [
+                                            "active",
+                                            "saved",
+                                            "hidden"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingResultView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/topics/{id}/seen": {
+            "post": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Mark the results as seen by the current user",
+                "description": "Requires `tracking.view`. `upTo` = time of the newest result shown.",
+                "operationId": "post_dashboard_tracking_seen",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "upTo"
+                                ],
+                                "properties": {
+                                    "upTo": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Stored."
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -5489,7 +6601,10 @@
                         "enum": [
                             "gemini",
                             "openai",
-                            "anthropic"
+                            "anthropic",
+                            "tavily",
+                            "exa",
+                            "brave"
                         ]
                     },
                     "requestId": {
@@ -5547,7 +6662,10 @@
                         "enum": [
                             "gemini",
                             "openai",
-                            "anthropic"
+                            "anthropic",
+                            "tavily",
+                            "exa",
+                            "brave"
                         ]
                     },
                     "label": {
@@ -7008,6 +8126,452 @@
                     }
                 },
                 "type": "object"
+            },
+            "TrackingProviderView": {
+                "required": [
+                    "provider",
+                    "label",
+                    "paid",
+                    "billable",
+                    "configured",
+                    "enabled",
+                    "state",
+                    "reason",
+                    "retryAt"
+                ],
+                "properties": {
+                    "provider": {
+                        "type": "string",
+                        "enum": [
+                            "gemini",
+                            "openai",
+                            "anthropic",
+                            "tavily",
+                            "exa",
+                            "brave"
+                        ]
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "paid": {
+                        "description": "Calls are charged against the monthly limit.",
+                        "type": "boolean"
+                    },
+                    "billable": {
+                        "description": "The administrator may mark the account of this key as billed (or not).",
+                        "type": "boolean"
+                    },
+                    "configured": {
+                        "type": "boolean"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "ready",
+                            "no_key",
+                            "disabled",
+                            "model_not_allowed",
+                            "blocked",
+                            "quota_used",
+                            "budget"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "retryAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingBudgetView": {
+                "required": [
+                    "limitUsd",
+                    "spentUsd",
+                    "reservedUsd",
+                    "month"
+                ],
+                "properties": {
+                    "limitUsd": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "spentUsd": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "reservedUsd": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "month": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingMetaView": {
+                "required": [
+                    "enabled",
+                    "providers",
+                    "budget",
+                    "maxTopics"
+                ],
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "providers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingProviderView"
+                        }
+                    },
+                    "budget": {
+                        "$ref": "#/components/schemas/TrackingBudgetView"
+                    },
+                    "maxTopics": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingSettingsView": {
+                "required": [
+                    "providers",
+                    "budget",
+                    "maxLimitUsd"
+                ],
+                "properties": {
+                    "providers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingProviderView"
+                        }
+                    },
+                    "budget": {
+                        "$ref": "#/components/schemas/TrackingBudgetView"
+                    },
+                    "maxLimitUsd": {
+                        "type": "number",
+                        "format": "float"
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingRunView": {
+                "required": [
+                    "id",
+                    "topicId",
+                    "status",
+                    "errorCode",
+                    "provider",
+                    "attempts",
+                    "foundCount",
+                    "newCount",
+                    "rejectedCount",
+                    "costUsd",
+                    "searchSuggestionsHtml",
+                    "createdAt",
+                    "finishedAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "topicId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "running",
+                            "succeeded",
+                            "failed"
+                        ]
+                    },
+                    "errorCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "provider": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "attempts": {
+                        "type": "array",
+                        "items": {
+                            "properties": {
+                                "provider": {
+                                    "type": "string"
+                                },
+                                "outcome": {
+                                    "type": "string"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "foundCount": {
+                        "type": "integer"
+                    },
+                    "newCount": {
+                        "type": "integer"
+                    },
+                    "rejectedCount": {
+                        "type": "integer"
+                    },
+                    "costUsd": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "searchSuggestionsHtml": {
+                        "description": "Google Search Suggestions of a Gemini run; show in a sandboxed frame without scripts.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "finishedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingTopicView": {
+                "required": [
+                    "id",
+                    "type",
+                    "name",
+                    "filters",
+                    "schedule",
+                    "pausedReason",
+                    "nextRunAt",
+                    "lastRunAt",
+                    "version",
+                    "newCount",
+                    "lastRun"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "real_estate",
+                            "custom"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "filters": {
+                        "type": "object"
+                    },
+                    "schedule": {
+                        "type": "string",
+                        "enum": [
+                            "manual",
+                            "daily",
+                            "weekly"
+                        ]
+                    },
+                    "pausedReason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "nextRunAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "lastRunAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "version": {
+                        "type": "integer"
+                    },
+                    "newCount": {
+                        "type": "integer"
+                    },
+                    "lastRun": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TrackingRunView"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingTopicListView": {
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingTopicView"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingResultView": {
+                "required": [
+                    "id",
+                    "url",
+                    "domain",
+                    "title",
+                    "kind",
+                    "price",
+                    "currency",
+                    "areaM2",
+                    "rooms",
+                    "location",
+                    "publishedAt",
+                    "provider",
+                    "state",
+                    "isNew",
+                    "firstSeenAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "url": {
+                        "type": "string"
+                    },
+                    "domain": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "price": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true
+                    },
+                    "currency": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "areaM2": {
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true
+                    },
+                    "rooms": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "location": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "publishedAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "saved",
+                            "hidden"
+                        ]
+                    },
+                    "isNew": {
+                        "type": "boolean"
+                    },
+                    "firstSeenAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingResultListView": {
+                "required": [
+                    "items",
+                    "listPages",
+                    "counts",
+                    "total",
+                    "page",
+                    "perPage"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingResultView"
+                        }
+                    },
+                    "listPages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingResultView"
+                        }
+                    },
+                    "counts": {
+                        "properties": {
+                            "new": {
+                                "type": "integer"
+                            },
+                            "all": {
+                                "type": "integer"
+                            },
+                            "saved": {
+                                "type": "integer"
+                            },
+                            "hidden": {
+                                "type": "integer"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "perPage": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
             }
         },
         "securitySchemes": {
@@ -7041,6 +8605,9 @@
         },
         {
             "name": "Todos"
+        },
+        {
+            "name": "Tracking"
         }
     ]
 }

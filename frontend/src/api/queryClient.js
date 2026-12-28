@@ -62,4 +62,10 @@ export const queryKeys = {
   userOptions: (instanceId) => ["user-options", instanceId ?? null],
   aiIntegrations: (instanceId) => ["ai-integrations", instanceId],
   aiIntegrationAudit: (instanceId, page) => ["ai-integrations", instanceId, "audit", page],
+  tracking: (instanceId) => ["tracking", instanceId],
+  trackingMeta: (instanceId) => ["tracking", instanceId, "meta"],
+  trackingSettings: (instanceId) => ["tracking", instanceId, "settings"],
+  trackingTopics: (instanceId) => ["tracking", instanceId, "topics"],
+  trackingTopic: (instanceId, id) => ["tracking", instanceId, "topic", id],
+  trackingResults: (instanceId, id, view, page, run) => ["tracking", instanceId, "results", id, view, page, run],
 };

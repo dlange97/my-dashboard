@@ -103,6 +103,25 @@ security:
         path: ^/dashboard/checklists,
         allow_if: "user and 'checklists.view' in user.getPermissions()",
       }
+    # Tracking (SR-T18): specific rules first. Everything that is not listed (also unknown methods) needs tracking.manage.
+    - {
+        path: "^/dashboard/tracking/settings/?$",
+        allow_if: "user and 'integrations.manage' in user.getPermissions()",
+      }
+    - {
+        path: ^/dashboard/tracking,
+        methods: [GET],
+        allow_if: "user and 'tracking.view' in user.getPermissions()",
+      }
+    - {
+        path: "^/dashboard/tracking/topics/[^/]+/seen/?$",
+        methods: [POST],
+        allow_if: "user and 'tracking.view' in user.getPermissions()",
+      }
+    - {
+        path: ^/dashboard/tracking,
+        allow_if: "user and 'tracking.manage' in user.getPermissions()",
+      }
     - { path: ^/dashboard/, roles: ROLE_USER }
 
 # HTTPS is enforced at the edge (nginx / load balancer: redirect + HSTS).

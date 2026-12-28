@@ -19,7 +19,7 @@ done
 
 json="$(docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile migrate config --format json)"
 
-php_like='auth-php auth-scheduler auth-migrate dashboard-php dashboard-scheduler dashboard-migrate events-php events-scheduler events-migrate notification-php notification-worker notification-migrate translation-php translation-worker translation-migrate live-publisher'
+php_like='auth-php auth-scheduler auth-migrate dashboard-php dashboard-scheduler tracking-worker dashboard-migrate events-php events-scheduler events-migrate notification-php notification-worker notification-migrate translation-php translation-worker translation-migrate live-publisher'
 fail=0
 for svc in $php_like nginx frontend mercure; do
   res="$(jq -r --arg s "$svc" '
@@ -71,10 +71,11 @@ fi
 priv="$(jq -r '.services | to_entries[] | select([.value.secrets[]?.source] | index("jwt_private_key")) | .key' <<<"$json" | tr '\n' ' ')"
 if [ "$priv" = "auth-php " ]; then echo "ok   JWT private key only in auth-php"; else echo "FAIL JWT private key is mounted in: $priv"; fail=1; fi
 
-# W9 (SR-5): the AI key encryption key is mounted ONLY into dashboard-php (not the scheduler, not the migration job),
+# W9 (SR-5) + tracking (SR-T15): the AI key encryption key is mounted into exactly dashboard-php and tracking-worker (not
+# the scheduler, not the migration job),
 # and never passed as an environment variable.
 aikey="$(jq -r '.services | to_entries[] | select([.value.secrets[]?.source] | index("AI_KEYS_ENCRYPTION_KEY")) | .key' <<<"$json" | tr '\n' ' ')"
-if [ "$aikey" = "dashboard-php " ]; then echo "ok   AI key encryption key only in dashboard-php"; else echo "FAIL AI key encryption key is mounted in: $aikey"; fail=1; fi
+if [ "$aikey" = "dashboard-php tracking-worker " ]; then echo "ok   AI key encryption key only in dashboard-php and tracking-worker"; else echo "FAIL AI key encryption key is mounted in: $aikey"; fail=1; fi
 if jq -e '[.services[].environment // {} | keys[] | select(test("AI_KEYS_ENCRYPTION_KEY$"))] | length == 0' <<<"$json" >/dev/null; then echo "ok   no AI key encryption key in environment"; else echo "FAIL AI key encryption key passed as environment variable"; fail=1; fi
 
 # W9R-03 (SR-8): the prod image must not show errors and must keep arguments out of exception traces. The image is not
