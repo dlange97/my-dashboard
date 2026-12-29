@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Tracking;
 
 use App\Tracking\FactParser;
+use App\Tracking\Provider\Candidate;
+use App\Tracking\ResultFilter;
 use App\Tracking\TextCleaner;
 use App\Tracking\UrlValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,8 +48,30 @@ final class TrackingUnitTest extends TestCase
         self::assertSame(['price' => null, 'currency' => null, 'areaM2' => null, 'rooms' => null], FactParser::parse('Mieszkanie, 12 500 zł/m²'));
     }
 
+    public function testNoteKeepsOnlyLineBreaks(): void
+    {
+        self::assertSame("Ala ma\nkota\n\n<b>x</b>", TextCleaner::note(" Ala\tma\r\nkota\u{2028}\n<b>x\u{202E}\u{200B}\x00\x1B</b>\u{FEFF}\n "));
+        self::assertSame('', TextCleaner::note("\u{200B}\r\n \t"));
+    }
+
     public function testWebTextLosesContactsAndControlCharacters(): void
     {
         self::assertSame('Jan … tel …', TextCleaner::fromWeb("Jan jan@x.pl\u{202E} tel 600 100 200", 100));
+    }
+
+    /** The same file is checked by the web app (trackingModel.test.js): "outside the criteria" must mean the same. */
+    public function testCriteriaRuleIsTheOneOfTheWebApp(): void
+    {
+        /** @var list<array{name: string, item: array<string, mixed>, criteria: array<string, mixed>, expected: bool}> $cases */
+        $cases = json_decode((string) file_get_contents(__DIR__ . '/criteria-cases.json'), true, 16, JSON_THROW_ON_ERROR);
+        self::assertNotSame([], $cases);
+        foreach ($cases as $case) {
+            $item = $case['item'] + ['url' => 'https://www.olx.pl/x', 'title' => 'Flat', 'kind' => 'listing', 'currency' => 'PLN'];
+            foreach (['price', 'areaM2'] as $number) {
+                $item[$number] = isset($item[$number]) ? (float) $item[$number] : null;
+            }
+            $kept = ResultFilter::apply([new Candidate(...$item)], $case['criteria'])['items'];
+            self::assertCount($case['expected'] ? 1 : 0, $kept, $case['name']);
+        }
     }
 }

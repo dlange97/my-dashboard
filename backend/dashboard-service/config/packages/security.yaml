@@ -118,6 +118,17 @@ security:
         methods: [POST],
         allow_if: "user and 'tracking.view' in user.getPermissions()",
       }
+    # SR-ZB03: exactly these two writes, no rule for the prefix /results.
+    - {
+        path: "^/dashboard/tracking/results/[^/]+/?$",
+        methods: [PATCH],
+        allow_if: "user and 'tracking.annotate' in user.getPermissions()",
+      }
+    - {
+        path: "^/dashboard/tracking/results/[^/]+/annotation/?$",
+        methods: [PATCH],
+        allow_if: "user and 'tracking.annotate' in user.getPermissions()",
+      }
     - {
         path: ^/dashboard/tracking,
         allow_if: "user and 'tracking.manage' in user.getPermissions()",

@@ -13,7 +13,8 @@ use App\Tracking\Provider\Candidate;
 final class ResultFilter
 {
     private const KINDS = ['listing', 'list_page', 'article'];
-    private const REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
+    /** Gemini: the address changes with every search, so a result cannot be followed over time. */
+    public const REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
 
     /**
      * @param list<Candidate>      $candidates

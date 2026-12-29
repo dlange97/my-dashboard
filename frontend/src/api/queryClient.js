@@ -69,4 +69,6 @@ export const queryKeys = {
   trackingTopics: (instanceId) => ["tracking", instanceId, "topics"],
   trackingTopic: (instanceId, id) => ["tracking", instanceId, "topic", id],
   trackingResults: (instanceId, id, view, page, run) => ["tracking", instanceId, "results", id, view, page, run],
+  trackingRuns: (instanceId, id, page, run) => ["tracking", instanceId, "runs", id, page, run],
+  trackingPrices: (instanceId, id, changedAt) => ["tracking", instanceId, "prices", id, changedAt],
 };

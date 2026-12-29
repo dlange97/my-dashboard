@@ -24,6 +24,9 @@ final readonly class TrackingConfig
     public const RUN_DEADLINE_SECONDS = 180;
     public const MAX_ITEMS = 20;
     public const PAUSE_AFTER_FAILURES = 3;
+    public const MAX_PRICE_POINTS = 50;
+    public const MAX_NOTE_LENGTH = 1000;
+    public const RESULT_STATUSES = ['to_view', 'contacted', 'viewed', 'rejected'];
 
     /**
      * What one call of a key on a billed account is charged against the monthly limit (micro USD, rounded up from the

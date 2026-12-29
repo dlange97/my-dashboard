@@ -31,7 +31,7 @@ abstract class DashboardWebTestCase extends WebTestCase
         'checklist_run_user_quota', 'checklist_run_event', 'checklist_run_item', 'checklist_run', 'checklist_template_share', 'checklist_item',
         'checklist_section', 'checklist_template', 'checklist_change', 'checklist_change_counter', 'checklist_sync_op',
         'checklist_participant', 'revoked_user',
-        'tracking_result', 'tracking_run', 'tracking_topic_seen', 'tracking_topic', 'tracking_budget', 'tracking_provider_state', 'tracking_settings',
+        'tracking_price_point', 'tracking_result', 'tracking_run', 'tracking_topic_seen', 'tracking_topic', 'tracking_budget', 'tracking_provider_state', 'tracking_settings',
     ];
 
     private static bool $migrated = false;

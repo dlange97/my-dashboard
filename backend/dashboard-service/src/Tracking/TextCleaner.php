@@ -17,6 +17,15 @@ final class TextCleaner
         return mb_substr($value, 0, $maxLength);
     }
 
+    /** Note of a user: plain text that keeps its line breaks (SR-ZB09). Not shortened: the caller refuses a long one. */
+    public static function note(string $value): string
+    {
+        $value = preg_replace('/\r\n?|[\x{85}\x{2028}\x{2029}]/u', "\n", mb_scrub($value, 'UTF-8')) ?? '';
+        $value = str_replace("\t", ' ', $value);
+
+        return trim(preg_replace('/(?:(?!\n)[\p{Cc}\p{Cf}\p{Co}])+/u', '', $value) ?? '');
+    }
+
     /** Text found on the web: additionally without e-mail addresses and phone numbers of third parties. */
     public static function fromWeb(string $value, int $maxLength): string
     {

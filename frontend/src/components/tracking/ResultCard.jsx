@@ -1,58 +1,42 @@
 import React from "react";
-import { Badge, Button } from "../ui";
 import { useTranslation } from "../../context/TranslationContext";
-import { formatPrice, formatWhen, isKnownPortal, safeHref } from "../../utils/tracking";
+import { formatArea, formatPrice, formatWhen } from "../../utils/tracking";
+import { pricePerM2 } from "../../utils/trackingResults";
+import { ComparePick, Flags, PriceChange, ResultMenu, SaveButton, SourceLink } from "./ResultParts";
 
 /** One found item: only facts and the link to the source. Everything from the web is plain text (SR-T06). */
-export default function ResultCard({ item, type, canManage, onState }) {
+export default function ResultCard({ item, property, outside, can, picked, onPick, onOpen, onState }) {
   const { t, locale } = useTranslation();
-  const href = safeHref(item.url);
+  const perM2 = property && pricePerM2(item);
   const facts = [
-    item.areaM2 && `${item.areaM2} m²`,
+    item.areaM2 && formatArea(locale, item.areaM2),
+    perM2 && `${formatPrice(locale, perM2, item.currency)}/m²`,
     item.rooms && t("tracking.roomsShort", "{count} rooms", { count: item.rooms }),
     item.location,
   ].filter(Boolean);
 
   return (
     <li className="tracking-card">
-      {(item.isNew || type === "real_estate") && (
-        <p className="tracking-card__top">
-          {item.isNew && <Badge>{t("tracking.new.badge", "New")}</Badge>}
-          {type === "real_estate" && (
-            <span className="tracking-card__price">
-              {item.price ? formatPrice(locale, item.price, item.currency) : t("tracking.priceUnknown", "price unknown")}
-            </span>
-          )}
-        </p>
-      )}
-      <h3 className="tracking-card__title">{item.title}</h3>
+      <div className="tracking-card__top">
+        {(property || item.price) && (
+          <span className="tracking-card__price">{item.price ? formatPrice(locale, item.price, item.currency) : t("tracking.priceUnknown", "price unknown")}</span>
+        )}
+        <PriceChange item={item} onOpen={onOpen} />
+        <Flags item={item} property={property} outside={outside} />
+      </div>
+      <h3 className="tracking-card__title" id={`result-${item.id}`} tabIndex={-1}>{item.title}</h3>
       {facts.length > 0 && <p className="tracking-card__meta">{facts.join(" · ")}</p>}
+      {item.note && <p className="tracking-note"><strong>{t("tracking.note.short", "Note")}:</strong> {item.note}</p>}
       <p className="tracking-card__meta">
         {t("tracking.firstSeen", "first seen {when}", { when: formatWhen(locale, item.firstSeenAt) })}
+        {item.lastSeenAt && ` · ${t("tracking.lastSeen", "last seen {when}", { when: formatWhen(locale, item.lastSeenAt) })}`}
       </p>
-      <p>
-        {href ? (
-          <a className="tracking-card__source" href={href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer">
-            {t("tracking.source", "Source: {domain}", { domain: item.domain })} <span aria-hidden="true">↗</span>
-            <span className="visually-hidden"> {t("tracking.opensNewTab", "(opens in a new tab)")}</span>
-          </a>
-        ) : (
-          item.domain
-        )}
-        {type === "real_estate" && !isKnownPortal(item.domain) && (
-          <Badge variant="warning">{t("tracking.unknownSite", "unknown site")}</Badge>
-        )}
-      </p>
-      {canManage && (
-        <div className="tracking-actions">
-          <Button variant="secondary" aria-pressed={item.state === "saved"} onClick={() => onState(item, item.state === "saved" ? "active" : "saved")}>
-            {item.state === "saved" ? t("tracking.saved", "★ Saved") : t("tracking.save", "☆ Save")}
-          </Button>
-          <Button variant="ghost" onClick={() => onState(item, item.state === "hidden" ? "active" : "hidden")}>
-            {item.state === "hidden" ? t("tracking.restore", "Restore") : t("tracking.hide", "Hide")}
-          </Button>
-        </div>
-      )}
+      <div className="tracking-card__actions">
+        <SourceLink item={item} property={property} />
+        {onPick && <ComparePick item={item} picked={picked} onPick={onPick} />}
+        {can.annotate && <SaveButton item={item} onState={onState} />}
+        <ResultMenu item={item} property={property} can={can} onOpen={onOpen} onState={onState} />
+      </div>
     </li>
   );
 }

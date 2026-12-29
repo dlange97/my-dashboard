@@ -5589,6 +5589,90 @@
             }
         },
         "/dashboard/tracking/topics/{id}/runs": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Checks of a topic, newest first",
+                "description": "Requires `tracking.view`. Never says who started a check.",
+                "operationId": "get_dashboard_tracking_runs",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingRunListView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "tags": [
                     "Tracking"
@@ -5867,7 +5951,7 @@
                     "Tracking"
                 ],
                 "summary": "Save, hide or restore a result",
-                "description": "Requires `tracking.manage`.",
+                "description": "Requires `tracking.annotate`. Keeps the status and the note.",
                 "operationId": "patch_dashboard_tracking_result_update",
                 "parameters": [
                     {
@@ -5935,6 +6019,213 @@
                     },
                     "422": {
                         "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/results/{id}/annotation": {
+            "patch": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Set the status or the shared note of a result",
+                "description": "Requires `tracking.annotate` and the current `annotationVersion` as `version`. At least one of `status` and `note`; null clears, omitted = unchanged. A result with a status or note becomes saved. Codes (409): `version_conflict`, `tracking_result_hidden` (restore it first).",
+                "operationId": "patch_dashboard_tracking_result_annotate",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "version"
+                                ],
+                                "properties": {
+                                    "version": {
+                                        "type": "integer"
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "enum": [
+                                            "to_view",
+                                            "contacted",
+                                            "viewed",
+                                            "rejected"
+                                        ]
+                                    },
+                                    "note": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 1000
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingResultView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict with the current state.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Content-Type (send application/json).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (see `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired access token.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Missing permission or no access to the instance/resource.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/tracking/results/{id}/prices": {
+            "get": {
+                "tags": [
+                    "Tracking"
+                ],
+                "summary": "Prices read for a result, newest first",
+                "description": "Requires `tracking.view`. Empty until the first change; at most 50.",
+                "operationId": "get_dashboard_tracking_result_prices",
+                "parameters": [
+                    {
+                        "name": "X-Instance-Id",
+                        "in": "header",
+                        "description": "Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance.",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f-]{36}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Prices.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TrackingPriceListView"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Resource not found.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -8127,6 +8418,34 @@
                 },
                 "type": "object"
             },
+            "TrackingQuotaView": {
+                "required": [
+                    "used",
+                    "limit",
+                    "period",
+                    "resetsAt"
+                ],
+                "properties": {
+                    "used": {
+                        "type": "integer"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "period": {
+                        "type": "string",
+                        "enum": [
+                            "day",
+                            "month"
+                        ]
+                    },
+                    "resetsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
             "TrackingProviderView": {
                 "required": [
                     "provider",
@@ -8137,7 +8456,8 @@
                     "enabled",
                     "state",
                     "reason",
-                    "retryAt"
+                    "retryAt",
+                    "quota"
                 ],
                 "properties": {
                     "provider": {
@@ -8169,6 +8489,7 @@
                         "type": "boolean"
                     },
                     "state": {
+                        "description": "Without `tracking.manage` or `integrations.manage` only `ready`, `no_key` or `blocked`; `reason` and `retryAt` are then null.",
                         "type": "string",
                         "enum": [
                             "ready",
@@ -8188,6 +8509,21 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "quota": {
+                        "description": "Null without a call limit, without a key, and without `tracking.manage` or `integrations.manage`.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TrackingQuotaView"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -8218,12 +8554,42 @@
                 },
                 "type": "object"
             },
+            "TrackingTodayView": {
+                "required": [
+                    "mine",
+                    "mineLimit",
+                    "household",
+                    "householdLimit",
+                    "resetsAt"
+                ],
+                "properties": {
+                    "mine": {
+                        "description": "Checks the current user started by hand.",
+                        "type": "integer"
+                    },
+                    "mineLimit": {
+                        "type": "integer"
+                    },
+                    "household": {
+                        "type": "integer"
+                    },
+                    "householdLimit": {
+                        "type": "integer"
+                    },
+                    "resetsAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
             "TrackingMetaView": {
                 "required": [
                     "enabled",
                     "providers",
                     "budget",
-                    "maxTopics"
+                    "maxTopics",
+                    "today"
                 ],
                 "properties": {
                     "enabled": {
@@ -8240,6 +8606,9 @@
                     },
                     "maxTopics": {
                         "type": "integer"
+                    },
+                    "today": {
+                        "$ref": "#/components/schemas/TrackingTodayView"
                     }
                 },
                 "type": "object"
@@ -8308,6 +8677,7 @@
                         "nullable": true
                     },
                     "attempts": {
+                        "description": "Without `tracking.manage` or `integrations.manage` the outcome is only `ok` or `failed`.",
                         "type": "array",
                         "items": {
                             "properties": {
@@ -8331,6 +8701,7 @@
                         "type": "integer"
                     },
                     "costUsd": {
+                        "description": "Always 0 without `tracking.manage` or `integrations.manage`.",
                         "type": "number",
                         "format": "float"
                     },
@@ -8363,6 +8734,7 @@
                     "lastRunAt",
                     "version",
                     "newCount",
+                    "priceChangeCount",
                     "lastRun"
                 ],
                 "properties": {
@@ -8410,6 +8782,10 @@
                     "newCount": {
                         "type": "integer"
                     },
+                    "priceChangeCount": {
+                        "description": "Results whose price changed since the current user last saw the topic.",
+                        "type": "integer"
+                    },
                     "lastRun": {
                         "oneOf": [
                             {
@@ -8441,6 +8817,127 @@
                 },
                 "type": "object"
             },
+            "TrackingRunItemView": {
+                "required": [
+                    "id",
+                    "topicId",
+                    "status",
+                    "errorCode",
+                    "provider",
+                    "attempts",
+                    "foundCount",
+                    "newCount",
+                    "rejectedCount",
+                    "costUsd",
+                    "trigger",
+                    "createdAt",
+                    "startedAt",
+                    "finishedAt"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "topicId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "running",
+                            "succeeded",
+                            "failed"
+                        ]
+                    },
+                    "errorCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "provider": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "attempts": {
+                        "description": "Without `tracking.manage` or `integrations.manage` the outcome is only `ok` or `failed`.",
+                        "type": "array",
+                        "items": {
+                            "properties": {
+                                "provider": {
+                                    "type": "string"
+                                },
+                                "outcome": {
+                                    "type": "string"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "foundCount": {
+                        "type": "integer"
+                    },
+                    "newCount": {
+                        "type": "integer"
+                    },
+                    "rejectedCount": {
+                        "type": "integer"
+                    },
+                    "costUsd": {
+                        "description": "Null without `tracking.manage` or `integrations.manage`.",
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true
+                    },
+                    "trigger": {
+                        "type": "string",
+                        "enum": [
+                            "manual",
+                            "scheduled"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "finishedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingRunListView": {
+                "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "perPage"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingRunItemView"
+                        }
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "perPage": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "TrackingResultView": {
                 "required": [
                     "id",
@@ -8457,7 +8954,15 @@
                     "provider",
                     "state",
                     "isNew",
-                    "firstSeenAt"
+                    "firstSeenAt",
+                    "lastSeenAt",
+                    "previousPrice",
+                    "priceChangedAt",
+                    "priceTrackable",
+                    "status",
+                    "note",
+                    "annotatedAt",
+                    "annotationVersion"
                 ],
                 "properties": {
                     "id": {
@@ -8518,6 +9023,50 @@
                     "firstSeenAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "lastSeenAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "previousPrice": {
+                        "description": "Price before the last change, in `currency`.",
+                        "type": "number",
+                        "format": "float",
+                        "nullable": true
+                    },
+                    "priceChangedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "priceTrackable": {
+                        "description": "False when the source has no stable address (Gemini), so price changes cannot be seen.",
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "to_view",
+                            "contacted",
+                            "viewed",
+                            "rejected"
+                        ]
+                    },
+                    "note": {
+                        "description": "Shared with the instance. Plain text.",
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 1000
+                    },
+                    "annotatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "annotationVersion": {
+                        "description": "Send it back with a change of the status or note.",
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -8569,6 +9118,45 @@
                     },
                     "perPage": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingPricePointView": {
+                "required": [
+                    "price",
+                    "currency",
+                    "provider",
+                    "seenAt"
+                ],
+                "properties": {
+                    "price": {
+                        "type": "number",
+                        "format": "float"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "seenAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "type": "object"
+            },
+            "TrackingPriceListView": {
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TrackingPricePointView"
+                        }
                     }
                 },
                 "type": "object"

@@ -39,6 +39,9 @@ final class TrackingDispatchDueCommand extends Command
                 $this->booking->book($topic['instance_id'], $topic['id'], 'scheduled', null);
                 ++$booked;
             } catch (TrackingException $e) {
+                if (in_array($e->errorCode, RunBooking::RETRY_NEXT_DAY, true)) {
+                    $this->store->retrySchedule($topic['instance_id'], $topic['id'], $next, TrackingStore::now('+24 hours'));
+                }
                 $output->writeln(sprintf('Topic %s skipped: %s', $topic['id'], $e->errorCode));
             }
         }

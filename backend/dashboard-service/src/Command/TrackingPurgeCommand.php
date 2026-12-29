@@ -10,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** Retention: unsaved results 90 days, runs 12 months, search suggestions 30 days, deleted topics 30 days. */
+/** Retention: unsaved results without a status or note 90 days, notes and prices of hidden results 90 days from hiding, runs 12 months, search suggestions 30 days, deleted topics 30 days. */
 #[AsCommand(name: 'app:tracking:purge', description: 'Removes expired tracking data.')]
 final class TrackingPurgeCommand extends Command
 {

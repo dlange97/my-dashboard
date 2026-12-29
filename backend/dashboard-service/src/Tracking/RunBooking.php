@@ -15,6 +15,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class RunBooking
 {
+    /** Refusals before anything was booked or paid: the scheduler may try again after a day (SR-ZB24). */
+    public const RETRY_NEXT_DAY = ['tracking_disabled', 'tracking_ai_not_configured', 'tracking_budget_exceeded', 'tracking_providers_exhausted', 'tracking_rate_limited'];
+
     public function __construct(
         private readonly TrackingStore $store,
         private readonly ProviderDirectory $providers,

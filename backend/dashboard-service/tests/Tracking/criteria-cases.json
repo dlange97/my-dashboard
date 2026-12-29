@@ -1,0 +1,19 @@
+[
+  {"name": "matches everything", "item": {"price": 600000, "areaM2": 60, "rooms": 3}, "criteria": {"priceMax": 650000, "areaMin": 50, "rooms": [3]}, "expected": true},
+  {"name": "too expensive", "item": {"price": 700000}, "criteria": {"priceMax": 650000}, "expected": false},
+  {"name": "too cheap", "item": {"price": 100000}, "criteria": {"priceMin": 200000}, "expected": false},
+  {"name": "price on the limit", "item": {"price": 650000}, "criteria": {"priceMin": 650000, "priceMax": 650000}, "expected": true},
+  {"name": "unknown price stays", "item": {"price": null}, "criteria": {"priceMax": 650000}, "expected": true},
+  {"name": "price in euro counts as unknown", "item": {"price": 700000, "currency": "EUR"}, "criteria": {"priceMax": 650000}, "expected": true},
+  {"name": "too small", "item": {"areaM2": 30}, "criteria": {"areaMin": 45.5}, "expected": false},
+  {"name": "too large", "item": {"areaM2": 90}, "criteria": {"areaMax": 80}, "expected": false},
+  {"name": "five rooms are 4+", "item": {"rooms": 5}, "criteria": {"rooms": [4]}, "expected": true},
+  {"name": "wrong number of rooms", "item": {"rooms": 2}, "criteria": {"rooms": [3, 4]}, "expected": false},
+  {"name": "no rooms chosen", "item": {"rooms": 2}, "criteria": {"rooms": []}, "expected": true},
+  {"name": "criteria that are empty", "item": {"price": 700000}, "criteria": {"priceMin": null, "priceMax": null}, "expected": true},
+  {"name": "excluded word, other case, Polish letters", "item": {"title": "Mieszkanie: LICYTACJA ŁÓDŹ"}, "criteria": {"excludeWords": ["łódź"]}, "expected": false},
+  {"name": "excluded word is not a pattern", "item": {"title": "Mieszkanie abc"}, "criteria": {"excludeWords": ["a.c", ".*"]}, "expected": true},
+  {"name": "subdomain of an allowed site", "item": {"url": "https://www.otodom.pl/x"}, "criteria": {"domains": ["otodom.pl"]}, "expected": true},
+  {"name": "similar name of a site", "item": {"url": "https://xotodom.pl/x"}, "criteria": {"domains": ["otodom.pl"]}, "expected": false},
+  {"name": "numbers are not checked for a list page", "item": {"kind": "list_page", "price": 900000}, "criteria": {"priceMax": 650000}, "expected": true}
+]

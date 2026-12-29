@@ -58,7 +58,7 @@ final class RoleGrantEscalationTest extends AuthApiTestCase
     public function testRoleAboveOwnPermissionsIsRefusedEvenWithAssignRoles(): void
     {
         // Everything a ROLE_USER can do plus user management, but no settings.manage / integrations.manage.
-        $this->customRole('ROLE_HR', ['dashboard.view', 'todos.view', 'todos.manage', 'shopping.view', 'shopping.manage', 'events.view', 'events.manage', 'map.view', 'routes.manage', 'notes.view', 'notes.manage', 'checklists.view', 'checklists.manage', 'tracking.view', 'users.view', 'users.create', 'users.assign_roles']);
+        $this->customRole('ROLE_HR', ['dashboard.view', 'todos.view', 'todos.manage', 'shopping.view', 'shopping.manage', 'events.view', 'events.manage', 'map.view', 'routes.manage', 'notes.view', 'notes.manage', 'checklists.view', 'checklists.manage', 'tracking.view', 'tracking.annotate', 'users.view', 'users.create', 'users.assign_roles']);
         $this->member('hr@alpha.test', ['ROLE_HR']);
         $victim = $this->member('victim@alpha.test', ['ROLE_USER']);
         $token = $this->tokenFor('hr@alpha.test');

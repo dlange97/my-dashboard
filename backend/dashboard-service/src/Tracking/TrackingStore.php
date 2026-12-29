@@ -54,6 +54,8 @@ final class TrackingStore
         return $this->db->fetchAllAssociative(
             'SELECT t.*, (SELECT COUNT(*) FROM tracking_result r WHERE r.instance_id = t.instance_id AND r.topic_id = t.id
                     AND r.kind <> \'list_page\' AND r.state <> \'hidden\' AND r.first_seen_at > COALESCE(s.seen_at, \'1970-01-01\')) AS new_count,
+                (SELECT COUNT(*) FROM tracking_result r WHERE r.instance_id = t.instance_id AND r.topic_id = t.id
+                    AND r.kind <> \'list_page\' AND r.state <> \'hidden\' AND r.price_changed_at > COALESCE(s.seen_at, \'1970-01-01\')) AS price_change_count,
                 (SELECT q.id FROM tracking_run q WHERE q.instance_id = t.instance_id AND q.topic_id = t.id ORDER BY q.created_at DESC, q.id DESC LIMIT 1) AS last_run_id
              FROM tracking_topic t LEFT JOIN tracking_topic_seen s ON s.topic_id = t.id AND s.user_id = :u
              WHERE t.instance_id = :i AND t.deleted_at IS NULL ORDER BY t.created_at DESC, t.id DESC',
@@ -109,6 +111,11 @@ final class TrackingStore
         $this->db->executeStatement("UPDATE tracking_topic SET next_run_at = NULL, paused_reason = 'author_deactivated' WHERE created_by = ?", [$userId]);
     }
 
+    public function forgetAnnotator(string $userId): void
+    {
+        $this->db->executeStatement('UPDATE tracking_result SET annotated_by = NULL WHERE annotated_by = ?', [$userId]);
+    }
+
     /** @return list<array{id: string, instance_id: string, schedule: string, next_run_at: string}> all instances: scheduler only */
     public function dueTopics(): array
     {
@@ -125,6 +132,15 @@ final class TrackingStore
     public function claimSchedule(string $instanceId, string $id, string $expected, string $next): bool
     {
         return $this->db->executeStatement('UPDATE tracking_topic SET next_run_at = ? WHERE instance_id = ? AND id = ? AND next_run_at = ?', [$next, $instanceId, $id, $expected]) === 1;
+    }
+
+    /** SR-ZB25: only the time this scheduler has just set; never a pause, a deletion or a change made meanwhile. */
+    public function retrySchedule(string $instanceId, string $id, string $claimed, string $retryAt): void
+    {
+        $this->db->executeStatement(
+            'UPDATE tracking_topic SET next_run_at = ? WHERE instance_id = ? AND id = ? AND next_run_at = ? AND deleted_at IS NULL AND paused_reason IS NULL',
+            [$retryAt, $instanceId, $id, $claimed],
+        );
     }
 
     public function topicFinished(string $instanceId, string $id, bool $ok, ?string $pauseReason): void
@@ -194,6 +210,18 @@ final class TrackingStore
         return $this->db->fetchAssociative('SELECT * FROM tracking_run WHERE instance_id = ? AND id = ?', [$instanceId, $id]) ?: null;
     }
 
+    /** @return array{items: list<array<string, mixed>>, total: int} newest first */
+    public function runs(string $instanceId, string $topicId, int $limit, int $offset): array
+    {
+        return [
+            'items' => $this->db->fetchAllAssociative(
+                'SELECT * FROM tracking_run WHERE instance_id = ? AND topic_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . $limit . ' OFFSET ' . $offset,
+                [$instanceId, $topicId],
+            ),
+            'total' => (int) $this->db->fetchOne('SELECT COUNT(*) FROM tracking_run WHERE instance_id = ? AND topic_id = ?', [$instanceId, $topicId]),
+        ];
+    }
+
     /** @param array<string, mixed> $values */
     public function finishRun(string $instanceId, string $id, array $values): void
     {
@@ -208,7 +236,7 @@ final class TrackingStore
 
     public function cancelRunsOfInstance(string $instanceId): void
     {
-        foreach (['tracking_result', 'tracking_run', 'tracking_topic_seen', 'tracking_topic', 'tracking_budget', 'tracking_provider_state', 'tracking_settings'] as $table) {
+        foreach (['tracking_price_point', 'tracking_result', 'tracking_run', 'tracking_topic_seen', 'tracking_topic', 'tracking_budget', 'tracking_provider_state', 'tracking_settings'] as $table) {
             $this->db->delete($table, ['instance_id' => $instanceId]);
         }
     }
@@ -332,22 +360,97 @@ final class TrackingStore
     public function saveResults(string $instanceId, string $topicId, string $runId, string $provider, array $items): int
     {
         $new = 0;
-        $now = self::now();
         foreach ($items as $item) {
-            // 1 = inserted, 2 = updated (MySQL); a price that is now unknown does not erase a known one.
-            $affected = $this->db->executeStatement(
-                'INSERT INTO tracking_result (id, instance_id, topic_id, url, url_hash, domain, title, kind, price, currency, area_m2, rooms, location, published_at, provider, state, first_seen_at, last_seen_at, first_run_id)
-                 VALUES (:id, :i, :t, :url, :urlHash, :domain, :title, :kind, :price, :currency, :areaM2, :rooms, :location, :publishedAt, :provider, \'active\', :now, :now, :run)
-                 ON DUPLICATE KEY UPDATE last_seen_at = VALUES(last_seen_at), price = COALESCE(VALUES(price), price), currency = COALESCE(VALUES(currency), currency),
-                    area_m2 = COALESCE(VALUES(area_m2), area_m2), rooms = COALESCE(VALUES(rooms), rooms)',
-                $item + ['id' => Uuid::v7()->toRfc4122(), 'i' => $instanceId, 't' => $topicId, 'provider' => $provider, 'now' => $now, 'run' => $runId],
-            );
-            if ($affected === 1) {
+            if ($this->transactional(fn (): bool => $this->saveResult($instanceId, $topicId, $runId, $provider, $item))) {
                 ++$new;
             }
         }
 
         return $new;
+    }
+
+    /**
+     * Never touches the status, the note or their version (SR-ZB08).
+     *
+     * @param array<string, mixed> $item
+     *
+     * @return bool whether it is a new one
+     */
+    private function saveResult(string $instanceId, string $topicId, string $runId, string $provider, array $item): bool
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $now = self::now();
+        $this->db->executeStatement(
+            'INSERT INTO tracking_result (id, instance_id, topic_id, url, url_hash, domain, title, kind, price, currency, area_m2, rooms, location, published_at, provider, state, first_seen_at, last_seen_at, first_run_id)
+             VALUES (:id, :i, :t, :url, :urlHash, :domain, :title, :kind, :price, :currency, :areaM2, :rooms, :location, :publishedAt, :provider, \'active\', :now, :now, :run)
+             ON DUPLICATE KEY UPDATE id = id',
+            $item + ['id' => $id, 'i' => $instanceId, 't' => $topicId, 'provider' => $provider, 'now' => $now, 'run' => $runId],
+        );
+        // SR-ZB19. The row exists now, so this locks one record and no gap (two topics cannot block each other).
+        $row = $this->db->fetchAssociative(
+            'SELECT id, state, price, currency, last_seen_at FROM tracking_result WHERE instance_id = ? AND topic_id = ? AND url_hash = ? FOR UPDATE',
+            [$instanceId, $topicId, $item['urlHash']],
+        );
+        if ($row === false || $row['id'] === $id) {
+            return $row !== false;
+        }
+        $key = ['instance_id' => $instanceId, 'id' => $row['id']];
+        // A hidden one stays as it was left: only its hash matters, so that it does not come back (SR-ZB20).
+        if ($row['state'] === 'hidden') {
+            $this->db->update('tracking_result', ['last_seen_at' => $now], $key);
+
+            return false;
+        }
+
+        // A value that is now unknown does not erase a known one.
+        $values = ['last_seen_at' => $now] + array_filter(['area_m2' => $item['areaM2'], 'rooms' => $item['rooms']], static fn (mixed $v): bool => $v !== null);
+        if ($item['price'] !== null) {
+            $old = $row['price'] === null ? null : (float) $row['price'];
+            if ($old === null || $row['currency'] !== $item['currency']) {
+                $values += ['price' => $item['price'], 'currency' => $item['currency'], 'previous_price' => null, 'price_changed_at' => null];
+            } elseif (abs($old - $item['price']) >= 1) {
+                $values += ['price' => $item['price'], 'previous_price' => $old, 'price_changed_at' => $now];
+                $points = [[$old, (string) $row['last_seen_at']], [(float) $item['price'], $now]];
+                $this->addPricePoints($instanceId, $topicId, (string) $row['id'], $provider, (string) $row['currency'], $points);
+            }
+        }
+        $this->db->update('tracking_result', $values, $key);
+
+        return false;
+    }
+
+    /**
+     * Stores the new price, and the old one when it is not the latest point yet. Keeps the newest 50 (SR-ZB21): a page
+     * may show another price at every check.
+     *
+     * @param array{array{float, string}, array{float, string}} $points old and new price with their times
+     */
+    private function addPricePoints(string $instanceId, string $topicId, string $resultId, string $provider, string $currency, array $points): void
+    {
+        $latest = $this->pricePoints($instanceId, $resultId)[0] ?? null;
+        if ($latest !== null && $latest['currency'] === $currency && (float) $latest['price'] === $points[0][0]) {
+            array_shift($points);
+        }
+        foreach ($points as [$price, $seenAt]) {
+            $this->db->insert('tracking_price_point', [
+                'id' => Uuid::v7()->toRfc4122(), 'instance_id' => $instanceId, 'topic_id' => $topicId, 'result_id' => $resultId,
+                'price' => $price, 'currency' => $currency, 'provider' => $provider, 'seen_at' => $seenAt,
+            ]);
+        }
+        $this->db->executeStatement(
+            'DELETE FROM tracking_price_point WHERE instance_id = :i AND result_id = :r AND id NOT IN (SELECT id FROM
+                (SELECT id FROM tracking_price_point WHERE instance_id = :i AND result_id = :r ORDER BY seen_at DESC, id DESC LIMIT ' . TrackingConfig::MAX_PRICE_POINTS . ') newest)',
+            ['i' => $instanceId, 'r' => $resultId],
+        );
+    }
+
+    /** @return list<array<string, mixed>> newest first */
+    public function pricePoints(string $instanceId, string $resultId): array
+    {
+        return $this->db->fetchAllAssociative(
+            'SELECT price, currency, provider, seen_at FROM tracking_price_point WHERE instance_id = ? AND result_id = ? ORDER BY seen_at DESC, id DESC LIMIT ' . TrackingConfig::MAX_PRICE_POINTS,
+            [$instanceId, $resultId],
+        );
     }
 
     /** @return array{items: list<array<string, mixed>>, total: int} */
@@ -402,7 +505,31 @@ final class TrackingStore
 
     public function setResultState(string $instanceId, string $id, string $state): void
     {
-        $this->db->executeStatement('UPDATE tracking_result SET state = ? WHERE instance_id = ? AND id = ?', [$state, $instanceId, $id]);
+        $this->db->executeStatement(
+            "UPDATE tracking_result SET state = :state, hidden_at = IF(:state = 'hidden', COALESCE(hidden_at, :now), NULL) WHERE instance_id = :i AND id = :id",
+            ['state' => $state, 'now' => self::now(), 'i' => $instanceId, 'id' => $id],
+        );
+    }
+
+    /**
+     * SR-ZB05: one conditional UPDATE, false when somebody else was faster. A hidden result is never brought back by it
+     * (SR-ZB07). MySQL evaluates SET from left to right: the later columns see the new status and note.
+     *
+     * @param array{status?: string|null, note?: string|null} $values
+     *
+     * @phpstan-impure
+     */
+    public function annotate(string $instanceId, string $id, int $version, array $values, string $userId): bool
+    {
+        $set = implode('', array_map(static fn (string $column): string => $column . ' = :' . $column . ', ', array_keys($values)));
+
+        return $this->db->executeStatement(
+            'UPDATE tracking_result SET ' . $set . "state = IF(status IS NULL AND note IS NULL, state, 'saved'),
+                annotated_by = IF(status IS NULL AND note IS NULL, NULL, :user), annotated_at = IF(status IS NULL AND note IS NULL, NULL, :now),
+                annotation_version = annotation_version + 1
+             WHERE instance_id = :i AND id = :id AND annotation_version = :v AND state <> 'hidden'",
+            $values + ['user' => $userId, 'now' => self::now(), 'i' => $instanceId, 'id' => $id, 'v' => $version],
+        ) === 1;
     }
 
     public function markSeen(string $instanceId, string $topicId, string $userId, string $upTo): void
@@ -418,19 +545,26 @@ final class TrackingStore
     public function purge(): int
     {
         $old = self::now('-90 days');
-        $count = (int) $this->db->executeStatement("DELETE FROM tracking_result WHERE state = 'active' AND last_seen_at < ?", [$old]);
+        $count = (int) $this->db->executeStatement("DELETE FROM tracking_result WHERE state = 'active' AND status IS NULL AND note IS NULL AND last_seen_at < ?", [$old]);
+        // SR-ZB31: by the time of hiding, not of the note or the last find, so that "Restore" gives everything back for
+        // 90 days, and a result found every week does not keep its note for ever.
+        $expired = "state = 'hidden' AND COALESCE(hidden_at, last_seen_at) < ?";
         // Hidden ones stay as a hash only, so they do not come back.
-        $this->db->executeStatement("UPDATE tracking_result SET url = '', domain = '', title = '', location = NULL, price = NULL, area_m2 = NULL, rooms = NULL WHERE state = 'hidden' AND last_seen_at < ?", [$old]);
+        $this->db->executeStatement("UPDATE tracking_result SET url = '', domain = '', title = '', location = NULL, price = NULL, area_m2 = NULL, rooms = NULL WHERE last_seen_at < ? AND " . $expired, [$old, $old]);
+        $this->db->executeStatement('DELETE FROM tracking_price_point WHERE result_id IN (SELECT id FROM tracking_result WHERE ' . $expired . ')', [$old]);
+        $this->db->executeStatement('UPDATE tracking_result SET status = NULL, note = NULL, annotated_by = NULL, annotated_at = NULL, previous_price = NULL, price_changed_at = NULL WHERE ' . $expired, [$old]);
         $this->db->executeStatement('UPDATE tracking_run SET suggestions_html = NULL WHERE created_at < ?', [self::now('-30 days')]);
         $count += (int) $this->db->executeStatement('DELETE FROM tracking_run WHERE created_at < ?', [self::now('-12 months')]);
 
         /** @var list<string> $trashed */
         $trashed = $this->db->fetchFirstColumn('SELECT id FROM tracking_topic WHERE deleted_at < ?', [self::now('-30 days')]);
         if ($trashed !== []) {
-            foreach (['tracking_result' => 'topic_id', 'tracking_topic_seen' => 'topic_id', 'tracking_topic' => 'id'] as $table => $column) {
+            foreach (['tracking_price_point' => 'topic_id', 'tracking_result' => 'topic_id', 'tracking_topic_seen' => 'topic_id', 'tracking_topic' => 'id'] as $table => $column) {
                 $count += (int) $this->db->executeStatement('DELETE FROM ' . $table . ' WHERE ' . $column . ' IN (?)', [$trashed], [ArrayParameterType::STRING]);
             }
         }
+        // SR-ZB29: history of the results removed above.
+        $count += (int) $this->db->executeStatement('DELETE p FROM tracking_price_point p LEFT JOIN tracking_result r ON r.id = p.result_id AND r.instance_id = p.instance_id WHERE r.id IS NULL');
 
         return $count;
     }

@@ -5,6 +5,9 @@
 # Runs automatically on a fresh volume (/docker-entrypoint-initdb.d/20-service-users.sh) and on an
 # existing volume through backend/helper-scripts/mysql-service-users.sh.
 # Needs MYSQL_ROOT_PASSWORD and <SERVICE>_DB_PASSWORD in the mysql container environment.
+# The MySQL entrypoint sources this file when it is not executable. The subshell keeps our strict mode
+# out of the entrypoint, which reads unset variables and would abort the first start.
+(
 set -euo pipefail
 
 # service user : database : password variable
@@ -43,3 +46,4 @@ SQL+="FLUSH PRIVILEGES;"
 
 MYSQL_PWD="${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}" mysql --protocol=socket -uroot -e "$SQL"
 echo "[service-users] users ready: auth_svc dashboard_svc events_svc notification_svc translation_svc"
+)

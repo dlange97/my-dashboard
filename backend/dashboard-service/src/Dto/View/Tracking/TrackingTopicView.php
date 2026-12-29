@@ -7,7 +7,7 @@ namespace App\Dto\View\Tracking;
 use OpenApi\Attributes as OA;
 
 /** A tracked topic (OpenAPI only). */
-#[OA\Schema(required: ['id', 'type', 'name', 'filters', 'schedule', 'pausedReason', 'nextRunAt', 'lastRunAt', 'version', 'newCount', 'lastRun'])]
+#[OA\Schema(required: ['id', 'type', 'name', 'filters', 'schedule', 'pausedReason', 'nextRunAt', 'lastRunAt', 'version', 'newCount', 'priceChangeCount', 'lastRun'])]
 final class TrackingTopicView
 {
     public string $id;
@@ -26,5 +26,7 @@ final class TrackingTopicView
     public ?string $lastRunAt;
     public int $version;
     public int $newCount;
+    #[OA\Property(description: 'Results whose price changed since the current user last saw the topic.')]
+    public int $priceChangeCount;
     public ?TrackingRunView $lastRun;
 }

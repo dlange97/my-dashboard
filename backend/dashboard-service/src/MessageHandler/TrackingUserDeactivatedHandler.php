@@ -19,5 +19,7 @@ final readonly class TrackingUserDeactivatedHandler
     public function __invoke(UserDeactivated $message): void
     {
         $this->store->pauseTopicsOfUser($message->userId);
+        // SR-ZB33: the note stays as content of the household, without its author.
+        $this->store->forgetAnnotator($message->userId);
     }
 }

@@ -3,6 +3,9 @@
 # (konto administracyjne/deweloperskie, np. dla klienta GUI). Serwisy łączą się WŁASNYMI użytkownikami
 # z dostępem tylko do swojej bazy: tworzy ich 20-service-users.sh (docker/mysql/service-users.sh).
 # Uruchamiany automatycznie przez obraz mysql przy pierwszym starcie (pusty wolumen).
+# The MySQL entrypoint sources this file when it is not executable. The subshell keeps our strict mode
+# out of the entrypoint, which reads unset variables and would abort the first start.
+(
 set -euo pipefail
 
 DATABASES="auth dashboard events notifications translations"
@@ -18,3 +21,4 @@ SQL+="FLUSH PRIVILEGES;"
 
 mysql --protocol=socket -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "$SQL"
 echo "[init] Databases created: $DATABASES (+ _test)"
+)

@@ -70,4 +70,30 @@ class TrackingResult
 
     #[ORM\Column(type: 'string', length: 36)]
     public string $firstRunId;
+
+    /** Price before the last change, in the same currency. */
+    #[ORM\Column(type: 'float', nullable: true)]
+    public ?float $previousPrice = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    public ?\DateTimeImmutable $priceChangedAt = null;
+
+    #[ORM\Column(type: 'string', length: 12, nullable: true)]
+    public ?string $status = null;
+
+    #[ORM\Column(type: 'string', length: 1000, nullable: true)]
+    public ?string $note = null;
+
+    #[ORM\Column(type: 'string', length: 64, nullable: true)]
+    public ?string $annotatedBy = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    public ?\DateTimeImmutable $annotatedAt = null;
+
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
+    public int $annotationVersion;
+
+    /** Since when it is hidden; its note and prices are kept for 90 days from then. */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    public ?\DateTimeImmutable $hiddenAt = null;
 }
