@@ -29,7 +29,7 @@ RUN APP_VERSION="$APP_VERSION" APP_PWA_KILL_SWITCH="$APP_PWA_KILL_SWITCH" npm ru
  && node docker/csp-hash.mjs dist/index.html > /tmp/csp.conf
 
 # ─── prod ──────────────────────────────────────────────────────
-FROM nginxinc/nginx-unprivileged:1.30-alpine AS prod
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS prod
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /tmp/csp.conf /etc/nginx/snippets/csp.conf
 COPY --from=build /app/dist /usr/share/nginx/html
