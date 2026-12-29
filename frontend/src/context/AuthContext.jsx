@@ -77,6 +77,9 @@ function noteOfflineSession(body) {
   }
 }
 
+/** The dashboard may take its layout from the profile of the cold start only this long after it was read. */
+const FRESH_PROFILE_MS = 10_000;
+
 /** Non-sensitive profile snapshot persisted in localStorage. */
 function toStoredUser(profile, instanceId) {
   return {
@@ -459,6 +462,14 @@ export function AuthProvider({ children }) {
   // On cold start: call /auth/me to verify the httpOnly cookie is still valid
   // and refresh the user's permissions from the server.
   const hasHydrated = useRef(false);
+  // The profile the cold start has just read: the first screen need not ask /auth/me again a moment later.
+  const freshProfile = useRef(null); // { profile, readAt }
+  const takeFreshProfile = useCallback((current) => {
+    const fresh = freshProfile.current;
+    freshProfile.current = null; // once: every later visit reads the server
+    // the very same object: not after a sign-out, another sign-in or an instance switch
+    return fresh !== null && fresh.profile === current && Date.now() - fresh.readAt < FRESH_PROFILE_MS;
+  }, []);
   useEffect(() => {
     if (hasHydrated.current) return;
     hasHydrated.current = true;
@@ -490,6 +501,7 @@ export function AuthProvider({ children }) {
         if (epoch !== sessionEpochRef.current) return; // S04
         persistUser(updated);
         setUser(updated);
+        freshProfile.current = { profile: updated, readAt: Date.now() };
 
         // If instanceId is still missing, auto-discover it before marking the
         // app as ready, so that a page refresh never results in API requests
@@ -534,6 +546,7 @@ export function AuthProvider({ children }) {
       clearSessionNotice,
       refreshProfile,
       adoptStoredProfile,
+      takeFreshProfile,
       hasPermission: (permission) => hasPermission(user, permission),
       hasAnyPermission: (permissions) => hasAnyPermission(user, permissions),
     }),
@@ -548,6 +561,7 @@ export function AuthProvider({ children }) {
       clearSessionNotice,
       refreshProfile,
       adoptStoredProfile,
+      takeFreshProfile,
     ],
   );
 

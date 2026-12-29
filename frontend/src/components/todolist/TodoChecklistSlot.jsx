@@ -170,7 +170,7 @@ function LinkedRun({ todo, canManage, onDetach, onLink }) {
   if (!run || run.deletedAt) {
     return (
       <div className="todo-links__head">
-        <p className="todo-links__meta">{t("todo.links.checklistLoading", "The checklist is not on this device yet.")}</p>
+        <p className="todo-links__meta">{checklists.firstLoad ? t("checklists.loading.download", "Downloading checklists to this device…") : t("todo.links.checklistLoading", "The checklist is not on this device yet.")}</p>
         {detachButton}
       </div>
     );

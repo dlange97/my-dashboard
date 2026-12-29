@@ -29,14 +29,14 @@ function greetingKey(hour) {
 }
 
 export default function DashboardPage() {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, takeFreshProfile } = useAuth();
   const { t, locale } = useTranslation();
   const toast = useToast();
   const [customizing, setCustomizing] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [dragged, setDragged] = useState(null);
   const gridRef = useRef(null);
-  const { layout, move, moveTo, setSize, setHidden, replace } = useDashboardLayout(user, TILES);
+  const { layout, move, moveTo, setSize, setHidden, replace } = useDashboardLayout(user, TILES, takeFreshProfile);
   const instances = useMyInstancesQuery();
   const instanceName = (Array.isArray(instances.data) ? instances.data : []).find(
     (instance) => instance.id === user?.instanceId,

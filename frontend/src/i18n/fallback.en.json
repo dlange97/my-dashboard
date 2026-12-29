@@ -806,6 +806,8 @@
   "checklists.state.skipped": "Skipped",
   "checklists.run.allDone.announce": "All required items done. You can finish.",
   "checklists.loading.download": "Downloading checklists to this device…",
+  "checklists.loadFailed.title": "Your checklists could not be loaded",
+  "checklists.loadFailed.body": "They are safe on the server. Try again in a moment.",
   "checklists.notFound.run": "Not found. It may have been deleted or you no longer have access.",
   "checklists.template.back": "Checklists",
   "sync.queueLimit": "You've reached 5,000 unsaved changes on this device. Connect to save them. Browsing still works.",

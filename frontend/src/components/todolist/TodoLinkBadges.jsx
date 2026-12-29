@@ -1,7 +1,8 @@
 import React from "react";
 import { useShoppingListsQuery } from "../../api/queries";
-import { useOptionalChecklists } from "../../checklists/ChecklistsContext";
+import { useChecklistsPolling, useOptionalChecklists } from "../../checklists/ChecklistsContext";
 import { progress, runItemsOf } from "../../checklists/model";
+import { countsOf, useRunsInProgressQuery } from "../../checklists/useRunsInProgress";
 import { useTranslation } from "../../context/TranslationContext";
 import { progressOf } from "../../hooks/useShopping";
 import { asList } from "../../api/lists";
@@ -38,9 +39,18 @@ function ShoppingCount({ id }) {
   return `${bought}/${total}`;
 }
 
+/** From the local copy when there is one (kept fresh by the cheap incremental sync), otherwise over REST. */
 function RunCount({ id }) {
   const checklists = useOptionalChecklists();
-  if (!checklists?.state.run.has(id)) return null;
-  const { done, total } = progress(runItemsOf(checklists.state, id));
+  const local = Boolean(checklists?.downloaded);
+  useChecklistsPolling(local);
+  const query = useRunsInProgressQuery(Boolean(checklists?.ready && !local));
+  if (checklists?.state.run.has(id)) {
+    const { done, total } = progress(runItemsOf(checklists.state, id));
+    return `${done}/${total}`;
+  }
+  const run = local ? null : query.data?.items?.find((entry) => entry.id === id);
+  if (!run) return null;
+  const { done, total } = countsOf(run);
   return `${done}/${total}`;
 }

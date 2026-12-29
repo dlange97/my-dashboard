@@ -53,16 +53,16 @@ final class ChecklistService
             [ParameterType::STRING, ParameterType::STRING, ParameterType::INTEGER, ParameterType::INTEGER],
         );
 
-        return $page->envelope(array_map(fn(array $row): array => $this->records->template($instanceId, $row, $userId), $rows), $total);
+        return $page->envelope($this->records->templates($instanceId, $rows, $userId), $total);
     }
 
     /**
-     * @param array<string, mixed> $row
-     * @return array<string, mixed>
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
      */
-    public function templateSummary(string $instanceId, array $row, string $userId): array
+    public function templateSummaries(string $instanceId, array $rows, string $userId): array
     {
-        return $this->records->template($instanceId, $row, $userId);
+        return $this->records->templates($instanceId, $rows, $userId);
     }
 
     /** @return array<string, mixed> template with sections and items */

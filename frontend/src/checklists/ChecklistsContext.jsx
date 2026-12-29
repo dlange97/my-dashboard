@@ -4,6 +4,9 @@
 // - The view = server records of the active scope + its queue replayed on top (model.buildState).
 // - Results: conflicts and rejections become "needs attention" entries (UX 2.3), kept per scope in the
 //   store's meta (local only, never queued, max 30 days); access_revoked opens AccessLostDialog (UX 2.4).
+// - The feed is pulled only for a screen that shows checklists (useChecklistsPolling). A device without consent keeps no
+//   cursor, so a pull on every page load would use up the hourly limit of full downloads. A queue left on the device
+//   (any instance) is still sent from every screen.
 // - Polling every 60 s only while a checklist screen is open and the tab is visible (C0 4.2 point 6).
 // Errors of the whole request (401/403/426/429/5xx) are mapped by syncTransport.js and handled by sync-core.
 //
@@ -35,7 +38,7 @@ const entityTypeOf = (opType) => String(opType).split(".")[0];
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const keyOf = (scope) => (scope ? `${scope.userId}\u0000${scope.instanceId}` : null);
 const sameScope = (a, b) => Boolean(a && b && a.userId === b.userId && a.instanceId === b.instanceId);
-const EMPTY_DATA = Object.freeze({ key: null, records: [], ops: [], loaded: false });
+const EMPTY_DATA = Object.freeze({ key: null, records: [], ops: [], loaded: false, downloaded: false });
 
 /** The user's own unsent value of an op, for "Your version: …" (UX 2.3). */
 function mineOf(op) {
@@ -163,8 +166,9 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
     if (!sync || !engine || !scope) return;
     const forKey = keyOf(engine.scope);
     try {
+      const downloaded = engine.status.lastSyncAt !== null; // read before the records: never "downloaded" without them
       const records = await sync.storage.listRecords(engine.scope);
-      setData({ key: forKey, records, ops: engine.queue.all(), loaded: true });
+      setData({ key: forKey, records, ops: engine.queue.all(), loaded: true, downloaded });
     } catch {
       setData((current) => (current.key === forKey ? { ...current, loaded: true } : current)); // closed store (wipe in progress)
     }
@@ -197,10 +201,13 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
         unsubscribe = created.subscribe(setStatus);
         setStatus(created.status);
         setEngine(created);
-        sync.registry.syncAll(scope).catch(() => {}); // C0 4.4: every instance with a queue, the active one too
+        sync.registry.syncAll(null).catch(() => {}); // C0 4.4: only instances with a queue, the active one too
+        // P-01: a kept copy (trusted device) is refreshed at once on any screen, so data whose sharing was revoked goes.
+        // Incremental (it has a cursor): not a full download.
+        if (created.status.lastSyncAt !== null) created.sync().catch(() => {});
       })
       .catch(() => {
-        if (!cancelled) setData({ key: keyOf(scope), records: [], ops: [], loaded: true });
+        if (!cancelled) setData({ key: keyOf(scope), records: [], ops: [], loaded: true, downloaded: false });
       });
     return () => {
       cancelled = true;
@@ -330,6 +337,17 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
     [engine, scope, refresh],
   );
 
+  /** One sync per screen visit, however many widgets of that screen (or StrictMode) ask for it. */
+  const visitRef = useRef(null);
+  const syncOnVisit = useCallback(() => {
+    if (!engine || visitRef.current === engine) return;
+    visitRef.current = engine;
+    queueMicrotask(() => {
+      visitRef.current = null;
+      engine.sync().catch(() => {});
+    });
+  }, [engine]);
+
   const startPolling = useCallback(() => {
     setPollers((n) => n + 1);
     return () => setPollers((n) => n - 1);
@@ -348,6 +366,12 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
       enabled,
       scope,
       ready: Boolean(engine) && data.loaded,
+      /** The local copy holds a completed download (now or, on a trusted device, earlier). */
+      downloaded: Boolean(engine) && data.downloaded,
+      /** The first download is still on its way: "nothing here" would not be true yet. */
+      firstLoad: Boolean(engine) && data.loaded && !data.downloaded && data.records.length === 0 && data.ops.length === 0 && (status?.state === "idle" || status?.state === "syncing"),
+      /** P-03: nothing was ever downloaded and the sync waits (429, offline, error): an empty view says nothing. */
+      loadFailed: Boolean(engine) && data.loaded && !data.downloaded && data.records.length === 0 && data.ops.length === 0 && (status?.state === "retrying" || status?.state === "paused"),
       state,
       ops: data.ops,
       status,
@@ -370,10 +394,11 @@ export function ChecklistsProvider({ children, factory = createChecklistSync, of
       isQueued: (op) => Boolean(op && engine && sameScope(engine.scope, scope) && engine.queue.all().some((entry) => entry.opId === op.opId)),
       flush: (onProgress) => (sync ? sync.registry.flush(onProgress) : Promise.resolve({ sent: 0, total: 0, failed: 0 })),
       startPolling,
+      syncOnVisit,
       readDraft,
       writeDraft,
     }),
-    [enabled, scope, engine, data, state, status, attention, accessLost, moduleLost, hasPermission, enqueue, takeBack, dismissAttention, startPolling, sync, readDraft, writeDraft],
+    [enabled, scope, engine, data, state, status, attention, accessLost, moduleLost, hasPermission, enqueue, takeBack, dismissAttention, startPolling, syncOnVisit, sync, readDraft, writeDraft],
   );
 
   return <ChecklistsContext.Provider value={value}>{children}</ChecklistsContext.Provider>;
@@ -391,17 +416,17 @@ export function useOptionalChecklists() {
 }
 
 /** A checklist screen is open: sync now, then every 60 s while visible. */
-export function useChecklistsPolling() {
+export function useChecklistsPolling(active = true) {
   const context = useOptionalChecklists();
-  const start = context?.startPolling;
-  const syncNow = context?.syncNow;
-  const ready = Boolean(context?.ready);
+  const start = active ? context?.startPolling : undefined;
+  const syncOnVisit = context?.syncOnVisit;
+  const ready = active && Boolean(context?.ready);
   useEffect(() => {
     if (!start) return undefined;
     return start();
   }, [start]);
   useEffect(() => {
-    if (ready) syncNow?.().catch(() => {});
+    if (ready) syncOnVisit?.();
     // once per screen visit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);

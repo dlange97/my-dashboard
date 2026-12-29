@@ -199,4 +199,101 @@ final class ChecklistRestTest extends ChecklistTestCase
             self::assertNull($preflight($origin)->headers->get('Access-Control-Allow-Origin'), $origin);
         }
     }
+
+    public function testTemplateListsUseAConstantNumberOfQueries(): void
+    {
+        $this->client->disableReboot();
+        $token = $this->token();
+        AuthServiceFake::user('user-b', [self::INSTANCE_A], true, 'Bea Nowak');
+        $add = function (int $n): void {
+            for ($i = 0; $i < $n; ++$i) {
+                $live = $this->createTemplate(title: 'Live');
+                $this->startRun($live);
+                self::assertSame(200, $this->share($live['template'], 'user-b')->getStatusCode());
+                $trashed = $this->createTemplate(title: 'Trashed');
+                $this->startRun($trashed);
+                $this->trashTemplate($trashed['template']);
+            }
+        };
+        $uris = ['/dashboard/checklists/templates', '/dashboard/checklists/templates?page=1', '/dashboard/checklists/templates?trash=1'];
+
+        $add(1);
+        $this->api('GET', $uris[0], $token); // warm-up
+        $few = array_map(fn(string $uri): int => $this->selects($uri, $token, 1), $uris);
+        $add(5);
+        $many = array_map(fn(string $uri): int => $this->selects($uri, $token, 6), $uris);
+
+        self::assertSame($few, $many);
+        self::assertLessThanOrEqual(12, max($many));
+    }
+
+    public function testBatchedSummariesEqualTheDetailAndKeepTheirOwnData(): void
+    {
+        AuthServiceFake::user('user-b', [self::INSTANCE_A], true, 'Bea Nowak');
+        AuthServiceFake::user('user-c', [self::INSTANCE_A], true, 'Cid Lis');
+        $token = $this->token();
+
+        $busy = $this->createTemplate(items: 3, title: 'Busy');
+        $this->share($busy['template'], 'user-b');
+        $this->share($busy['template'], 'user-c');
+        $this->unshare($busy['template'], 'user-c');
+        $older = $this->startRun($busy);
+        $latest = $this->startRun($busy, 'user-b');
+        $deleted = $this->startRun($busy);
+        $this->db()->executeStatement('UPDATE checklist_run SET started_at = ? WHERE id = ?', ['2026-12-20 10:00:00', $older['run']]);
+        $this->db()->executeStatement('UPDATE checklist_run SET started_at = ? WHERE id = ?', ['2026-12-21 10:00:00', $latest['run']]);
+        $this->db()->executeStatement('UPDATE checklist_run SET deleted_at = ? WHERE id = ?', ['2026-12-22 10:00:00', $deleted['run']]);
+        $quiet = $this->createTemplate(items: 1, title: 'Quiet');
+        $foreign = $this->createTemplate(owner: 'user-c', title: 'Foreign');
+        $this->createTemplate(instance: self::INSTANCE_B, title: 'Other instance');
+        $gone = $this->createTemplate(title: 'Gone');
+        $this->trashTemplate($gone['template']);
+
+        $list = array_column($this->json($this->api('GET', '/dashboard/checklists/templates', $token)), null, 'id');
+        $ids = array_keys($list);
+        sort($ids);
+        $expected = [$busy['template'], $quiet['template']];
+        sort($expected);
+        self::assertSame($expected, $ids, 'no other owner, instance or trash');
+        self::assertArrayNotHasKey($foreign['template'], $list);
+
+        foreach ($list as $id => $summary) {
+            $detail = $this->json($this->api('GET', '/dashboard/checklists/templates/' . $id, $token));
+            unset($detail['sections'], $detail['items']);
+            self::assertSame($detail, $summary);
+        }
+        $summary = $list[$busy['template']];
+        self::assertSame([3, 1, 2, 1], [$summary['itemCount'], $summary['sectionCount'], $summary['activeRunCount'], $summary['shareCount']]);
+        self::assertSame($latest['run'], $summary['lastRun']['id']);
+        self::assertSame(['user-b'], $summary['sharedWithUserIds']);
+        self::assertSame(['user-a', 'user-b'], array_column($summary['participants'], 'userId'));
+        self::assertSame([1, 0, 0, null], [$list[$quiet['template']]['itemCount'], $list[$quiet['template']]['activeRunCount'], $list[$quiet['template']]['shareCount'], $list[$quiet['template']]['lastRun']]);
+
+        $recipient = $this->json($this->api('GET', '/dashboard/checklists/templates', $this->token('user-b')));
+        self::assertSame([$busy['template']], array_column($recipient, 'id'));
+        self::assertNull($recipient[0]['sharedWithUserIds'], 'only the owner sees the share list');
+
+        $trash = $this->json($this->api('GET', '/dashboard/checklists/templates?trash=1', $token));
+        self::assertSame([$gone['template']], array_column($trash['items'], 'id'));
+        self::assertSame([], $this->json($this->api('GET', '/dashboard/checklists/templates?trash=1', $this->token('user-b')))['items']);
+    }
+
+    private function trashTemplate(string $templateId): void
+    {
+        $this->db()->executeStatement('UPDATE checklist_template SET deleted_at = ?, deleted_by_user_id = owner_user_id WHERE id = ?', ['2026-12-25 10:00:00', $templateId]);
+    }
+
+    private function selects(string $uri, string $token, int $expectedItems): int
+    {
+        $db = $this->db();
+        $counter = static fn(): int => (int) ($db->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'] ?? 0);
+        $before = $counter();
+        $response = $this->api('GET', $uri, $token);
+        $selects = $counter() - $before;
+        $body = $this->json($response);
+        self::assertCount($expectedItems, $body['items'] ?? $body);
+        self::assertGreaterThan(0, $selects, 'the request uses the counted connection');
+
+        return $selects;
+    }
 }

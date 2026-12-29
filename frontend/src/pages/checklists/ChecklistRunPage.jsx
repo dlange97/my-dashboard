@@ -20,10 +20,10 @@ import "../../styles/checklists.css";
 export default function ChecklistRunPage() {
   useChecklistsPolling();
   const { runId } = useParams();
-  const { state, ready, moduleLost } = useChecklists();
+  const { state, ready, firstLoad, moduleLost } = useChecklists();
   const { t } = useTranslation();
 
-  if (!ready) return <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />;
+  if (!ready || firstLoad) return <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />;
   const run = state.run.get(runId);
   if (!run || run.deletedAt) {
     if (moduleLost) return <NoAccess />;

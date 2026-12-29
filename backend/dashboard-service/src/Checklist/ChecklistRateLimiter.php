@@ -10,7 +10,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 /**
  * SR-C15/SR-C16: limits independent of the client IP. Per (user, instance): sync 60 requests/min, changes 120/min,
- * share 30/h per owner, full downloads (cursor null) 10/h, catch-up reads (a cursor more than one scan budget behind
+ * share 30/h per owner, full downloads (cursor null) 60/h, catch-up reads (a cursor more than one scan budget behind
  * the head, C-SEC-02) 30 per 10 minutes. Per USER, all instances together (C-SEC-03, N1, N2/N4: a member of several
  * instances gets no extra budget): operations as a token bucket (burst 1000, then 10 per second; a batch of 200 costs
  * 200) and 20000 operations per day. 429 problem+json `rate_limited` with `Retry-After`.

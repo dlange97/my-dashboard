@@ -87,10 +87,10 @@ framework:
       limit: 600
       interval: "1 minute"
 
-    # Full downloads (cursor null).
+    # Full downloads (cursor null). A device without consent keeps no copy, so each load of a checklist screen is one.
     checklist_reset:
       policy: sliding_window
-      limit: 10
+      limit: 60
       interval: "1 hour"
 
     # Brute-force protection for login endpoint
@@ -132,4 +132,4 @@ when@test:
       checklist_changes: { policy: sliding_window, limit: 120, interval: "1 minute", cache_pool: cache.checklist_limiter_test }
       checklist_catch_up: { policy: sliding_window, limit: 30, interval: "10 minutes", cache_pool: cache.checklist_limiter_test }
       checklist_share: { policy: sliding_window, limit: 30, interval: "1 hour", cache_pool: cache.checklist_limiter_test }
-      checklist_reset: { policy: sliding_window, limit: 10, interval: "1 hour", cache_pool: cache.checklist_limiter_test }
+      checklist_reset: { policy: sliding_window, limit: 60, interval: "1 hour", cache_pool: cache.checklist_limiter_test }

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Checklist;
 
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
+
 /**
  * Flat records of the API (REST views, sync results, change feed). Server fields only come from the database;
  * `deviceId` never leaves through records (SR-C19). Summaries answer UX A4 without fetching every run.
  */
 final class ChecklistRecords
 {
+    private const BATCH = 500;
+
     public function __construct(
         private readonly ChecklistStore $store,
         private readonly ParticipantDirectory $participants,
@@ -38,51 +43,127 @@ final class ChecklistRecords
      */
     public function template(string $instanceId, array $row, string $viewerId): array
     {
-        $id = (string) $row['id'];
-        $recipients = $this->store->activeRecipients($instanceId, $id);
-        $lastRun = $this->store->connection()->fetchAssociative(
-            'SELECT id, status, started_at, completed_at FROM checklist_run WHERE instance_id = ? AND template_id = ? AND deleted_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1',
-            [$instanceId, $id],
-        );
-        $actors = $this->store->connection()->fetchFirstColumn(
-            'SELECT started_by_user_id FROM checklist_run WHERE instance_id = ? AND template_id = ?
-             UNION SELECT completed_by_user_id FROM checklist_run WHERE instance_id = ? AND template_id = ? AND completed_by_user_id IS NOT NULL
-             UNION SELECT ri.state_changed_by_user_id FROM checklist_run_item ri JOIN checklist_run r ON r.id = ri.run_id
-                   WHERE ri.instance_id = ? AND r.instance_id = ? AND r.template_id = ? AND ri.state_changed_by_user_id IS NOT NULL
-             UNION SELECT updated_by_user_id FROM checklist_item WHERE instance_id = ? AND template_id = ?',
-            [$instanceId, $id, $instanceId, $id, $instanceId, $instanceId, $id, $instanceId, $id],
-        );
+        return $this->templates($instanceId, [$row], $viewerId)[0];
+    }
 
-        $view = [
-            'id'              => $id,
-            'title'           => (string) $row['title'],
-            'description'     => $row['description'],
-            'ownerUserId'     => (string) $row['owner_user_id'],
-            'version'         => (int) $row['version'],
-            'createdAt'       => ChecklistStore::iso($row['created_at']),
-            'updatedAt'       => ChecklistStore::iso($row['updated_at']),
-            'updatedByUserId' => (string) $row['updated_by_user_id'],
-            'deletedAt'       => ChecklistStore::iso($row['deleted_at']),
-            'deletedByUserId' => $row['deleted_by_user_id'],
-            'itemCount'       => $this->store->count('SELECT COUNT(*) FROM checklist_item WHERE instance_id = ? AND template_id = ?', [$instanceId, $id]),
-            'sectionCount'    => $this->store->count('SELECT COUNT(*) FROM checklist_section WHERE instance_id = ? AND template_id = ?', [$instanceId, $id]),
-            'activeRunCount'  => $this->store->count("SELECT COUNT(*) FROM checklist_run WHERE instance_id = ? AND template_id = ? AND status = 'in_progress' AND deleted_at IS NULL", [$instanceId, $id]),
-            'lastRun'         => $lastRun === false ? null : [
-                'id'          => (string) $lastRun['id'],
-                'status'      => (string) $lastRun['status'],
-                'startedAt'   => ChecklistStore::iso($lastRun['started_at']),
-                'completedAt' => ChecklistStore::iso($lastRun['completed_at']),
-            ],
-            'shareCount'      => count($recipients),
-            // Only the owner manages shares; recipients see the participants, not the share list.
-            'sharedWithUserIds' => $row['owner_user_id'] === $viewerId ? $recipients : null,
-            'participants'    => $this->participants->describe(
+    /**
+     * Summaries of many templates (a list, the trash) with a constant number of queries: the rows were selected and
+     * access-checked by the caller, everything here is looked up only for them, within the instance.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public function templates(string $instanceId, array $rows, string $viewerId): array
+    {
+        $views = [];
+        foreach (array_chunk($rows, self::BATCH) as $chunk) {
+            array_push($views, ...$this->templateBatch($instanceId, $chunk, $viewerId));
+        }
+
+        return $views;
+    }
+
+    /**
+     * @param non-empty-list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function templateBatch(string $instanceId, array $rows, string $viewerId): array
+    {
+        $ids = array_map(static fn(array $row): string => (string) $row['id'], $rows);
+
+        $recipients = [];
+        foreach ($this->forTemplates('SELECT template_id, user_id FROM checklist_template_share WHERE instance_id = ? AND template_id IN (?) AND revoked_at IS NULL ORDER BY granted_at, user_id', $instanceId, $ids) as $share) {
+            $recipients[(string) $share['template_id']][] = (string) $share['user_id'];
+        }
+        $lastRuns = array_column($this->forTemplates(
+            'SELECT template_id, id, status, started_at, completed_at FROM (
+                 SELECT template_id, id, status, started_at, completed_at, ROW_NUMBER() OVER (PARTITION BY template_id ORDER BY started_at DESC, id DESC) AS place
+                 FROM checklist_run WHERE instance_id = ? AND template_id IN (?) AND deleted_at IS NULL
+             ) latest WHERE place = 1',
+            $instanceId,
+            $ids,
+        ), null, 'template_id');
+        $actors = [];
+        foreach (
+            $this->forTemplates(
+                'SELECT template_id, started_by_user_id AS user_id FROM checklist_run WHERE instance_id = ? AND template_id IN (?)
+                 UNION SELECT template_id, completed_by_user_id FROM checklist_run WHERE instance_id = ? AND template_id IN (?) AND completed_by_user_id IS NOT NULL
+                 UNION SELECT r.template_id, ri.state_changed_by_user_id FROM checklist_run r JOIN checklist_run_item ri ON ri.run_id = r.id AND ri.instance_id = r.instance_id
+                       WHERE r.instance_id = ? AND r.template_id IN (?) AND ri.state_changed_by_user_id IS NOT NULL
+                 UNION SELECT template_id, updated_by_user_id FROM checklist_item WHERE instance_id = ? AND template_id IN (?)',
                 $instanceId,
-                array_merge([(string) $row['owner_user_id']], $recipients, array_map('strval', $actors)),
-            ),
-        ];
+                $ids,
+                4,
+            ) as $actor
+        ) {
+            $actors[(string) $actor['template_id']][] = (string) $actor['user_id'];
+        }
+        $items = $this->countsByTemplate('SELECT template_id, COUNT(*) AS total FROM checklist_item WHERE instance_id = ? AND template_id IN (?) GROUP BY template_id', $instanceId, $ids);
+        $sections = $this->countsByTemplate('SELECT template_id, COUNT(*) AS total FROM checklist_section WHERE instance_id = ? AND template_id IN (?) GROUP BY template_id', $instanceId, $ids);
+        $activeRuns = $this->countsByTemplate("SELECT template_id, COUNT(*) AS total FROM checklist_run WHERE instance_id = ? AND template_id IN (?) AND status = 'in_progress' AND deleted_at IS NULL GROUP BY template_id", $instanceId, $ids);
 
-        return $view;
+        $people = [];
+        foreach ($rows as $row) {
+            $id = (string) $row['id'];
+            $people[$id] = array_merge([(string) $row['owner_user_id']], $recipients[$id] ?? [], $actors[$id] ?? []);
+        }
+        $described = $this->participants->describeEach($instanceId, $people);
+
+        return array_map(static function (array $row) use ($viewerId, $recipients, $lastRuns, $items, $sections, $activeRuns, $described): array {
+            $id = (string) $row['id'];
+            $lastRun = $lastRuns[$id] ?? null;
+
+            return [
+                'id'              => $id,
+                'title'           => (string) $row['title'],
+                'description'     => $row['description'],
+                'ownerUserId'     => (string) $row['owner_user_id'],
+                'version'         => (int) $row['version'],
+                'createdAt'       => ChecklistStore::iso($row['created_at']),
+                'updatedAt'       => ChecklistStore::iso($row['updated_at']),
+                'updatedByUserId' => (string) $row['updated_by_user_id'],
+                'deletedAt'       => ChecklistStore::iso($row['deleted_at']),
+                'deletedByUserId' => $row['deleted_by_user_id'],
+                'itemCount'       => $items[$id] ?? 0,
+                'sectionCount'    => $sections[$id] ?? 0,
+                'activeRunCount'  => $activeRuns[$id] ?? 0,
+                'lastRun'         => $lastRun === null ? null : [
+                    'id'          => (string) $lastRun['id'],
+                    'status'      => (string) $lastRun['status'],
+                    'startedAt'   => ChecklistStore::iso($lastRun['started_at']),
+                    'completedAt' => ChecklistStore::iso($lastRun['completed_at']),
+                ],
+                'shareCount'      => count($recipients[$id] ?? []),
+                // Only the owner manages shares; recipients see the participants, not the share list.
+                'sharedWithUserIds' => $row['owner_user_id'] === $viewerId ? ($recipients[$id] ?? []) : null,
+                'participants'    => $described[$id],
+            ];
+        }, $rows);
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<array<string, mixed>>
+     */
+    private function forTemplates(string $sql, string $instanceId, array $ids, int $times = 1): array
+    {
+        $params = [];
+        $types = [];
+        for ($i = 0; $i < $times; ++$i) {
+            array_push($params, $instanceId, $ids);
+            array_push($types, ParameterType::STRING, ArrayParameterType::STRING);
+        }
+
+        return $this->store->connection()->fetchAllAssociative($sql, $params, $types);
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return array<string, int>
+     */
+    private function countsByTemplate(string $sql, string $instanceId, array $ids): array
+    {
+        return array_map('intval', array_column($this->forTemplates($sql, $instanceId, $ids), 'total', 'template_id'));
     }
 
     /**

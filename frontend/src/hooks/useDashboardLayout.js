@@ -77,8 +77,10 @@ function clearLegacyHidden(user) {
  * Returns { layout, ready, move, moveTo, setSize, setHidden, replace }.
  * Every change is saved with a debounce; `replace(layout)` is used by
  * "Restore default" and its "Undo".
+ * `takeFreshProfile` (AuthContext): true once when `user` was read from the server a moment ago (page load); then
+ * the layout comes from it instead of a second GET /auth/me. Every later visit reads the server again.
  */
-export function useDashboardLayout(user, tiles) {
+export function useDashboardLayout(user, tiles, takeFreshProfile) {
   const tilesRef = useRef(tiles);
   tilesRef.current = tiles;
   const [layout, setLayout] = useState(() => normalizeLayout(user?.dashboardLayout ?? null, tiles));
@@ -88,8 +90,8 @@ export function useDashboardLayout(user, tiles) {
 
   useEffect(() => {
     let active = true;
-    api
-      .me()
+    const loaded = takeFreshProfile?.(user) ? Promise.resolve({ user }) : api.me();
+    loaded
       .then((response) => {
         if (!active) return;
         const next = normalizeLayout(response?.user?.dashboardLayout ?? null, tilesRef.current);

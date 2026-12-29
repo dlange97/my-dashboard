@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Checklist;
 
+use App\Checklist\ChecklistRateLimiter;
 use App\Checklist\CursorCodec;
 use App\Tests\Support\AuthServiceFake;
 
@@ -144,9 +145,9 @@ final class ChecklistFeedTest extends ChecklistTestCase
     public function testFullDownloadsAreLimited(): void
     {
         $token = $this->token();
-        for ($i = 0; $i < 10; ++$i) {
-            $this->changes($token);
-        }
+        // 59 of the 60 per hour already spent; the 60th is a real download.
+        static::getContainer()->get(ChecklistRateLimiter::class)->consume(ChecklistRateLimiter::RESET, 'user-a', self::INSTANCE_A, 59);
+        $this->changes($token);
         $this->client->request('GET', '/dashboard/checklists/changes', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $token, 'HTTP_X_INSTANCE_ID' => self::INSTANCE_A]);
         self::assertSame(429, $this->client->getResponse()->getStatusCode());
         self::assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
