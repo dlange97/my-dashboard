@@ -13,7 +13,7 @@
 FROM scratch AS packages
 
 # ─── build ─────────────────────────────────────────────────────
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -37,7 +37,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
 
 # ─── dev ───────────────────────────────────────────────────────
-FROM node:22-alpine AS dev
+FROM node:26-alpine AS dev
 
 WORKDIR /app
 
