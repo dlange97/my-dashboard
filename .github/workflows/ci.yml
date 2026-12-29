@@ -209,10 +209,13 @@ jobs:
           fi
           git show "origin/main:$SPEC" > "$RUNNER_TEMP/openapi-base.json"
           cp "$SPEC" "$RUNNER_TEMP/openapi-revision.json"
+          # Reviewed exceptions, tied to the exact spec on main (see .github/oasdiff/).
+          ACCEPTED=".github/oasdiff/$(basename "$SPEC" .json)-$(git rev-parse "origin/main:$SPEC").txt"
+          if [ -f "$ACCEPTED" ]; then cp "$ACCEPTED" "$RUNNER_TEMP/openapi-accepted.txt"; else : > "$RUNNER_TEMP/openapi-accepted.txt"; fi
           # tufin/oasdiff v1.45.0, pinned by digest.
           docker run --rm -v "$RUNNER_TEMP:/specs:ro" \
             tufin/oasdiff@sha256:735f2507ec8d680b28d4d156b1d6597165b7100bbad077c01e3c2bc8f39c4831 \
-            breaking /specs/openapi-base.json /specs/openapi-revision.json --fail-on ERR --format githubactions
+            breaking /specs/openapi-base.json /specs/openapi-revision.json --fail-on ERR --err-ignore /specs/openapi-accepted.txt --format githubactions
 
   # Production images (target: prod), built but never pushed. Checks: non-root user, no xdebug/pcov/composer.
   images:
