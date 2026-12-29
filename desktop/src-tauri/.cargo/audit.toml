@@ -1,0 +1,11 @@
+# cargo audit reads the whole Cargo.lock, including optional crates that no target compiles.
+# Every exception: one line `"RUSTSEC-...", # reason; review-by YYYY-MM-DD` (scripts/check-deny-review-dates.sh).
+#
+# RUSTSEC-2026-0724: zbus 4.4.0 is locked only through keyring's unused optional `secret-service` crate (we use
+# `sync-secret-service` -> dbus-secret-service). `cargo tree --target all -i zbus@4.4.0` is empty, and 4.x has no fix.
+# Do NOT add this id to deny.toml: cargo deny checks the crates that are really built, so it still fails if a
+# vulnerable zbus (4.x or 5.x) enters the graph.
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0724", # zbus 4.4.0 locked but never built; review-by 2027-03-31
+]
