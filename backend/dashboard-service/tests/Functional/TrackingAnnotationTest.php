@@ -168,8 +168,10 @@ final class TrackingAnnotationTest extends TrackingTestCase
         }
         self::assertSame(500, $response->getStatusCode());
         self::assertStringNotContainsString('KANAREK', (string) $response->getContent());
-        self::assertStringContainsString('Data too long', $this->log());
-        self::assertStringNotContainsString('KANAREK', $this->log());
+        // Debug records (SQL parameters) exist only with kernel.debug on; production logs from info up.
+        $log = (string) preg_replace('/^\[[^\]]+\] \w+\.DEBUG: .*$/m', '', $this->log());
+        self::assertStringContainsString('Data too long', $log);
+        self::assertStringNotContainsString('KANAREK', $log);
     }
 
     public function testADeactivatedAuthorIsForgottenAndTheNoteStays(): void
