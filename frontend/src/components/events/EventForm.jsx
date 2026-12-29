@@ -49,7 +49,7 @@ function locationForSave(location) {
   return { display_name: displayName, lat: hasCoords ? lat : null, lon: hasCoords ? lon : null };
 }
 
-function initialForm(initial, seedStartAt, seedLocation, seedTitle) {
+function initialForm(initial, seedStartAt, seedLocation, seedTitle, seedDescription) {
   if (initial) {
     const start = localParts(initial.startAt);
     const end = localParts(initial.endAt);
@@ -66,7 +66,7 @@ function initialForm(initial, seedStartAt, seedLocation, seedTitle) {
   const seed = seedParts(seedStartAt);
   return {
     title: seedTitle ?? "",
-    description: "",
+    description: seedDescription ?? "",
     startDate: seed.date,
     startTime: seed.time,
     endDate: "",
@@ -80,13 +80,14 @@ function initialForm(initial, seedStartAt, seedLocation, seedTitle) {
  * dialog stays open (busy state ends) and the caller shows the error toast.
  * `initial` is the live event (callers resolve it with findLive): a change
  * made elsewhere replaces an untouched form in place and only shows a notice
- * once the user edited it; `removed`: the event was deleted elsewhere.
+ * once the user edited it; `removed`: the event was deleted elsewhere. `seed*` only fill a new form;
+ * `seedNotice` says what to check in them.
  */
-export default function EventForm({ initial, removed = false, seedLocation = null, seedTitle = "", seedStartAt = null, onSave, onCancel, onShare, canShare = false }) {
+export default function EventForm({ initial, removed = false, seedLocation = null, seedTitle = "", seedDescription = "", seedNotice = null, seedStartAt = null, onSave, onCancel, onShare, canShare = false }) {
   const { t } = useTranslation();
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const live = useLiveDraft(initial, (event) => initialForm(event, seedStartAt, seedLocation, seedTitle), { paused: saving });
+  const live = useLiveDraft(initial, (event) => initialForm(event, seedStartAt, seedLocation, seedTitle, seedDescription), { paused: saving });
   const form = live.draft;
   const setForm = live.setDraft;
   const set = (field) => (eventOrValue) =>
@@ -163,7 +164,7 @@ export default function EventForm({ initial, removed = false, seedLocation = nul
         </div>
         <Field
           label={t("events.form.locationLabel", "Location")}
-          hint={t("events.form.locationHint", "An address or a town, no personal data.")}
+          hint={seedNotice || t("events.form.locationHint", "An address or a town, no personal data.")}
           optional
         >
           <LocationPicker value={form.location} onChange={set("location")} />

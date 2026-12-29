@@ -88,7 +88,7 @@ describe("tracking screens", () => {
     const { container } = renderAt("/tracking/t1");
     expect(await screen.findByRole("heading", { name: ITEM.title })).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
-    const link = screen.getByRole("link", { name: /source: fake.example/i });
+    const link = screen.getByRole("link", { name: /source.*fake\.example/i });
     expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
     expect(link).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(screen.getByText("unknown site")).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe("tracking screens", () => {
       providers: [provider("gemini", "Gemini", { state: "quota_used", retryAt: "2026-12-29T08:00:00+00:00" }), provider("tavily", "Tavily", { state: "blocked" })],
     });
     renderAt("/tracking/t1");
-    expect(await screen.findByText(/all keys have reached their limits/i)).toBeInTheDocument();
+    expect(await screen.findByText(/the limits are used up\. next chance/i)).toBeInTheDocument();
     expect(screen.getByText(/limit used up/i)).toBeInTheDocument();
     expect(screen.getByText(/try again/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check now" })).toBeDisabled();

@@ -527,7 +527,8 @@ request() {
   local data="${4:-}"
   local auth_token="${5:-}"
 
-  local args=(-s -o "$output_file" -w "%{http_code}" -X "$method" "$BASE_URL$path" -H "Content-Type: application/json")
+  # A token client: web clients get the tokens only in httpOnly cookies.
+  local args=(-s -o "$output_file" -w "%{http_code}" -X "$method" "$BASE_URL$path" -H "Content-Type: application/json" -H "X-Client-Type: mobile")
   if [[ -n "$auth_token" ]]; then
     args+=(-H "Authorization: Bearer $auth_token")
     if [[ -n "${INSTANCE_ID:-}" ]]; then

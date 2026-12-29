@@ -53,6 +53,7 @@
   padding: var(--space-2) var(--space-6) var(--space-4);
   overflow: auto;
   display: grid;
+  align-content: start; /* full-screen on phones: no stretched rows */
   gap: var(--space-4);
 }
 

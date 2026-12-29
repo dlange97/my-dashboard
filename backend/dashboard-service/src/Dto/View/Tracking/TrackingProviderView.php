@@ -7,7 +7,7 @@ namespace App\Dto\View\Tracking;
 use OpenApi\Attributes as OA;
 
 /** State of one key in the order of use; never key material (OpenAPI only). */
-#[OA\Schema(required: ['provider', 'label', 'paid', 'billable', 'configured', 'enabled', 'state', 'reason', 'retryAt'])]
+#[OA\Schema(required: ['provider', 'label', 'paid', 'billable', 'configured', 'enabled', 'state', 'reason', 'retryAt', 'quota'])]
 final class TrackingProviderView
 {
     #[OA\Property(enum: ['gemini', 'openai', 'anthropic', 'tavily', 'exa', 'brave'])]
@@ -19,9 +19,11 @@ final class TrackingProviderView
     public bool $billable;
     public bool $configured;
     public bool $enabled;
-    #[OA\Property(enum: ['ready', 'no_key', 'disabled', 'model_not_allowed', 'blocked', 'quota_used', 'budget'])]
+    #[OA\Property(description: 'Without `tracking.manage` or `integrations.manage` only `ready`, `no_key` or `blocked`; `reason` and `retryAt` are then null.', enum: ['ready', 'no_key', 'disabled', 'model_not_allowed', 'blocked', 'quota_used', 'budget'])]
     public string $state;
     public ?string $reason;
     #[OA\Property(format: 'date-time')]
     public ?string $retryAt;
+    #[OA\Property(description: 'Null without a call limit, without a key, and without `tracking.manage` or `integrations.manage`.')]
+    public ?TrackingQuotaView $quota;
 }

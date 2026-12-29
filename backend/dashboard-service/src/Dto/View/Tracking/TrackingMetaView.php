@@ -8,7 +8,7 @@ use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
 /** What the Tracking screen needs (OpenAPI only). */
-#[OA\Schema(required: ['enabled', 'providers', 'budget', 'maxTopics'])]
+#[OA\Schema(required: ['enabled', 'providers', 'budget', 'maxTopics', 'today'])]
 final class TrackingMetaView
 {
     public bool $enabled;
@@ -17,4 +17,5 @@ final class TrackingMetaView
     public array $providers;
     public TrackingBudgetView $budget;
     public int $maxTopics;
+    public TrackingTodayView $today;
 }

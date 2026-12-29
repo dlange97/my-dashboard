@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Dto\View\Tracking\TrackingMetaView;
+use App\Dto\View\Tracking\TrackingPriceListView;
 use App\Dto\View\Tracking\TrackingResultListView;
 use App\Dto\View\Tracking\TrackingResultView;
+use App\Dto\View\Tracking\TrackingRunListView;
 use App\Dto\View\Tracking\TrackingRunView;
 use App\Dto\View\Tracking\TrackingSettingsView;
 use App\Dto\View\Tracking\TrackingTopicListView;
@@ -37,7 +39,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Tracking: topics searched on the web with the AI / search keys of the instance. Everybody with `tracking.view` reads;
- * changes and paid or quota bound checks need `tracking.manage`; the order of the keys and the money limit need
+ * saving, hiding, the status and the shared note of a result need `tracking.annotate`; topics and paid or quota bound
+ * checks need `tracking.manage`; the order of the keys and the money limit need
  * `integrations.manage`. Enforced in security.yaml AND in each action. Writes need `Content-Type: application/json`.
  */
 #[Route('/dashboard/tracking', name: 'dashboard_tracking_')]
@@ -62,14 +65,22 @@ class TrackingController extends AbstractController
     #[OA\Response(response: 200, description: 'State.', content: new OA\JsonContent(ref: new Model(type: TrackingMetaView::class)))]
     public function meta(Request $request): JsonResponse
     {
-        $this->permit('tracking.view');
+        $user = $this->permit('tracking.view');
         $instanceId = $this->instanceId($request);
+        $today = TrackingStore::now('today');
 
         return $this->json([
             'enabled' => $this->config->enabled,
-            'providers' => $this->providers->view($instanceId),
+            'providers' => $this->providers->view($instanceId, $this->seesKeys($user)),
             'budget' => $this->budget($instanceId),
             'maxTopics' => TrackingConfig::MAX_TOPICS,
+            'today' => [
+                'mine' => $this->store->runsSince($instanceId, $today, $user->getUserId()),
+                'mineLimit' => TrackingConfig::MAX_MANUAL_RUNS_PER_USER_DAY,
+                'household' => $this->store->runsSince($instanceId, $today),
+                'householdLimit' => TrackingConfig::MAX_RUNS_PER_INSTANCE_DAY,
+                'resetsAt' => TrackingStore::atom(TrackingStore::now('tomorrow')),
+            ],
         ]);
     }
 
@@ -134,7 +145,7 @@ class TrackingController extends AbstractController
         $items = [];
         foreach ($this->store->topics($instanceId, $user->getUserId()) as $row) {
             $last = $row['last_run_id'] === null ? null : $this->store->run($instanceId, (string) $row['last_run_id']);
-            $items[] = TrackingViews::topic($row, (int) $row['new_count'], $last);
+            $items[] = TrackingViews::topic($row, $last, $this->seesKeys($user));
         }
 
         return $this->json(['items' => $items]);
@@ -174,7 +185,7 @@ class TrackingController extends AbstractController
                 // No usable key or a limit: the topic exists, the screen says why it was not checked.
             }
 
-            return $this->json($this->topicView($instanceId, $id, $user->getUserId()), Response::HTTP_CREATED);
+            return $this->json($this->topicView($instanceId, $id, $user), Response::HTTP_CREATED);
         });
     }
 
@@ -186,7 +197,7 @@ class TrackingController extends AbstractController
     {
         $user = $this->permit('tracking.view');
 
-        return $this->guard(fn (): JsonResponse => $this->json($this->topicView($this->instanceId($request), $id, $user->getUserId())));
+        return $this->guard(fn (): JsonResponse => $this->json($this->topicView($this->instanceId($request), $id, $user)));
     }
 
     #[Route('/topics/{id}', name: 'topic_update', requirements: ['id' => self::ID], methods: ['PATCH'])]
@@ -231,7 +242,7 @@ class TrackingController extends AbstractController
                 throw new TrackingException(409, 'version_conflict', 'The topic was changed in the meantime.');
             }
 
-            return $this->json($this->topicView($instanceId, $id, $user->getUserId()));
+            return $this->json($this->topicView($instanceId, $id, $user));
         });
     }
 
@@ -269,7 +280,32 @@ class TrackingController extends AbstractController
             $runId = $this->booking->book($instanceId, $id, 'manual', $user->getUserId());
             $run = $this->store->run($instanceId, $runId) ?? throw TrackingException::notFound();
 
-            return $this->json(TrackingViews::run($run), Response::HTTP_ACCEPTED);
+            return $this->json(TrackingViews::run($run, true), Response::HTTP_ACCEPTED);
+        });
+    }
+
+    #[Route('/topics/{id}/runs', name: 'runs', requirements: ['id' => self::ID], methods: ['GET'])]
+    #[OA\Get(summary: 'Checks of a topic, newest first', description: 'Requires `tracking.view`. Never says who started a check.')]
+    #[OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(name: 'perPage', in: 'query', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Response(response: 200, description: 'A page.', content: new OA\JsonContent(ref: new Model(type: TrackingRunListView::class)))]
+    #[ProblemResponse(404)]
+    public function runs(Request $request, string $id): JsonResponse
+    {
+        $user = $this->permit('tracking.view');
+        $instanceId = $this->instanceId($request);
+
+        return $this->guard(function () use ($request, $user, $instanceId, $id): JsonResponse {
+            $this->store->topic($instanceId, $id) ?? throw TrackingException::notFound();
+            $page = PageRequest::fromRequest($request, 20);
+            $runs = $this->store->runs($instanceId, $id, $page->perPage, $page->offset());
+
+            return $this->json([
+                'items' => array_map(fn (array $run): array => TrackingViews::historyRun($run, $this->seesKeys($user)), $runs['items']),
+                'total' => $runs['total'],
+                'page' => $page->page,
+                'perPage' => $page->perPage,
+            ]);
         });
     }
 
@@ -279,12 +315,12 @@ class TrackingController extends AbstractController
     #[ProblemResponse(404)]
     public function runShow(Request $request, string $id): JsonResponse
     {
-        $this->permit('tracking.view');
+        $user = $this->permit('tracking.view');
 
-        return $this->guard(function () use ($request, $id): JsonResponse {
+        return $this->guard(function () use ($request, $user, $id): JsonResponse {
             $run = $this->store->run($this->instanceId($request), $id) ?? throw TrackingException::notFound();
 
-            return $this->json(TrackingViews::run($run));
+            return $this->json(TrackingViews::run($run, $this->seesKeys($user)));
         });
     }
 
@@ -318,14 +354,14 @@ class TrackingController extends AbstractController
     }
 
     #[Route('/results/{id}', name: 'result_update', requirements: ['id' => self::ID], methods: ['PATCH'])]
-    #[OA\Patch(summary: 'Save, hide or restore a result', description: 'Requires `tracking.manage`.')]
+    #[OA\Patch(summary: 'Save, hide or restore a result', description: 'Requires `tracking.annotate`. Keeps the status and the note.')]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(required: ['state'], properties: [new OA\Property(property: 'state', type: 'string', enum: ['active', 'saved', 'hidden'])]))]
     #[OA\Response(response: 200, description: 'Saved.', content: new OA\JsonContent(ref: new Model(type: TrackingResultView::class)))]
     #[ProblemResponse(404)]
     #[ProblemResponse(422)]
     public function resultUpdate(Request $request, string $id): JsonResponse
     {
-        $this->permit('tracking.manage');
+        $this->permit('tracking.annotate');
         $instanceId = $this->instanceId($request);
 
         return $this->guard(function () use ($request, $instanceId, $id): JsonResponse {
@@ -337,6 +373,55 @@ class TrackingController extends AbstractController
             $this->store->setResultState($instanceId, $id, $state);
 
             return $this->json(TrackingViews::result($this->store->result($instanceId, $id) ?? throw TrackingException::notFound()));
+        });
+    }
+
+    #[Route('/results/{id}/annotation', name: 'result_annotate', requirements: ['id' => self::ID], methods: ['PATCH'])]
+    #[OA\Patch(summary: 'Set the status or the shared note of a result', description: 'Requires `tracking.annotate` and the current `annotationVersion` as `version`. At least one of `status` and `note`; null clears, omitted = unchanged. A result with a status or note becomes saved. Codes (409): `version_conflict`, `tracking_result_hidden` (restore it first).')]
+    #[OA\RequestBody(required: true, content: new OA\JsonContent(required: ['version'], properties: [new OA\Property(property: 'version', type: 'integer'), new OA\Property(property: 'status', type: 'string', enum: ['to_view', 'contacted', 'viewed', 'rejected'], nullable: true), new OA\Property(property: 'note', type: 'string', maxLength: 1000, nullable: true)]))]
+    #[OA\Response(response: 200, description: 'Saved.', content: new OA\JsonContent(ref: new Model(type: TrackingResultView::class)))]
+    #[ProblemResponse(404)]
+    #[ProblemResponse(409)]
+    #[ProblemResponse(415)]
+    #[ProblemResponse(422)]
+    public function annotate(Request $request, string $id): JsonResponse
+    {
+        $user = $this->permit('tracking.annotate');
+        $instanceId = $this->instanceId($request);
+
+        return $this->guard(function () use ($request, $user, $instanceId, $id): JsonResponse {
+            $body = $this->body($request, ['version', 'status', 'note']);
+            $version = $body['version'] ?? null;
+            if (!is_int($version)) {
+                throw Violation::exception('version', 'The version is required.');
+            }
+            $values = $this->annotation($body);
+            // 404 before 409: a conflict must not confirm an id of another instance (SR-ZB06).
+            $result = $this->store->result($instanceId, $id) ?? throw TrackingException::notFound();
+            if ($result['state'] === 'hidden') {
+                throw new TrackingException(409, 'tracking_result_hidden', 'The result is hidden. Restore it first.');
+            }
+            if (!$this->store->annotate($instanceId, $id, $version, $values, $user->getUserId())) {
+                throw new TrackingException(409, 'version_conflict', 'The result was changed in the meantime.');
+            }
+
+            return $this->json(TrackingViews::result($this->store->result($instanceId, $id) ?? throw TrackingException::notFound()));
+        });
+    }
+
+    #[Route('/results/{id}/prices', name: 'result_prices', requirements: ['id' => self::ID], methods: ['GET'])]
+    #[OA\Get(summary: 'Prices read for a result, newest first', description: 'Requires `tracking.view`. Empty until the first change; at most 50.')]
+    #[OA\Response(response: 200, description: 'Prices.', content: new OA\JsonContent(ref: new Model(type: TrackingPriceListView::class)))]
+    #[ProblemResponse(404)]
+    public function prices(Request $request, string $id): JsonResponse
+    {
+        $this->permit('tracking.view');
+        $instanceId = $this->instanceId($request);
+
+        return $this->guard(function () use ($instanceId, $id): JsonResponse {
+            $this->store->result($instanceId, $id) ?? throw TrackingException::notFound();
+
+            return $this->json(['items' => array_map(TrackingViews::pricePoint(...), $this->store->pricePoints($instanceId, $id))]);
         });
     }
 
@@ -366,13 +451,13 @@ class TrackingController extends AbstractController
     }
 
     /** @return array<string, mixed> */
-    private function topicView(string $instanceId, string $id, string $userId): array
+    private function topicView(string $instanceId, string $id, JwtUser $user): array
     {
-        foreach ($this->store->topics($instanceId, $userId) as $row) {
+        foreach ($this->store->topics($instanceId, $user->getUserId()) as $row) {
             if ($row['id'] === $id) {
                 $last = $row['last_run_id'] === null ? null : $this->store->run($instanceId, (string) $row['last_run_id']);
 
-                return TrackingViews::topic($row, (int) $row['new_count'], $last);
+                return TrackingViews::topic($row, $last, $this->seesKeys($user));
             }
         }
 
@@ -383,7 +468,7 @@ class TrackingController extends AbstractController
     private function settingsView(string $instanceId): array
     {
         return [
-            'providers' => $this->providers->view($instanceId),
+            'providers' => $this->providers->view($instanceId, true),
             'budget' => $this->budget($instanceId),
             'maxLimitUsd' => $this->config->maxMonthlyMicro() / 1_000_000,
         ];
@@ -400,6 +485,39 @@ class TrackingController extends AbstractController
             'reservedUsd' => $budget['reserved'] / 1_000_000,
             'month' => TrackingStore::month(),
         ];
+    }
+
+    /**
+     * @param array<mixed> $body
+     *
+     * @return array{status?: string|null, note?: string|null}
+     */
+    private function annotation(array $body): array
+    {
+        $values = [];
+        if (array_key_exists('status', $body)) {
+            $status = $body['status'];
+            if ($status !== null && !in_array($status, TrackingConfig::RESULT_STATUSES, true)) {
+                throw Violation::exception('status', 'Unknown status.');
+            }
+            $values['status'] = $status;
+        }
+        if (array_key_exists('note', $body)) {
+            $note = $body['note'];
+            if ($note !== null && !is_string($note)) {
+                throw Violation::exception('note', 'Text is required.');
+            }
+            $note = TextCleaner::note($note ?? '');
+            if (mb_strlen($note) > TrackingConfig::MAX_NOTE_LENGTH) {
+                throw Violation::exception('note', sprintf('At most %d characters.', TrackingConfig::MAX_NOTE_LENGTH));
+            }
+            $values['note'] = $note === '' ? null : $note;
+        }
+        if ($values === []) {
+            throw Violation::exception('', 'Send a status or a note.');
+        }
+
+        return $values;
     }
 
     private function name(mixed $value): string
@@ -463,6 +581,12 @@ class TrackingController extends AbstractController
         } catch (TrackingException $e) {
             return new ProblemJsonResponse($e->status, $e->getMessage(), null, ['code' => $e->errorCode]);
         }
+    }
+
+    /** Why a key failed, its used calls and the cost of a check are for those who manage them (SR-ZB16, SR-ZB17). */
+    private function seesKeys(JwtUser $user): bool
+    {
+        return array_intersect(['tracking.manage', 'integrations.manage'], $user->getPermissions()) !== [];
     }
 
     private function permit(string $permission): JwtUser

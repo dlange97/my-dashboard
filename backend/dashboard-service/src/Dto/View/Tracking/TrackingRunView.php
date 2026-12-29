@@ -17,11 +17,12 @@ final class TrackingRunView
     public ?string $errorCode;
     public ?string $provider;
     /** @var list<array{provider: string, outcome: string}> */
-    #[OA\Property(type: 'array', items: new OA\Items(type: 'object', properties: [new OA\Property(property: 'provider', type: 'string'), new OA\Property(property: 'outcome', type: 'string')]))]
+    #[OA\Property(description: 'Without `tracking.manage` or `integrations.manage` the outcome is only `ok` or `failed`.', type: 'array', items: new OA\Items(type: 'object', properties: [new OA\Property(property: 'provider', type: 'string'), new OA\Property(property: 'outcome', type: 'string')]))]
     public array $attempts;
     public int $foundCount;
     public int $newCount;
     public int $rejectedCount;
+    #[OA\Property(description: 'Always 0 without `tracking.manage` or `integrations.manage`.')]
     public float $costUsd;
     #[OA\Property(description: 'Google Search Suggestions of a Gemini run; show in a sandboxed frame without scripts.')]
     public ?string $searchSuggestionsHtml;

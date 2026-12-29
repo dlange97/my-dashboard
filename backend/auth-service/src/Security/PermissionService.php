@@ -52,6 +52,7 @@ class PermissionService
             'checklists.view',
             'checklists.manage',
             'tracking.view',
+            'tracking.annotate',
             'users.view',
             'users.create',
             'users.assign_roles',
@@ -76,6 +77,7 @@ class PermissionService
             'checklists.view',
             'checklists.manage',
             'tracking.view',
+            'tracking.annotate',
             'users.view',
             'users.create',
             'settings.view',
@@ -95,6 +97,7 @@ class PermissionService
             'checklists.view',
             'checklists.manage',
             'tracking.view',
+            'tracking.annotate',
         ],
         self::ROLE_USER => [
             'dashboard.view',
@@ -111,6 +114,7 @@ class PermissionService
             'checklists.view',
             'checklists.manage',
             'tracking.view',
+            'tracking.annotate',
         ],
     ];
 

@@ -20,6 +20,9 @@
 /** @typedef {import("./generated/dashboard").components["schemas"]["TrackingTopicListView"]} ApiTrackingTopicList */
 /** @typedef {import("./generated/dashboard").components["schemas"]["TrackingRunView"]} ApiTrackingRun */
 /** @typedef {import("./generated/dashboard").components["schemas"]["TrackingResultListView"]} ApiTrackingResultList */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingResultView"]} ApiTrackingResult */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingRunListView"]} ApiTrackingRunList */
+/** @typedef {import("./generated/dashboard").components["schemas"]["TrackingPriceListView"]} ApiTrackingPriceList */
 /** @typedef {import("./generated/events").components["schemas"]["EventView"]} ApiEvent */
 /** @typedef {import("./generated/notification").components["schemas"]["InboxNotificationView"]} ApiInboxNotification */
 
@@ -1004,8 +1007,18 @@ export const api = {
     requireInstance(instanceId) ??
     request("POST", `/dashboard/tracking/topics/${encodeURIComponent(id)}/runs`, {}, undefined, instanceId),
   /** @returns {Promise<ApiTrackingResultList>} */
-  getTrackingResults: (id, { view = "all", page = 1 } = {}, instanceId) =>
-    request("GET", `/dashboard/tracking/topics/${encodeURIComponent(id)}/results?view=${encodeURIComponent(view)}&page=${page}`, undefined, undefined, instanceId),
+  getTrackingResults: (id, { view = "all", page = 1, perPage = 30 } = {}, instanceId) =>
+    request("GET", `/dashboard/tracking/topics/${encodeURIComponent(id)}/results?view=${encodeURIComponent(view)}&page=${page}&perPage=${perPage}`, undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingRunList>} */
+  getTrackingRuns: (id, { page = 1, perPage = 20 } = {}, instanceId) =>
+    request("GET", `/dashboard/tracking/topics/${encodeURIComponent(id)}/runs?page=${page}&perPage=${perPage}`, undefined, undefined, instanceId),
+  /** @returns {Promise<ApiTrackingPriceList>} */
+  getTrackingPrices: (id, instanceId) =>
+    request("GET", `/dashboard/tracking/results/${encodeURIComponent(id)}/prices`, undefined, undefined, instanceId),
+  /** `payload`: { version, status?, note? }. @returns {Promise<ApiTrackingResult>} */
+  annotateTrackingResult: (id, payload, instanceId) =>
+    requireInstance(instanceId) ??
+    request("PATCH", `/dashboard/tracking/results/${encodeURIComponent(id)}/annotation`, payload, undefined, instanceId),
   updateTrackingResult: (id, state, instanceId) =>
     requireInstance(instanceId) ??
     request("PATCH", `/dashboard/tracking/results/${encodeURIComponent(id)}`, { state }, undefined, instanceId),

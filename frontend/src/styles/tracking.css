@@ -1,26 +1,18 @@
 /* Tracking: the calm look of the checklists; only semantic tokens. */
-.tracking-page { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: 1100px; margin-inline: auto; color: var(--color-text); }
+.tracking-page { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: var(--content-max); margin-inline: auto; color: var(--color-text); }
 .tracking-page .page-header { margin: 0; }
-.tracking-layout { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); }
-.tracking-aside, .tracking-main, .tracking-detail, .tracking-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.tracking-page--open .tracking-aside { display: none; }
-@media (min-width: 960px) {
-  .tracking-page--open .tracking-layout { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
-  .tracking-page--open .tracking-aside { display: flex; }
-  .tracking-back { display: none; }
-}
+.tracking-page--form { max-width: 760px; }
+.tracking-detail, .tracking-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .tracking-list, .tracking-pages ul, .tracking-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .tracking-card { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); overflow-wrap: anywhere; }
 .tracking-card p { margin: 0; }
-.tracking-topic { color: inherit; text-decoration: none; }
-.tracking-topic[aria-current="page"] { border-color: var(--color-primary); background: var(--color-primary-subtle); }
+.tracking-topic a { display: inline-flex; align-items: center; min-height: var(--touch-target); color: var(--color-primary-text); }
 .tracking-card__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .tracking-card__price { font-size: var(--text-lg); font-weight: var(--weight-bold); }
 .tracking-card__title { margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
 .tracking-card__meta, .tracking-disclaimer { margin: 0; font-size: var(--text-sm); color: var(--color-text-2); }
-.tracking-card__source, .tracking-back { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); color: var(--color-primary-text); margin-inline-end: var(--space-2); }
+.tracking-card__source { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); color: var(--color-primary-text); margin-inline-end: var(--space-2); }
 .tracking-detail__title { margin: 0; font-size: var(--text-lg); overflow-wrap: anywhere; }
-.tracking-subtitle { margin: var(--space-3) 0 0; font-size: var(--text-md); }
 .tracking-actions, .tracking-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-start; }
 .tracking-row > * { flex: 1 1 140px; min-width: 0; }
 .tracking-running { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-info-subtle); color: var(--color-info-text); }
@@ -34,3 +26,61 @@
 .tracking-chip[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-subtle); color: var(--color-primary-text); }
 .tracking-form summary, .tracking-pages summary { min-height: var(--touch-target); display: flex; align-items: center; cursor: pointer; }
 .tracking-suggestions iframe { width: 100%; height: 72px; border: 0; background: #fff; border-radius: var(--radius-md); }
+
+/* Overview */
+.tracking-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.tracking-peek { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-sm); }
+.tracking-steps { margin: 0; padding: 0; list-style: none; }
+.tracking-step { display: flex; gap: var(--space-3); padding-block: var(--space-3); border-block-start: 1px solid var(--color-border); }
+.tracking-step:first-child { border-block-start: 0; }
+.tracking-step__mark { flex: 0 0 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-full); background: var(--color-surface-2); color: var(--color-text-2); font-weight: var(--weight-bold); }
+.tracking-step__mark--done { background: var(--color-success-subtle); color: var(--color-success-text); }
+.tracking-step__body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.tracking-command { padding: var(--space-2); border-radius: var(--radius-md); background: var(--color-surface-2); color: var(--color-text); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.tracking-setup summary, .tracking-keys summary { min-height: var(--touch-target); display: flex; align-items: center; cursor: pointer; }
+.tracking-keys__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tracking-page summary::before { content: "▸" / ""; margin-inline-end: var(--space-2); color: var(--color-text-2); }
+.tracking-page details[open] > summary::before { content: "▾" / ""; }
+
+/* Topic */
+.tracking-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.tracking-run { padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+.tracking-run p { margin: 0; }
+.tracking-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tracking-toolbar__search { flex: 1 1 200px; min-width: 0; }
+.tracking-toolbar__sort { flex: 0 1 220px; min-width: 0; }
+.tracking-toolbar__summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--touch-target); }
+.tracking-filters { display: flex; flex-direction: column; gap: var(--space-3); }
+.tracking-filters__fields { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); align-items: end; }
+
+/* Result */
+.tracking-card__actions, .tracking-table__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tracking-table__actions { flex-wrap: nowrap; justify-content: flex-end; }
+.tracking-pick { min-height: var(--touch-target); }
+.tracking-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.tracking-change { min-height: var(--touch-target); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--color-primary-text); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-semibold); text-decoration: underline; cursor: pointer; }
+/* Positioned, so that visually hidden texts scroll with the table instead of widening the page. */
+.tracking-page .data-table-wrap, .dialog .data-table-wrap { position: relative; }
+/* The scrolling region clips the menus: room for one in a short table, and the last rows open theirs upwards. */
+.tracking-table { min-height: 320px; }
+.tracking-table tr:nth-last-child(-n + 3):not(:nth-child(-n + 3)) .menu__list { top: auto; bottom: calc(100% + var(--space-1)); }
+.tracking-table .data-table__sort { border: 0; cursor: pointer; white-space: nowrap; }
+.tracking-table__title { min-width: 220px; overflow-wrap: anywhere; }
+.tracking-table__title > * { display: block; }
+.tracking-table__title > .tracking-card__top { display: flex; }
+.tracking-table__number { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tracking-table__number .tracking-change { display: block; margin-inline-start: auto; padding-inline: 0; white-space: normal; text-align: end; }
+
+/* Comparison */
+.tracking-bar { position: sticky; inset-block-end: var(--space-2); z-index: var(--z-sticky); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-md); }
+.tracking-compare td, .tracking-compare th { min-width: 130px; vertical-align: top; overflow-wrap: anywhere; }
+.tracking-compare__names { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+.tracking-compare__list { margin: 0; overflow-wrap: anywhere; }
+.tracking-compare__list dt { padding-block-start: var(--space-3); font-weight: var(--weight-semibold); }
+.tracking-compare__list dd { margin: 0; padding-block: var(--space-1); border-block-end: 1px solid var(--color-border); }
+
+@media (max-width: 767px) {
+  .tracking-card__actions .btn { flex: 1 1 auto; }
+  .tracking-card__actions .tracking-card__source { flex: 1 1 100%; }
+  .tracking-toolbar__sort { flex: 1 1 140px; }
+}

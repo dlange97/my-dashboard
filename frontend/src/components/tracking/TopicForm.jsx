@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import api from "../../api/api";
 import { queryKeys } from "../../api/queryClient";
 import { useTranslation } from "../../context/TranslationContext";
-import { Alert, Button, Field, Input, Select, Textarea } from "../ui";
+import { Alert, Button, Field, Input, Select, Textarea, useToast } from "../ui";
 import { emptyForm, ERROR_CODES, filtersFromForm, formFromTopic, KNOWN_PORTALS } from "../../utils/tracking";
 import { violationsToErrors } from "../../utils/violations";
 
@@ -62,10 +62,13 @@ export function TypePicker({ onPick }) {
   );
 }
 
-export default function TopicForm({ type, topic, template, instanceId }) {
+export default function TopicForm({ type, topic, template, instanceId, meta }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const client = useQueryClient();
+  const toast = useToast();
+  // The version the form was filled from: a change made elsewhere meanwhile is a conflict, never overwritten silently.
+  const [version, setVersion] = useState(topic?.version);
   const [form, setForm] = useState(() => (topic ? formFromTopic(topic) : emptyForm(type, template)));
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState(null);
@@ -75,6 +78,31 @@ export default function TopicForm({ type, topic, template, instanceId }) {
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
   const toggle = (key, value) => setForm((f) => ({ ...f, [key]: f[key].includes(value) ? f[key].filter((v) => v !== value) : [...f[key], value] }));
 
+  const canCheck = Boolean(meta?.enabled && meta.providers.some((p) => p.state === "ready"));
+  const offerCheck = (id) =>
+    toast.show({
+      message: t("tracking.criteria.saved", "Criteria saved. The results stayed."),
+      variant: "success",
+      action: canCheck
+        ? {
+            label: t("tracking.run", "Check now"),
+            onClick: () =>
+              api
+                .runTrackingTopic(id, instanceId)
+                .catch((error) => toast.error(ERROR_CODES[error?.code] ? t(...ERROR_CODES[error.code]) : t("tracking.error.generic", "That did not work. Try again.")))
+                .finally(() => client.invalidateQueries({ queryKey: queryKeys.tracking(instanceId) })),
+          }
+        : undefined,
+    });
+  const keepAfterConflict = async () => {
+    try {
+      setVersion((await api.getTrackingTopic(topic.id, instanceId)).version);
+      setFailure(t("tracking.criteria.conflict", "Someone changed this topic in the meantime. Your values are still in the fields. Save again to keep them."));
+    } catch {
+      setFailure(t("tracking.error.generic", "That did not work. Try again."));
+    }
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     const missing = {};
@@ -83,24 +111,27 @@ export default function TopicForm({ type, topic, template, instanceId }) {
     if (kind === "custom" && !form.query.trim()) missing.query = t("tracking.required", "This field is required.");
     setErrors(missing);
     setFailure(null);
-    if (Object.keys(missing).length) return;
+    if (Object.keys(missing).length) return undefined;
 
     const body = { name: form.name.trim(), schedule: form.schedule, filters: filtersFromForm(kind, form) };
     setBusy(true);
     try {
       const saved = topic
-        ? await api.updateTrackingTopic(topic.id, { ...body, version: topic.version }, instanceId)
+        ? await api.updateTrackingTopic(topic.id, { ...body, version }, instanceId)
         : await api.createTrackingTopic({ type: kind, ...body }, instanceId);
       await client.invalidateQueries({ queryKey: queryKeys.tracking(instanceId) });
+      if (topic) offerCheck(saved.id);
       navigate(`/tracking/${saved.id}`);
     } catch (error) {
+      setBusy(false);
+      if (topic && error?.code === "version_conflict") return keepAfterConflict();
       const { fields } = violationsToErrors(error);
       // "filters.city" belongs to the field "city".
       Object.keys(fields).forEach((name) => (fields[name.replace(/^filters\./, "")] = fields[name]));
       setErrors(fields);
       setFailure(ERROR_CODES[error?.code] ? t(...ERROR_CODES[error.code]) : t("tracking.error.save", "Not saved. Check the fields and try again."));
-      setBusy(false);
     }
+    return undefined;
   };
 
   const input = (key, label, props = {}) => (
@@ -131,6 +162,11 @@ export default function TopicForm({ type, topic, template, instanceId }) {
 
   return (
     <form className="tracking-form" onSubmit={submit} noValidate>
+      {topic && (
+        <Alert variant="info">
+          {t("tracking.criteria.keep", "Changing the criteria does not remove results. Those that no longer match are marked “outside the criteria”. Saving does not start a check.")}
+        </Alert>
+      )}
       <h2 className="tracking-detail__title">
         {kind === "custom" ? t("tracking.type.custom", "Own topic") : t("tracking.type.real_estate", "Real estate")}
       </h2>
@@ -218,7 +254,7 @@ export default function TopicForm({ type, topic, template, instanceId }) {
         {t("tracking.privacy", "The criteria are sent to external search and AI providers (outside the EU). Do not enter personal data.")}
       </Alert>
       <div className="tracking-actions">
-        <Button type="submit" loading={busy}>{topic ? t("common.save", "Save") : t("tracking.saveAndSearch", "Save and search")}</Button>
+        <Button type="submit" loading={busy}>{topic ? t("common.save", "Save") : canCheck ? t("tracking.saveAndSearch", "Save and search") : t("tracking.saveTopic", "Save topic")}</Button>
         <Button variant="ghost" onClick={() => navigate(topic ? `/tracking/${topic.id}` : "/tracking")}>{t("common.cancel", "Cancel")}</Button>
       </div>
     </form>

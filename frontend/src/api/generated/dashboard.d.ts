@@ -1013,7 +1013,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Checks of a topic, newest first
+         * @description Requires `tracking.view`. Never says who started a check.
+         */
+        get: operations["get_dashboard_tracking_runs"];
         put?: never;
         /**
          * Check a topic now
@@ -1081,9 +1085,49 @@ export interface paths {
         head?: never;
         /**
          * Save, hide or restore a result
-         * @description Requires `tracking.manage`.
+         * @description Requires `tracking.annotate`. Keeps the status and the note.
          */
         patch: operations["patch_dashboard_tracking_result_update"];
+        trace?: never;
+    };
+    "/dashboard/tracking/results/{id}/annotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the status or the shared note of a result
+         * @description Requires `tracking.annotate` and the current `annotationVersion` as `version`. At least one of `status` and `note`; null clears, omitted = unchanged. A result with a status or note becomes saved. Codes (409): `version_conflict`, `tracking_result_hidden` (restore it first).
+         */
+        patch: operations["patch_dashboard_tracking_result_annotate"];
+        trace?: never;
+    };
+    "/dashboard/tracking/results/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prices read for a result, newest first
+         * @description Requires `tracking.view`. Empty until the first change; at most 50.
+         */
+        get: operations["get_dashboard_tracking_result_prices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/dashboard/tracking/topics/{id}/seen": {
@@ -1753,6 +1797,14 @@ export interface components {
             /** Format: date-time */
             deletedAt?: string | null;
         };
+        TrackingQuotaView: {
+            used: number;
+            limit: number;
+            /** @enum {string} */
+            period: "day" | "month";
+            /** Format: date-time */
+            resetsAt: string;
+        };
         TrackingProviderView: {
             /** @enum {string} */
             provider: "gemini" | "openai" | "anthropic" | "tavily" | "exa" | "brave";
@@ -1763,11 +1815,16 @@ export interface components {
             billable: boolean;
             configured: boolean;
             enabled: boolean;
-            /** @enum {string} */
+            /**
+             * @description Without `tracking.manage` or `integrations.manage` only `ready`, `no_key` or `blocked`; `reason` and `retryAt` are then null.
+             * @enum {string}
+             */
             state: "ready" | "no_key" | "disabled" | "model_not_allowed" | "blocked" | "quota_used" | "budget";
             reason: string | null;
             /** Format: date-time */
             retryAt: string | null;
+            /** @description Null without a call limit, without a key, and without `tracking.manage` or `integrations.manage`. */
+            quota: components["schemas"]["TrackingQuotaView"] | (never | null);
         };
         TrackingBudgetView: {
             /** Format: float */
@@ -1778,11 +1835,21 @@ export interface components {
             reservedUsd: number;
             month: string;
         };
+        TrackingTodayView: {
+            /** @description Checks the current user started by hand. */
+            mine: number;
+            mineLimit: number;
+            household: number;
+            householdLimit: number;
+            /** Format: date-time */
+            resetsAt: string;
+        };
         TrackingMetaView: {
             enabled: boolean;
             providers: components["schemas"]["TrackingProviderView"][];
             budget: components["schemas"]["TrackingBudgetView"];
             maxTopics: number;
+            today: components["schemas"]["TrackingTodayView"];
         };
         TrackingSettingsView: {
             providers: components["schemas"]["TrackingProviderView"][];
@@ -1797,6 +1864,7 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "failed";
             errorCode: string | null;
             provider: string | null;
+            /** @description Without `tracking.manage` or `integrations.manage` the outcome is only `ok` or `failed`. */
             attempts: {
                 provider?: string;
                 outcome?: string;
@@ -1804,7 +1872,10 @@ export interface components {
             foundCount: number;
             newCount: number;
             rejectedCount: number;
-            /** Format: float */
+            /**
+             * Format: float
+             * @description Always 0 without `tracking.manage` or `integrations.manage`.
+             */
             costUsd: number;
             /** @description Google Search Suggestions of a Gemini run; show in a sandboxed frame without scripts. */
             searchSuggestionsHtml: string | null;
@@ -1828,10 +1899,47 @@ export interface components {
             lastRunAt: string | null;
             version: number;
             newCount: number;
+            /** @description Results whose price changed since the current user last saw the topic. */
+            priceChangeCount: number;
             lastRun: components["schemas"]["TrackingRunView"] | (never | null);
         };
         TrackingTopicListView: {
             items: components["schemas"]["TrackingTopicView"][];
+        };
+        TrackingRunItemView: {
+            id: string;
+            topicId: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            errorCode: string | null;
+            provider: string | null;
+            /** @description Without `tracking.manage` or `integrations.manage` the outcome is only `ok` or `failed`. */
+            attempts: {
+                provider?: string;
+                outcome?: string;
+            }[];
+            foundCount: number;
+            newCount: number;
+            rejectedCount: number;
+            /**
+             * Format: float
+             * @description Null without `tracking.manage` or `integrations.manage`.
+             */
+            costUsd: number | null;
+            /** @enum {string} */
+            trigger: "manual" | "scheduled";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+        };
+        TrackingRunListView: {
+            items: components["schemas"]["TrackingRunItemView"][];
+            total: number;
+            page: number;
+            perPage: number;
         };
         TrackingResultView: {
             id: string;
@@ -1853,6 +1961,25 @@ export interface components {
             isNew: boolean;
             /** Format: date-time */
             firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            /**
+             * Format: float
+             * @description Price before the last change, in `currency`.
+             */
+            previousPrice: number | null;
+            /** Format: date-time */
+            priceChangedAt: string | null;
+            /** @description False when the source has no stable address (Gemini), so price changes cannot be seen. */
+            priceTrackable: boolean;
+            /** @enum {string|null} */
+            status: "to_view" | "contacted" | "viewed" | "rejected" | null;
+            /** @description Shared with the instance. Plain text. */
+            note: string | null;
+            /** Format: date-time */
+            annotatedAt: string | null;
+            /** @description Send it back with a change of the status or note. */
+            annotationVersion: number;
         };
         TrackingResultListView: {
             items: components["schemas"]["TrackingResultView"][];
@@ -1866,6 +1993,17 @@ export interface components {
             total: number;
             page: number;
             perPage: number;
+        };
+        TrackingPricePointView: {
+            /** Format: float */
+            price: number;
+            currency: string;
+            provider: string;
+            /** Format: date-time */
+            seenAt: string;
+        };
+        TrackingPriceListView: {
+            items: components["schemas"]["TrackingPricePointView"][];
         };
     };
     responses: never;
@@ -5694,6 +5832,61 @@ export interface operations {
             };
         };
     };
+    get_dashboard_tracking_runs: {
+        parameters: {
+            query?: {
+                page?: number;
+                perPage?: number;
+            };
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingRunListView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     post_dashboard_tracking_run_create: {
         parameters: {
             query?: never;
@@ -5940,6 +6133,146 @@ export interface operations {
             };
             /** @description Validation failed (see `violations`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_dashboard_tracking_result_annotate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /** @enum {string|null} */
+                    status?: "to_view" | "contacted" | "viewed" | "rejected" | null;
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingResultView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Content-Type (send application/json). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation failed (see `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dashboard_tracking_result_prices: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Instance (tenant) ID; must be one of the JWT `instances`. May be omitted when the user has exactly one instance. */
+                "X-Instance-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingPriceListView"];
+                };
+            };
+            /** @description Missing, invalid or expired access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing permission or no access to the instance/resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Resource not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

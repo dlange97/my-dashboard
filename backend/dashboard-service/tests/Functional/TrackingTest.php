@@ -5,37 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Ai\AiProvider;
-use App\Ai\Crypto\AiKeyCipher;
-use App\Entity\AiIntegration;
 use App\Tests\Support\ProviderFake;
-use App\Tracking\TrackingRunner;
 use App\Tracking\TrackingStore;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpFoundation\Request;
 
 /** Tracking: permissions, instance isolation, key failover, money limit, result validation, secrets. */
-final class TrackingTest extends DashboardWebTestCase
+final class TrackingTest extends TrackingTestCase
 {
-    private const URL = '/dashboard/tracking';
-    private const VIEW = ['tracking.view'];
-    private const MANAGE = ['tracking.view', 'tracking.manage', 'integrations.manage'];
     private const GEMINI = 'generativelanguage.googleapis.com';
-    private const TAVILY = 'api.tavily.com';
     private const ANTHROPIC = 'api.anthropic.com';
     private const OPENAI = 'api.openai.com';
-
-    private string $canary;
-    private int $logOffset = 0;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->em()->getConnection()->executeStatement('DELETE FROM ai_integration');
-        $this->canary = 'sk-test-' . bin2hex(random_bytes(16));
-        clearstatcache();
-        $this->logOffset = is_file($this->logFile()) ? (int) filesize($this->logFile()) : 0;
-    }
 
     public function testRunUsesTheFirstKeyAndStoresOnlyLinkAndFacts(): void
     {
@@ -93,7 +75,7 @@ final class TrackingTest extends DashboardWebTestCase
 
         self::assertSame('succeeded', $run['status']);
         self::assertEquals([['provider' => 'gemini', 'outcome' => 'quota'], ['provider' => 'tavily', 'outcome' => 'ok']], $run['attempts']);
-        $gemini = $this->meta()['providers'][0];
+        $gemini = $this->meta(self::MANAGE)['providers'][0];
         self::assertSame(['gemini', 'blocked', 'quota'], [$gemini['provider'], $gemini['state'], $gemini['reason']]);
         self::assertNotNull($gemini['retryAt']);
 
@@ -226,11 +208,13 @@ final class TrackingTest extends DashboardWebTestCase
         $id = '00000000-0000-7000-8000-000000000001';
         $view = ['tracking.view'];
         $manage = ['tracking.manage'];
+        $annotate = ['tracking.annotate'];
         foreach (
             [
             ['GET', '/meta', $view], ['GET', '/topics', $view], ['GET', "/topics/$id", $view], ['GET', "/topics/$id/results", $view],
             ['GET', "/runs/$id", $view], ['POST', "/topics/$id/seen", $view], ['POST', '/topics', $manage], ['PATCH', "/topics/$id", $manage],
-            ['DELETE', "/topics/$id", $manage], ['POST', "/topics/$id/runs", $manage], ['PATCH', "/results/$id", $manage],
+            ['DELETE', "/topics/$id", $manage], ['POST', "/topics/$id/runs", $manage], ['PATCH', "/results/$id", $annotate],
+            ['PATCH', "/results/$id/annotation", $annotate], ['GET', "/results/$id/prices", $view], ['GET', "/topics/$id/runs", $view],
             ['GET', '/settings', ['integrations.manage']], ['PUT', '/settings', ['integrations.manage']],
             ] as [$method, $path, $needed]
         ) {
@@ -242,9 +226,28 @@ final class TrackingTest extends DashboardWebTestCase
     #[DataProvider('matrix')]
     public function testPermissionMatrix(string $method, string $path, array $needed): void
     {
-        $others = array_values(array_diff(['tracking.view', 'tracking.manage', 'integrations.manage', 'settings.view', 'todos.manage'], $needed));
+        $others = array_values(array_diff(['tracking.view', 'tracking.annotate', 'tracking.manage', 'integrations.manage', 'settings.view', 'todos.manage'], $needed));
         self::assertSame(403, $this->api($method, self::URL . $path, $this->user($others), [])->getStatusCode());
         self::assertNotSame(403, $this->api($method, self::URL . $path, $this->user($needed), [])->getStatusCode());
+    }
+
+    /** SR-ZB01: the router answers 404 / 405 first, so the rules for everything else are read from the access map. */
+    public function testUnknownMethodsAndPathsOfResultsNeedManage(): void
+    {
+        /** @var \Symfony\Component\Security\Http\AccessMapInterface $map */
+        $map = static::getContainer()->get('security.access_map');
+        $rule = static fn (string $method, string $path): string => (string) ($map->getPatterns(Request::create(self::URL . $path, $method))[0][0] ?? '');
+
+        self::assertStringContainsString("'tracking.annotate'", $rule('PATCH', '/results/1'));
+        self::assertStringContainsString("'tracking.annotate'", $rule('PATCH', '/results/1/annotation'));
+        foreach (
+            [
+            ['PUT', '/results/1'], ['DELETE', '/results/1'], ['POST', '/results/1/annotation'], ['PURGE', '/results/1/annotation'],
+            ['PATCH', '/results/1/annotation/x'], ['PATCH', '/results/1/prices'], ['PATCH', '/results'], ['PATCH', '/topics/1'], ['POST', '/topics/1/runs'],
+            ] as [$method, $path]
+        ) {
+            self::assertStringContainsString("'tracking.manage'", $rule($method, $path), "$method $path");
+        }
     }
 
     public function testAnotherInstanceSeesNothing(): void
@@ -305,7 +308,7 @@ final class TrackingTest extends DashboardWebTestCase
         $response = $this->api('POST', self::URL . '/topics', $this->user(self::MANAGE), $this->topicBody());
 
         self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
-        self::assertSame('model_not_allowed', $this->meta()['providers'][0]['state']);
+        self::assertSame('model_not_allowed', $this->meta(self::MANAGE)['providers'][0]['state']);
         self::assertCount(0, ProviderFake::$calls);
     }
 
@@ -321,7 +324,7 @@ final class TrackingTest extends DashboardWebTestCase
         $this->execute($topic['lastRun']['id']);
 
         self::assertSame(0.01, (float) $this->meta()['budget']['spentUsd']);
-        $tavily = $this->meta()['providers'][1];
+        $tavily = $this->meta(self::MANAGE)['providers'][1];
         self::assertSame([true, 'budget'], [$tavily['paid'], $tavily['state']]);
         $response = $this->api('POST', self::URL . '/topics/' . $topic['id'] . '/runs', $token, []);
         self::assertSame('tracking_budget_exceeded', $this->json($response)['code']);
@@ -391,90 +394,5 @@ final class TrackingTest extends DashboardWebTestCase
         self::assertSame('interrupted', $db->fetchOne('SELECT error_code FROM tracking_run WHERE id = ?', [$topic['lastRun']['id']]));
         self::assertGreaterThan(TrackingStore::now('+6 days'), $db->fetchOne('SELECT next_run_at FROM tracking_topic'));
         self::assertCount(0, ProviderFake::$calls);
-    }
-
-    private function key(AiProvider $provider, string $instance = self::INSTANCE_A, ?string $model = null): void
-    {
-        $cipher = static::getContainer()->get(AiKeyCipher::class);
-        $integration = new AiIntegration($instance, $provider, $cipher->encrypt($this->canary, $instance, $provider), substr($this->canary, -4), 'admin');
-        if ($model !== null) {
-            $integration->changeModel($model, 'admin');
-        }
-        $this->em()->persist($integration);
-        $this->em()->flush();
-    }
-
-    /** @param list<string> $permissions */
-    private function user(array $permissions, string $id = 'user-a'): string
-    {
-        return $this->token($id, $permissions);
-    }
-
-    /**
-     * @param array<string, mixed> $filters
-     *
-     * @return array<string, mixed>
-     */
-    private function topicBody(array $filters = []): array
-    {
-        return ['type' => 'real_estate', 'name' => 'Wrocław', 'schedule' => 'weekly', 'filters' => $filters + ['city' => 'Wrocław', 'priceMax' => 750000]];
-    }
-
-    /**
-     * @param array<string, mixed> $filters
-     *
-     * @return array<string, mixed>
-     */
-    private function createTopic(array $filters = []): array
-    {
-        $response = $this->api('POST', self::URL . '/topics', $this->user(self::MANAGE), $this->topicBody($filters));
-        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
-
-        return $this->json($response);
-    }
-
-    private function runNow(string $topicId): string
-    {
-        $response = $this->api('POST', self::URL . '/topics/' . $topicId . '/runs', $this->user(self::MANAGE), []);
-        self::assertSame(202, $response->getStatusCode(), (string) $response->getContent());
-
-        return $this->json($response)['id'];
-    }
-
-    /** @return array<string, mixed> */
-    private function execute(string $runId): array
-    {
-        static::getContainer()->get(TrackingRunner::class)->execute($runId);
-
-        return $this->json($this->api('GET', self::URL . '/runs/' . $runId, $this->user(self::VIEW)));
-    }
-
-    /** @return array<string, mixed> */
-    private function results(string $topicId, string $user = 'user-a'): array
-    {
-        return $this->json($this->api('GET', self::URL . '/topics/' . $topicId . '/results', $this->user(self::VIEW, $user)));
-    }
-
-    /** @return array<string, mixed> */
-    private function meta(): array
-    {
-        return $this->json($this->api('GET', self::URL . '/meta', $this->user(self::VIEW)));
-    }
-
-    private function logFile(): string
-    {
-        return static::getContainer()->getParameter('kernel.logs_dir') . '/test.log';
-    }
-
-    /** SR-T17: the key and vendor messages reach neither the log nor the database. */
-    private function assertNoSecret(): void
-    {
-        clearstatcache();
-        $log = is_file($this->logFile()) ? (string) file_get_contents($this->logFile(), false, null, $this->logOffset) : '';
-        self::assertStringNotContainsString($this->canary, $log);
-        $db = $this->em()->getConnection();
-        foreach (['tracking_run', 'tracking_topic', 'tracking_result', 'tracking_provider_state'] as $table) {
-            self::assertStringNotContainsString($this->canary, (string) json_encode($db->fetchAllAssociative('SELECT * FROM ' . $table)));
-        }
     }
 }

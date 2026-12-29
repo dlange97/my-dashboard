@@ -105,19 +105,49 @@ final class ProviderDirectory
         return $chain;
     }
 
-    /** @return list<array<string, mixed>> for the API: status only */
-    public function view(string $instanceId): array
+    /**
+     * For the API: status only. People who manage neither tracking nor the keys learn whether a key is ready, not why it is
+     * not (reported as `blocked`), and no used calls (SR-ZB16, SR-ZB17).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function view(string $instanceId, bool $detailed): array
     {
-        return array_map(static fn (array $e): array => [
+        $states = $detailed ? $this->store->providerStates($instanceId) : [];
+
+        return array_map(fn (array $e): array => [
             'provider' => $e['provider']->value,
             'label' => $e['provider']->label(),
             'paid' => $e['paid'],
             'billable' => !$e['provider']->isPaid() && !in_array($e['provider']->value, TrackingConfig::ALWAYS_BILLED, true),
             'configured' => $e['integration'] !== null,
             'enabled' => $e['integration']?->isEnabled() ?? false,
-            'state' => $e['state'],
-            'reason' => $e['reason'],
-            'retryAt' => $e['retryAt'],
+            'state' => $detailed || in_array($e['state'], ['ready', 'no_key'], true) ? $e['state'] : 'blocked',
+            'reason' => $detailed ? $e['reason'] : null,
+            'retryAt' => $detailed ? $e['retryAt'] : null,
+            'quota' => $detailed && $e['integration'] !== null ? $this->quota($e['provider'], $states[$e['provider']->value] ?? []) : null,
         ], $this->chain($instanceId));
+    }
+
+    /**
+     * @param array<string, mixed> $row stored counter; one of an earlier day or month counts as 0 (SR-ZB18)
+     *
+     * @return array{used: int, limit: int, period: string, resetsAt: string|null}|null
+     */
+    private function quota(AiProvider $provider, array $row): ?array
+    {
+        $quota = $this->config->quota($provider);
+        if (isset($quota['day'])) {
+            $used = ($row['day'] ?? null) === substr(TrackingStore::now(), 0, 10) ? (int) $row['day_count'] : 0;
+
+            return ['used' => $used, 'limit' => $quota['day'], 'period' => 'day', 'resetsAt' => TrackingStore::atom(TrackingStore::now('tomorrow'))];
+        }
+        if (isset($quota['month'])) {
+            $used = ($row['month'] ?? null) === TrackingStore::month() ? (int) $row['month_count'] : 0;
+
+            return ['used' => $used, 'limit' => $quota['month'], 'period' => 'month', 'resetsAt' => TrackingStore::atom(TrackingStore::now('first day of next month midnight'))];
+        }
+
+        return null;
     }
 }

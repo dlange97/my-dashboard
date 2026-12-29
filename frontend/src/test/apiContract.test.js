@@ -121,6 +121,16 @@ const CASES = {
   saveAiIntegration: () => withInstance((id) => api.saveAiIntegration("gemini", {}, id)),
   deleteAiIntegration: () => withInstance((id) => api.deleteAiIntegration("gemini", id)),
   getAiIntegrationAudit: () => api.getAiIntegrationAudit(),
+  getTrackingMeta: () => withInstance((id) => api.getTrackingMeta(id)),
+  getTrackingTopics: () => withInstance((id) => api.getTrackingTopics(id)),
+  getTrackingTopic: () => withInstance((id) => api.getTrackingTopic(A, id)),
+  getTrackingResults: () => withInstance((id) => api.getTrackingResults(A, {}, id)),
+  getTrackingRuns: () => withInstance((id) => api.getTrackingRuns(A, {}, id)),
+  getTrackingPrices: () => withInstance((id) => api.getTrackingPrices(A, id)),
+  annotateTrackingResult: () => withInstance((id) => api.annotateTrackingResult(A, { version: 0 }, id)),
+  updateTrackingResult: () => withInstance((id) => api.updateTrackingResult(A, "saved", id)),
+  runTrackingTopic: () => withInstance((id) => api.runTrackingTopic(A, id)),
+  markTrackingSeen: () => withInstance((id) => api.markTrackingSeen(A, "2026-12-29T00:00:00+00:00", id)),
 };
 
 describe.skipIf(!specDir)("OpenAPI contract (docs/openapi)", () => {
