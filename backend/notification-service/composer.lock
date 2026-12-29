@@ -1450,7 +1450,7 @@
             "dist": {
                 "type": "path",
                 "url": "../shared-bundle",
-                "reference": "94cbc44afd475d64ad83a291ef974b2e6d3c5c31"
+                "reference": "c6955c21ce5178502ebd4c4d8bd020d2e53d4bc5"
             },
             "require": {
                 "doctrine/dbal": "^4.2",
@@ -1476,11 +1476,13 @@
                 "phpstan/phpstan": "^1.12",
                 "phpunit/phpunit": "^11.0",
                 "squizlabs/php_codesniffer": "^3.13",
+                "symfony/http-client": "7.4.*",
                 "symfony/messenger": "7.4.*",
                 "symfony/serializer": "7.4.*"
             },
             "suggest": {
                 "ext-amqp": "AMQP readiness check (Health\\AmqpCheck)",
+                "symfony/http-client": "Share target check against auth-service (Sharing\\ShareTargetVerifier)",
                 "symfony/messenger": "Request ID propagation to consumers (RequestIdMiddleware, RequestIdWorkerSubscriber)"
             },
             "type": "library",
@@ -7685,16 +7687,16 @@
     "packages-dev": [
         {
             "name": "masterminds/html5",
-            "version": "2.13.0",
+            "version": "2.15.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Masterminds/html5-php.git",
-                "reference": "a0d4fa584963d60c6abef6606e1f11ad91df07fd"
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/a0d4fa584963d60c6abef6606e1f11ad91df07fd",
-                "reference": "a0d4fa584963d60c6abef6606e1f11ad91df07fd",
+                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/22508b6c6e2c2755476053289eb98a7241717519",
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519",
                 "shasum": ""
             },
             "require": {
@@ -7747,10 +7749,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Masterminds/html5-php/issues",
-                "source": "https://github.com/Masterminds/html5-php/tree/2.13.0"
+                "source": "https://github.com/Masterminds/html5-php/tree/2.15.1"
             },
-            "time": "2026-12-08T21:56:46+00:00",
-            "published-time": "2026-12-08T21:57:45+00:00"
+            "time": "2026-12-28T19:30:37+00:00",
+            "published-time": "2026-12-28T19:32:46+00:00"
         },
         {
             "name": "myclabs/deep-copy",

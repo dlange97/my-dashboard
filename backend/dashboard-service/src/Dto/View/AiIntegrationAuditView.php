@@ -16,7 +16,7 @@ final class AiIntegrationAuditView
     public ?string $actorUserId;
     #[OA\Property(enum: ['created', 'key_replaced', 'enabled', 'disabled', 'model_changed', 'deleted'])]
     public string $action;
-    #[OA\Property(enum: ['gemini', 'openai', 'anthropic'])]
+    #[OA\Property(enum: ['gemini', 'openai', 'anthropic', 'tavily', 'exa', 'brave'])]
     public string $provider;
     public ?string $requestId;
 }

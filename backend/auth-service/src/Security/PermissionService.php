@@ -51,12 +51,15 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
+            'tracking.view',
             'users.view',
             'users.create',
             'users.assign_roles',
             'settings.view',
             'settings.manage',
             self::PERMISSION_INTEGRATIONS_MANAGE,
+            // Tracking: creating topics and running paid / quota bound checks spends the instance's keys.
+            'tracking.manage',
         ],
         self::ROLE_MANAGER => [
             'dashboard.view',
@@ -72,6 +75,7 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
+            'tracking.view',
             'users.view',
             'users.create',
             'settings.view',
@@ -90,6 +94,7 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
+            'tracking.view',
         ],
         self::ROLE_USER => [
             'dashboard.view',
@@ -105,6 +110,7 @@ class PermissionService
             'notes.manage',
             'checklists.view',
             'checklists.manage',
+            'tracking.view',
         ],
     ];
 

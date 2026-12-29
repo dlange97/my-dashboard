@@ -11,12 +11,13 @@ import { rateLimitedMessage } from "../../utils/apiErrorMessage";
 import { firstErrorField } from "../../utils/violations";
 import { Alert, Badge, Button, ConfirmDialog, Field, Input, ListSkeleton, QueryBoundary, ReadOnlyNotice, Switch } from "../ui";
 import AiIntegrationAudit from "./AiIntegrationAudit";
+import AiKeyOrder from "./AiKeyOrder";
 import "./aiIntegrations.css";
 
 /**
- * F6: "AI integrations" section of the settings (Gemini, ChatGPT/OpenAI,
- * Claude/Anthropic). Only the storage of the keys: no connection test, the
- * AI features come later. SR-15 (threat model):
+ * F6: "AI integrations" section of the settings: the keys of the AI providers
+ * (Gemini, OpenAI, Anthropic) and of the search services (Tavily, Exa, Brave),
+ * and the order in which tracking uses them. No connection test. SR-15 (threat model):
  * - the API key lives only in an uncontrolled <input type="password"> (its DOM
  *   node), is read once on submit and is never put into React state, props,
  *   the query cache, a mutation (no useMutation: its `variables` would stay in
@@ -255,10 +256,12 @@ function ProviderCard({ def, item, instanceId, canManage, saveBlocked, pending, 
               <dd>{item.enabled ? t("common.yes", "Yes") : t("common.no", "No")}</dd>
             </div>
           )}
-          <div>
-            <dt>{t("aiIntegrations.model", "Model")}</dt>
-            <dd className="ai-card__mono">{item.model || t("aiIntegrations.model.default", "Provider default")}</dd>
-          </div>
+          {!def.search && (
+            <div>
+              <dt>{t("aiIntegrations.model", "Model")}</dt>
+              <dd className="ai-card__mono">{item.model || t("aiIntegrations.model.default", "Provider default")}</dd>
+            </div>
+          )}
           <div>
             <dt>{t("aiIntegrations.updatedAt", "Updated")}</dt>
             <dd>{formatDateSafe(dateFormatter, item.updatedAt)}</dd>
@@ -301,6 +304,7 @@ function ProviderCard({ def, item, instanceId, canManage, saveBlocked, pending, 
                 data-form-type="other"
               />
             </Field>
+            {!def.search && (
             <Field
               label={t("aiIntegrations.model", "Model")}
               optional
@@ -320,6 +324,7 @@ function ProviderCard({ def, item, instanceId, canManage, saveBlocked, pending, 
                 onChange={(event) => setModelDraft(event.target.value)}
               />
             </Field>
+            )}
             <div className="ai-card__actions">
               <Button ref={submitRef} type="submit" loading={busy} disabled={blocked || saveBlocked}>
                 {item.configured ? t("aiIntegrations.save", "Save changes") : t("aiIntegrations.saveKey", "Save key")}
@@ -392,6 +397,7 @@ export default function AiIntegrationsSettings() {
         old ? { ...old, items: old.items.map((entry) => (entry.provider === view.provider ? view : entry)) } : old,
       );
       queryClient.invalidateQueries({ queryKey: [...key, "audit"] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.tracking(forInstance) });
     },
     [queryClient, sessionWrite],
   );
@@ -439,8 +445,8 @@ export default function AiIntegrationsSettings() {
     <div className="ai-integrations">
       <Alert variant="info">
         {t(
-          "aiIntegrations.intro",
-          "For now this section only stores the API keys of your AI providers. The AI features that use them will be added later; there is no connection test yet.",
+          "aiIntegrations.intro.tracking",
+          "The keys stored here are used by Tracking to search the web. There is no connection test: the first check of a topic shows whether a key works.",
         )}
       </Alert>
       {!canManage && (
@@ -487,6 +493,8 @@ export default function AiIntegrationsSettings() {
           );
         }}
       </QueryBoundary>
+
+      {canManage && <AiKeyOrder instanceId={instanceId} />}
 
       {canManage && <AiIntegrationAudit instanceId={instanceId} />}
     </div>

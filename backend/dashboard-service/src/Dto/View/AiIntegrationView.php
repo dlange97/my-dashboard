@@ -13,7 +13,7 @@ use OpenApi\Attributes as OA;
 #[OA\Schema(required: ['provider', 'label', 'configured', 'enabled', 'keyLast4', 'model', 'updatedAt'])]
 final class AiIntegrationView
 {
-    #[OA\Property(enum: ['gemini', 'openai', 'anthropic'])]
+    #[OA\Property(enum: ['gemini', 'openai', 'anthropic', 'tavily', 'exa', 'brave'])]
     public string $provider;
     public string $label;
     public bool $configured;

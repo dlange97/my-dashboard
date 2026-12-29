@@ -51,7 +51,7 @@ class AiIntegrationController extends AbstractController
     }
 
     #[Route('', name: 'index', methods: ['GET'])]
-    #[OA\Get(summary: 'Status of the AI integrations of the instance', description: 'Requires `settings.view`. Always three entries (Gemini, OpenAI, Anthropic). The API key is never returned: only `configured`, `keyLast4`, `enabled`, `model`, `updatedAt`. `Cache-Control: no-store`.')]
+    #[OA\Get(summary: 'Status of the AI integrations of the instance', description: 'Requires `settings.view`. Always one entry per provider (Gemini, OpenAI, Anthropic, Tavily, Exa, Brave). The API key is never returned: only `configured`, `keyLast4`, `enabled`, `model`, `updatedAt`. `Cache-Control: no-store`.')]
     #[OA\Response(response: 200, description: 'Status of every vendor.', content: new OA\JsonContent(ref: new Model(type: AiIntegrationListView::class)))]
     public function index(Request $request): JsonResponse
     {
@@ -76,7 +76,7 @@ class AiIntegrationController extends AbstractController
 
     #[Route('/{provider}', name: 'save', methods: ['PUT'])]
     #[OA\Put(summary: 'Create or update the integration of one AI vendor', description: 'Requires `integrations.manage`, `Content-Type: application/json` and `X-Instance-Id`. `apiKey` is write-only and required on creation; empty or absent on update keeps the stored key. 503 when the server has no encryption key (nothing is stored).')]
-    #[OA\Parameter(name: 'provider', in: 'path', required: true, schema: new OA\Schema(type: 'string', enum: ['gemini', 'openai', 'anthropic']))]
+    #[OA\Parameter(name: 'provider', in: 'path', required: true, schema: new OA\Schema(type: 'string', enum: ['gemini', 'openai', 'anthropic', 'tavily', 'exa', 'brave']))]
     #[OA\Response(response: 200, description: 'Saved (status only, never the key).', content: new OA\JsonContent(ref: new Model(type: AiIntegrationView::class)))]
     #[ProblemResponse(400)]
     #[ProblemResponse(404)]
@@ -100,7 +100,7 @@ class AiIntegrationController extends AbstractController
 
     #[Route('/{provider}', name: 'delete', methods: ['DELETE'])]
     #[OA\Delete(summary: 'Delete the integration of one AI vendor', description: 'Requires `integrations.manage` and `X-Instance-Id`. Physical delete of the stored ciphertext (no trash). Idempotent. Works without the encryption key.')]
-    #[OA\Parameter(name: 'provider', in: 'path', required: true, schema: new OA\Schema(type: 'string', enum: ['gemini', 'openai', 'anthropic']))]
+    #[OA\Parameter(name: 'provider', in: 'path', required: true, schema: new OA\Schema(type: 'string', enum: ['gemini', 'openai', 'anthropic', 'tavily', 'exa', 'brave']))]
     #[OA\Response(response: 204, description: 'Deleted (or nothing to delete).')]
     #[ProblemResponse(400)]
     #[ProblemResponse(404)]

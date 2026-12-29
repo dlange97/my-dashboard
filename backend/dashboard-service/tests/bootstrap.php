@@ -27,6 +27,10 @@ if (!empty($_SERVER['APP_DEBUG'])) {
     umask(0000);
 }
 
+// Tracking is off by default (the containers export 0): tests run it switched on; no request ever leaves (mocks).
+$_SERVER['TRACKING_ENABLED'] = $_ENV['TRACKING_ENABLED'] = '1';
+putenv('TRACKING_ENABLED=1');
+
 // W9: throw-away key of the AI integrations (random per run, never the real compose secret).
 $aiKeyDir = dirname(__DIR__) . '/var/ai-keys-test';
 if (!is_dir($aiKeyDir)) {

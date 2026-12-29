@@ -32,6 +32,7 @@ const ChecklistsIndexPage = lazy(() => import("./pages/checklists/ChecklistsInde
 const ChecklistTemplatePage = lazy(() => import("./pages/checklists/ChecklistTemplatePage"));
 const ChecklistRunPage = lazy(() => import("./pages/checklists/ChecklistRunPage"));
 const ChecklistTrashPage = lazy(() => import("./pages/checklists/ChecklistTrashPage"));
+const TrackingPage = lazy(() => import("./pages/tracking/TrackingPage"));
 // Dev-only component gallery; tree-shaken from production builds.
 const UiGalleryPage = import.meta.env.DEV
   ? lazy(() => import("./pages/UiGalleryPage"))
@@ -155,6 +156,10 @@ function App() {
             }
           />
           {/* C-web (UX 1.2): static segments before :templateId */}
+          <Route path="tracking" element={<RequirePermission permission="tracking.view"><TrackingPage /></RequirePermission>} />
+          <Route path="tracking/new" element={<RequirePermission permission="tracking.view"><TrackingPage /></RequirePermission>} />
+          <Route path="tracking/:topicId" element={<RequirePermission permission="tracking.view"><TrackingPage /></RequirePermission>} />
+          <Route path="tracking/:topicId/edit" element={<RequirePermission permission="tracking.view"><TrackingPage /></RequirePermission>} />
           <Route path="checklists" element={<RequirePermission permission="checklists.view"><ChecklistsIndexPage /></RequirePermission>} />
           <Route path="checklists/trash" element={<RequirePermission permission="checklists.view"><ChecklistTrashPage /></RequirePermission>} />
           <Route path="checklists/runs/:runId" element={<RequirePermission permission="checklists.view"><ChecklistRunPage /></RequirePermission>} />

@@ -72,10 +72,12 @@ services:
   # Data stores keep their default capabilities (the images chown/gosu on start), but never gain new ones.
   mysql:
     ports: !reset []
+    networks: [mydashboard, tracking]
     security_opt: ["no-new-privileges:true"]
 
   rabbitmq:
     ports: !reset []
+    networks: [mydashboard, tracking]
     security_opt: ["no-new-privileges:true"]
 
   # ── auth ───────────────────────────────────────────────────
@@ -186,6 +188,22 @@ services:
     environment: *verifier-prod-env
     # extends the dev dashboard-php, which mounts the AI key: the migration job must not have it.
     secrets: !override [jwt_public_key]
+
+  # Tracking worker: AI key encryption key (with dashboard-php the only holders), own network with the database and the
+  # broker only (plus the internet for the providers).
+  tracking-worker:
+    <<: *prod-php
+    volumes: !reset []
+    entrypoint: !reset []
+    image: ${IMAGE_REGISTRY:-mydashboard}/dashboard-php:${IMAGE_TAG:-latest}
+    environment: *verifier-prod-env
+    secrets: [jwt_public_key, AI_KEYS_ENCRYPTION_KEY]
+    networks: !override [tracking]
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'messenger:consume' >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   # ── events ─────────────────────────────────────────────────
   events-php:
@@ -401,6 +419,11 @@ services:
     ports: !reset []
     volumes: !reset []
     environment: !reset {}
+
+networks:
+  # Tracking egress: the worker sees only MySQL and RabbitMQ (and the internet for the providers).
+  tracking:
+    driver: bridge
 
 secrets:
   # Paths on the deploy host (never in the repo; ./secrets/ is git-ignored).

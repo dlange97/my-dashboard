@@ -52,7 +52,8 @@ export default function TodoList() {
   const { user, hasPermission } = useAuth();
   const toast = useToast();
   const canManage = hasPermission?.("todos.manage") ?? true;
-  const { query, todos, add, update, toggle, remove } = useTodos();
+  const { query, todos, add, update, toggle, remove, saveLink } = useTodos();
+  const [expandedId, setExpandedId] = useState(null);
   const [filter, setFilter] = useState("open");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null);
@@ -94,6 +95,9 @@ export default function TodoList() {
       onEdit={setEditing}
       onShare={share.openShareModal}
       onDelete={remove}
+      expanded={expandedId === todo.id}
+      onExpand={() => setExpandedId((current) => (current === todo.id ? null : todo.id))}
+      onLink={saveLink}
     />
   );
 

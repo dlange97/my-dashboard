@@ -166,9 +166,15 @@ final class TodoService
         $this->sharedResourceAccessService->assertAccessible($item, $userId, 'You do not have access to this todo item.');
     }
 
-    /** @return array<string, mixed> */
-    public function serialize(TodoItem $item): array
+    /**
+     * @param array{lists: array<int, true>, runs: array<string, true>} $visible TodoLinkService::visible() of the caller
+     * @return array<string, mixed>
+     */
+    public function serialize(TodoItem $item, array $visible = ['lists' => [], 'runs' => []]): array
     {
+        $listId = $item->getShoppingListId();
+        $runId = $item->getChecklistRunId();
+
         return [
             'id'        => $item->getId(),
             'version'   => $item->getVersion(),
@@ -177,6 +183,10 @@ final class TodoService
             'dueDate'   => $item->getDueDate()?->format('Y-m-d'),
             'ownerId'   => $item->getOwnerId(),
             'sharedWithUserIds' => $item->getSharedWithUserIds(),
+            'shoppingListId'  => $listId !== null && isset($visible['lists'][$listId]) ? $listId : null,
+            'hasShoppingList' => $listId !== null,
+            'checklistRunId'  => $runId !== null && isset($visible['runs'][$runId]) ? $runId : null,
+            'hasChecklistRun' => $runId !== null,
             'createdBy' => $item->getCreatedBy(),
             'createdAt' => $item->getCreatedAt()?->format('c'),
             'updatedAt' => $item->getUpdatedAt()?->format('c'),

@@ -1,5 +1,30 @@
 parameters:
   env(MIN_CLIENT_VERSION): ""
+  # Tracking (SR-T14): off unless the operator switches it on; hard ceiling of the monthly limit an admin can set.
+  env(TRACKING_ENABLED): "0"
+  env(TRACKING_MAX_MONTHLY_USD): "50"
+  # Allow-list of models with prices (USD per million tokens) and the worst case of one run (USD), booked before the
+  # call. Vendor price lists of 2026-12. Claude Haiku 5.5 is priced with its higher tier (prompt over 100k tokens).
+  tracking.models:
+    anthropic:
+      claude-haiku-5-5: { input: 0.5, output: 2.5, reserve: 0.25 }
+      claude-sonnet-5-6: { input: 2.0, output: 10.0, reserve: 0.80 }
+    openai:
+      gpt-6-luna: { input: 0.2, output: 0.75, reserve: 0.20 }
+    # Google grounding on the free tier: only gemini-2.5-flash-lite (500 requests a day). Models that need a paid
+    # project (3.x) stay off the list: their calls would not be counted against the monthly USD limit.
+    gemini:
+      gemini-2.5-flash-lite: []
+  tracking.default_models:
+    anthropic: claude-haiku-5-5
+    openai: gpt-6-luna
+    gemini: gemini-2.5-flash-lite
+  # Calls per instance we allow ourselves, below the free allowances, so a free key never turns into a bill.
+  tracking.quotas:
+    gemini: { day: 100 }
+    tavily: { month: 900 }
+    exa: { month: 500 }
+    brave: { month: 900 }
   env(AI_KEYS_ENCRYPTION_KEY_FILE): "/run/secrets/AI_KEYS_ENCRYPTION_KEY"
 
 imports:

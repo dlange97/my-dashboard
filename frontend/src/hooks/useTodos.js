@@ -93,6 +93,20 @@ export function useTodos() {
     [replace, toast, t],
   );
 
+  /** Attach / detach: `request` answers with the todo. Resolves to false (with a toast) when it was refused. */
+  const saveLink = useCallback(
+    async (request) => {
+      try {
+        replace(await request());
+        return true;
+      } catch (error) {
+        toast.error(saveErrorMessage(error, t("todo.links.error", "Couldn't change what is attached.")));
+        return false;
+      }
+    },
+    [replace, toast, t],
+  );
+
   const remove = useCallback(
     async (todo) => {
       const snapshot = asList(queryClient.getQueryData(key));
@@ -141,5 +155,5 @@ export function useTodos() {
     [queryClient, key, write, toast, t],
   );
 
-  return { query, todos: asList(query.data), add, update, toggle, remove };
+  return { query, todos: asList(query.data), add, update, toggle, remove, saveLink };
 }

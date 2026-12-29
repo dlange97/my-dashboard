@@ -33,12 +33,25 @@ framework:
           max_retries: 5
           delay: 1000
           multiplier: 2
+      # Tracking: paid and quota bound searches, consumed only by tracking-worker (the only other process with the AI
+      # key encryption key, SR-T15). No retries: a second delivery must never pay twice (SR-T09).
+      tracking:
+        dsn: "%env(MESSENGER_TRACKING_DSN)%"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+        options:
+          exchange: { name: tracking, type: fanout }
+          queues:
+            tracking.dashboard: ~
+        retry_strategy:
+          max_retries: 0
     routing:
+      'App\Message\TrackingRunRequested': tracking
       'MyDashboard\Shared\Message\LiveChange': live
       'MyDashboard\Shared\Message\ResourceShared': async
 
 # SEC-10: Messenger serializer. Messages travel as JSON; the allow-list holds what this service publishes.
 parameters:
+  env(MESSENGER_TRACKING_DSN): "in-memory://"
   env(MESSENGER_ACCEPT_LEGACY_PHP): "0"
 
 services:
@@ -49,6 +62,7 @@ services:
         - 'MyDashboard\Shared\Message\UserDeactivated'
         - 'MyDashboard\Shared\Message\LiveChange'
         - 'MyDashboard\Shared\Message\ResourceShared'
+        - 'App\Message\TrackingRunRequested'
       $acceptLegacyPhp: "%env(bool:MESSENGER_ACCEPT_LEGACY_PHP)%"
 
 when@test:
@@ -58,3 +72,4 @@ when@test:
         async: "in-memory://"
         live: "in-memory://"
         user_events: "in-memory://"
+        tracking: "in-memory://"

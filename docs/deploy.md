@@ -68,7 +68,7 @@ Rotacja kluczy unieważnia wszystkie access tokeny. Refresh tokeny (losowe, w ba
 
 ### 2.2a. Klucz szyfrujący integracji AI (W9)
 
-Ustawienia → integracje AI przechowują klucze API dostawców (Gemini, OpenAI, Anthropic) **per instancja, wyłącznie jako szyfrogram** (XChaCha20-Poly1305, dane dodatkowe `instance_id|provider`, losowy nonce, prefiks wersji `v1:`). Klucz szyfrujący to **compose secret (plik)** `AI_KEYS_ENCRYPTION_KEY`, montowany **tylko w `dashboard-php`** (nie w `dashboard-scheduler` ani `dashboard-migrate`; pilnuje tego `docker/ci/check-prod-hardening.sh`). To nie jest zmienna środowiskowa i nie wywodzi się z `APP_SECRET`. Bez pliku API zapisu odpowiada 503 `ai_integrations_unavailable` i niczego nie zapisuje (usuwanie klucza działa).
+Ustawienia → integracje AI przechowują klucze API dostawców (Gemini, OpenAI, Anthropic oraz wyszukiwarek Tavily, Exa, Brave) **per instancja, wyłącznie jako szyfrogram** (XChaCha20-Poly1305, dane dodatkowe `instance_id|provider`, losowy nonce, prefiks wersji `v1:`). Klucz szyfrujący to **compose secret (plik)** `AI_KEYS_ENCRYPTION_KEY`, montowany **tylko w `dashboard-php` i `tracking-worker`** (nie w `dashboard-scheduler` ani `dashboard-migrate`; pilnuje tego `docker/ci/check-prod-hardening.sh`). To nie jest zmienna środowiskowa i nie wywodzi się z `APP_SECRET`. Bez pliku API zapisu odpowiada 503 `ai_integrations_unavailable` i niczego nie zapisuje (usuwanie klucza działa).
 
 ```bash
 install -d -m 700 secrets/ai
@@ -90,6 +90,8 @@ Format pliku: jedna linia base64 (32 bajty) albo keyring JSON `{"current":"v2","
 6. Kopie zapasowe sprzed rotacji zawierają szyfrogram `v1`: zniszcz klucz `v1` dopiero po wygaśnięciu ostatniej takiej kopii (retencja kopii: zalecane do 30 dni). Przy podejrzeniu wycieku klucza odwołaj dodatkowo same klucze API u dostawców.
 
 Dziennik zmian integracji: tabela `ai_integration_audit` (kto, instancja, dostawca, akcja, czas, IP; bez wartości klucza), retencja 12 miesięcy (`app:ai-audit:purge`, w schedulerze codziennie 03:30) i kanał logów `audit`. Likwidacja instancji: `php bin/console app:ai-integrations:purge-instance <instanceId>`. Dane osobowe w audycie (identyfikator użytkownika, IP) ujmij w rejestrze czynności; prompty wysyłane do dostawców AI (transfer poza EOG) opisze DPO przy podłączaniu funkcji AI (SR-23).
+
+**Śledzenie (tracking).** Domyślnie wyłączone: `TRACKING_ENABLED=1` w `.env.prod` włącza je dla `dashboard-php`, `dashboard-scheduler` i `tracking-worker`; `TRACKING_MAX_MONTHLY_USD` (domyślnie 50) to górna granica limitu, który administrator ustawia w Ustawieniach → integracje AI. `tracking-worker` (obraz `dashboard-php`, `messenger:consume tracking`) jako jedyny wychodzi do dostawców AI i wyszukiwarek; w prod działa w osobnej sieci `tracking`. Wdrażaj go razem z `dashboard-php` i `dashboard-scheduler`; po zmianie kodu wymaga restartu. Klucze ustawiaj osobne dla tej aplikacji i z limitem wydatków w konsoli dostawcy. **Darmowe klucze (Gemini, Tavily, Exa) muszą pochodzić z kont bez włączonych płatności** (aplikacja nie potrafi sprawdzić planu). Jeśli konto może naliczać opłaty, zaznacz przy kluczu w Ustawieniach „konto ma włączone płatności”: każde wywołanie jest wtedy liczone do limitu USD stałą stawką (Gemini i Tavily 0,01, Exa 0,02). Brave wymaga karty, więc liczy się zawsze (0,01). Z Gemini dozwolony jest tylko model `gemini-2.5-flash-lite`.
 
 **Ustawienia PHP w obrazie prod (W9R-03, SR-8).** `backend/docker/php/conf.d/prod-hardening.ini` (instalowany tylko w stage `prod` jako `zz-prod-hardening.ini`): `display_errors=Off`, `display_startup_errors=Off`, `log_errors=On` (log na stderr), `zend.exception_ignore_args=On`, `expose_php=Off`. Wspólny `app.ini` (każdy stage, także dev) ma `log_errors=On` i `zend.exception_ignore_args=On`: ślad wyjątku nie niesie wartości argumentów, więc klucz API ani treść żądania nie trafią do logu przez `getTraceAsString()`. W dev `display_errors` zostaje włączone. Ini jest wbudowane w obraz: kontener dev przejmie je po `docker compose build dashboard-php` (weryfikacja bez przebudowy: `docker run --rm --entrypoint php -v <app.ini>:/usr/local/etc/php/conf.d/zz-app.ini:ro -v <prod-hardening.ini>:/usr/local/etc/php/conf.d/zz-prod-hardening.ini:ro mydashboard/dashboard-php:dev -i`). `docker/ci/check-prod-hardening.sh` pilnuje pliku i jego instalacji w stage `prod`.
 
@@ -143,7 +145,7 @@ deploy_service() {   # $1 = auth|dashboard|events|notification|translation, dale
 deploy_service notification notification-worker live-publisher
 dc up -d --no-deps --wait mercure                           # L2: hub (MERCURE_IMAGE = digest z CI), zob. 9
 deploy_service auth auth-scheduler
-deploy_service dashboard dashboard-scheduler
+deploy_service dashboard dashboard-scheduler tracking-worker
 deploy_service events events-scheduler
 deploy_service translation translation-worker
 dc up -d --no-deps --wait frontend nginx
