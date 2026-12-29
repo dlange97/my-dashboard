@@ -188,7 +188,6 @@ class EventServiceTest extends TestCase
 
         // Force the private $id via Reflection (no DB in unit tests)
         $ref = new \ReflectionProperty(Event::class, 'id');
-        $ref->setAccessible(true);
         $ref->setValue($event, $id);
 
         return $event;

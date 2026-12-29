@@ -50,7 +50,6 @@ final readonly class CurlHubClient implements HubClient
         $body = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $errno = curl_errno($curl);
-        curl_close($curl);
 
         if ($body === false || $errno !== 0) {
             throw new HubPublishException(sprintf('Hub not reachable (curl error %d).', $errno));

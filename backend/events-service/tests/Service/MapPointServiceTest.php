@@ -124,7 +124,6 @@ class MapPointServiceTest extends TestCase
         $point->setOwnerId($ownerId);
 
         $ref = new \ReflectionProperty(MapPoint::class, 'id');
-        $ref->setAccessible(true);
         $ref->setValue($point, $id);
 
         return $point;

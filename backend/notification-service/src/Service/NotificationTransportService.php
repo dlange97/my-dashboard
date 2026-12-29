@@ -91,7 +91,6 @@ class NotificationTransportService
 
             curl_exec($ch);
             $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
 
             return $statusCode >= 200 && $statusCode < 300;
         } catch (\Throwable) {

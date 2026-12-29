@@ -139,7 +139,6 @@ final class JwtSessionSettingServiceTest extends TestCase
         $setting->setTtlSeconds($ttlSeconds);
 
         $ref = new \ReflectionProperty(JwtSessionSetting::class, 'id');
-        $ref->setAccessible(true);
         $ref->setValue($setting, $id);
 
         return $setting;

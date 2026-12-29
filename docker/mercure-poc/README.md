@@ -14,9 +14,9 @@ An isolated proof of concept for the Mercure hub behind nginx. It is **not** wir
 | `mercure` | production-like hub (`hub/Caddyfile`): `dunglas/mercure:v1.1.10` pinned by digest, uid 65534, `read_only`, `cap_drop: ALL`, `admin off`, transport `local`, static ES256 keys |
 | `mercure-short` | same hub, `write_timeout 20s`, `heartbeat 5s`, no subscription limits (P1, connection-budget test) |
 | `mercure-jwks` | same hub, subscriber keys from `jwks_uri` (P6) |
-| `nginx` | `nginx:1.27-alpine`, `127.0.0.1:18080`; `location = /.well-known/mercure` is the production block (`nginx/snippets/mercure-*.conf`); the other locations are PoC variants |
+| `nginx` | `nginx:1.30-alpine`, `127.0.0.1:18080`; `location = /.well-known/mercure` is the production block (`nginx/snippets/mercure-*.conf`); the other locations are PoC variants |
 | `echo` | header echo behind the same nginx snippet (what the hub would receive) |
-| `client` / `keygen` | `node:20` tools (profile `tools`): test runner and throwaway key generator |
+| `client` / `keygen` | `node:26` tools (profile `tools`): test runner and throwaway key generator |
 
 Networks: `poc_front` (host ↔ nginx ↔ client), `live_edge` (nginx ↔ hubs, `internal`), `live_pub`
 (client as publisher ↔ hubs, `internal`). The hubs have no `ports:`.
@@ -48,7 +48,7 @@ rm -rf .keys
 - Trivy: `docker run --rm -v /root/.cache aquasec/trivy:latest image --image-src remote --severity CRITICAL,HIGH <image@digest>`.
 
 ## Smoke of the real dev stack (L2)
-`tools/dev-smoke.sh [email]` runs `tools/dev-smoke.mjs` (node:20-alpine) against nginx -> mercure of the main dev stack
+`tools/dev-smoke.sh [email]` runs `tools/dev-smoke.mjs` (node:26-alpine) against nginx -> mercure of the main dev stack
 (not the PoC hubs): token endpoint, delivery latency of a real change (one map point, created and hard-deleted),
 envelope, per-token limit, `Last-Event-ID`, the nginx query allow-list, cookie handling and the heartbeat (~40 s).
 It issues one subscriber token (counts against the 8-token cap of the user) and prints no token.

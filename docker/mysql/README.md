@@ -16,7 +16,7 @@ MySQL setup for local development (and the single-host compose deployment).
 ## Behavior
 
 Both scripts are mounted into `/docker-entrypoint-initdb.d/` (`10-init.sh`, `20-service-users.sh`) and
-run automatically on the first start with an empty `mysql_data` volume.
+run automatically on the first start with an empty `mysql97_data` volume.
 
 For an EXISTING volume (init scripts do not run again) apply the service users with:
 

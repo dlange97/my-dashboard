@@ -147,7 +147,7 @@ done
 if jq -e '.services["translation-worker"].environment.MESSENGER_USER_EVENTS_DSN // "" | startswith("amqp://")' <<<"$all_json" >/dev/null; then
   echo "ok   translation-worker consumes user_events"; else echo "FAIL translation-worker has no user_events DSN"; fail=1; fi
 lp="$(jq -c '.services["live-publisher"] | {db: (.environment.DATABASE_URL // ""), keys: ([.environment // {} | keys[] | select(test("^NOTIFICATION_|^MESSENGER_(TRANSPORT|USER_EVENTS)_DSN$"))]), secrets: ([.secrets[]?.source] | sort)}' <<<"$all_json")"
-if [ "$lp" = '{"db":"mysql://none@127.0.0.1:1/none?serverVersion=8.4&charset=utf8mb4","keys":[],"secrets":["mercure_publisher_key"]}' ]; then
+if [ "$lp" = '{"db":"mysql://none@127.0.0.1:1/none?serverVersion=9.7&charset=utf8mb4","keys":[],"secrets":["mercure_publisher_key"]}' ]; then
   echo "ok   live-publisher: no database credentials, no provider keys, only the publisher key"
 else
   echo "FAIL live-publisher privileges: $lp"; fail=1

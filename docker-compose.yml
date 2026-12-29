@@ -64,7 +64,7 @@ x-common-env: &common-env
 
 x-notification-env: &notification-env
   APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required — copy .env.example to .env and set a strong value}
-  DATABASE_URL: "mysql://notification_svc:${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/notifications?serverVersion=8.4&charset=utf8mb4"
+  DATABASE_URL: "mysql://notification_svc:${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/notifications?serverVersion=9.7&charset=utf8mb4"
   NOTIFICATION_EMAIL_PROVIDER: ${NOTIFICATION_EMAIL_PROVIDER:-log}
   NOTIFICATION_EMAIL_API_URL: ${NOTIFICATION_EMAIL_API_URL:-}
   NOTIFICATION_EMAIL_API_KEY: ${NOTIFICATION_EMAIL_API_KEY:-}
@@ -74,9 +74,9 @@ x-notification-env: &notification-env
   PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=notification-service}
 
 services:
-  # ─── MySQL 8.4 (shared instance, separate databases, one user per service) ──
+  # ─── MySQL 9.7 (shared instance, separate databases, one user per service) ──
   mysql:
-    image: mysql:8.4
+    image: mysql:9.7
     container_name: mydashboard-mysql
     restart: unless-stopped
     environment:
@@ -92,18 +92,19 @@ services:
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - mysql97_data:/var/lib/mysql
       - ./docker/mysql/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
       - ./docker/mysql/service-users.sh:/docker-entrypoint-initdb.d/20-service-users.sh:ro
       - ./docker/mysql/my.cnf:/etc/mysql/conf.d/my.cnf:ro
     healthcheck:
+      # TCP, not the socket: the temporary server of the first start (init scripts, --skip-networking) must not count as healthy.
       test:
         [
           "CMD",
           "mysqladmin",
           "ping",
           "-h",
-          "localhost",
+          "127.0.0.1",
           "-u",
           "root",
           "-p${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}",
@@ -115,8 +116,10 @@ services:
       - mydashboard
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4-management-alpine
     container_name: mydashboard-rabbitmq
+    # Fixed: the data directory is named after the node (rabbit@<hostname>), a new container must find the same one.
+    hostname: rabbitmq
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required — copy .env.example to .env and set a value}
@@ -124,6 +127,8 @@ services:
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq44_data:/var/lib/rabbitmq
     healthcheck:
       # Every ping boots an Erlang VM (about 3 s of CPU): often only while starting (start_interval, Docker 25+).
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -152,7 +157,7 @@ services:
     environment:
       <<: [*common-env, *messenger-env, *xdebug-env, *mercure-env]
       APP_SECRET: ${AUTH_APP_SECRET:?AUTH_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://auth_svc:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/auth?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://auth_svc:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/auth?serverVersion=9.7&charset=utf8mb4"
       # The private key never leaves this service (jwt_keys volume); only public.pem is published
       # to the jwt_public volume read by the other services.
       JWT_KEY_ROLE: issuer
@@ -197,7 +202,7 @@ services:
     environment:
       <<: [*common-env, *messenger-env]
       APP_SECRET: ${AUTH_APP_SECRET:?AUTH_APP_SECRET is required}
-      DATABASE_URL: "mysql://auth_svc:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required}@mysql:3306/auth?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://auth_svc:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required}@mysql:3306/auth?serverVersion=9.7&charset=utf8mb4"
       JWT_KEY_ROLE: issuer
       JWT_SECRET_KEY: "%kernel.project_dir%/config/jwt/private.pem"
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?JWT_PASSPHRASE is required}
@@ -237,7 +242,7 @@ services:
     environment: &dashboard-env
       <<: [*common-env, *messenger-env, *xdebug-env]
       APP_SECRET: ${DASHBOARD_APP_SECRET:?DASHBOARD_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://dashboard_svc:${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/dashboard?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://dashboard_svc:${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/dashboard?serverVersion=9.7&charset=utf8mb4"
       # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
       AUTH_SERVICE_URL: "http://nginx:8081"
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=dashboard-service}
@@ -330,7 +335,7 @@ services:
     environment: &events-env
       <<: [*common-env, *messenger-env, *xdebug-env]
       APP_SECRET: ${EVENTS_APP_SECRET:?EVENTS_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://events_svc:${EVENTS_DB_PASSWORD:?EVENTS_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/events?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://events_svc:${EVENTS_DB_PASSWORD:?EVENTS_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/events?serverVersion=9.7&charset=utf8mb4"
       # SR-C21: internal gateway listener (nginx :8081, not published), see docker/nginx/snippets/internal-gateway.conf.
       AUTH_SERVICE_URL: "http://nginx:8081"
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=events-service}
@@ -471,7 +476,7 @@ services:
     environment:
       <<: [*common-env, *xdebug-env]
       APP_SECRET: ${TRANSLATION_APP_SECRET:?TRANSLATION_APP_SECRET is required — copy .env.example to .env and set a strong value}
-      DATABASE_URL: "mysql://translation_svc:${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/translations?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://translation_svc:${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required — run ./dev.sh or add it to .env}@mysql:3306/translations?serverVersion=9.7&charset=utf8mb4"
       DEFAULT_URI: "${APP_PUBLIC_URL:-http://localhost}"
       PHP_IDE_CONFIG: ${PHP_IDE_CONFIG:-serverName=translation-service}
     volumes:
@@ -500,7 +505,7 @@ services:
     environment:
       <<: *common-env
       APP_SECRET: ${TRANSLATION_APP_SECRET:?TRANSLATION_APP_SECRET is required}
-      DATABASE_URL: "mysql://translation_svc:${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required}@mysql:3306/translations?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://translation_svc:${TRANSLATION_DB_PASSWORD:?TRANSLATION_DB_PASSWORD is required}@mysql:3306/translations?serverVersion=9.7&charset=utf8mb4"
       DEFAULT_URI: "${APP_PUBLIC_URL:-http://localhost}"
       MESSENGER_USER_EVENTS_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/user_events"
       XDEBUG_MODE: "off"
@@ -517,7 +522,7 @@ services:
 
   # ─── Nginx (API Gateway) ──────────────────────────────────
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     container_name: mydashboard-nginx
     restart: unless-stopped
     depends_on:
@@ -612,7 +617,7 @@ services:
       # broker DSN; DATABASE_URL is a placeholder without credentials (Doctrine is wired but never connects here).
       <<: [*common-env, *mercure-env]
       APP_SECRET: ${NOTIFICATION_APP_SECRET:?NOTIFICATION_APP_SECRET is required}
-      DATABASE_URL: "mysql://none@127.0.0.1:1/none?serverVersion=8.4&charset=utf8mb4"
+      DATABASE_URL: "mysql://none@127.0.0.1:1/none?serverVersion=9.7&charset=utf8mb4"
       MESSENGER_LIVE_DSN: "amqp://${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}:${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}@rabbitmq:5672/%2f/live"
       XDEBUG_MODE: "off"
       # Composer, migrations and the access-JWT key are handled by notification-php; this one only consumes "live".
@@ -660,7 +665,10 @@ services:
 
 
 volumes:
-  mysql_data:
+  # One volume per server series (docs/deploy.md 10): data is moved with a dump, never by mounting the old volume into
+  # a newer server. MySQL 8.4 used `mysql_data`; it is no longer declared, so `down -v` does not remove it either.
+  mysql97_data:
+  rabbitmq44_data:
   auth_vendor:
   auth_scheduler_var:
   dashboard_vendor:

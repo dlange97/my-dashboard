@@ -60,7 +60,7 @@ services:
       HUB_SUB_MODE: jwks
 
   echo:
-    image: node:20
+    image: node:26
     user: "1000:1000"
     read_only: true
     cap_drop: [ALL]
@@ -71,7 +71,7 @@ services:
     networks: [live_edge]
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     environment:
       NGINX_WORKER_CONNECTIONS: ${POC_WORKER_CONNECTIONS:-4096}
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
@@ -90,7 +90,7 @@ services:
 
   # Test runner: subscriber through nginx (poc_front) and publisher on the internal network (live_pub).
   client:
-    image: node:20
+    image: node:26
     profiles: [tools]
     working_dir: /tools
     volumes:
@@ -100,7 +100,7 @@ services:
     networks: [poc_front, live_pub]
 
   keygen:
-    image: node:20
+    image: node:26
     profiles: [tools]
     command: ["node", "/tools/jwt.mjs", "keygen", "/out"]
     volumes:

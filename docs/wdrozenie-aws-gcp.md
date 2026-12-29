@@ -27,7 +27,7 @@ Stan cen i stosu: **2026-12-26**. Uzupełnia [deploy.md](deploy.md) (runbook apl
 
 ### 2.1. Kontenery w produkcji
 
-5× PHP-FPM, 3× scheduler, 2× worker, `live-publisher` (razem 11 kontenerów PHP), MySQL 8.4, RabbitMQ, nginx, frontend (statyczny), hub Mercure, plus jednorazowe migracje.
+5× PHP-FPM, 3× scheduler, 2× worker, `live-publisher` (razem 11 kontenerów PHP), MySQL 9.7, RabbitMQ, nginx, frontend (statyczny), hub Mercure, plus jednorazowe migracje.
 
 ### 2.2. RAM i CPU
 

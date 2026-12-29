@@ -484,3 +484,82 @@ Publikować `UserDeactivated` może więc tylko auth, a czytać `live` tylko liv
 - Access log nginx redaguje query huba i geokodera także przy zakodowanej ścieżce (L2-01: `$uri` po normalizacji, `snippets/geocode-log.conf`).
 
 > `JWT_TOKEN_TTL` nie może przekraczać 3600 s: usługi odrzucają każdy access token żyjący dłużej (`AccessTokenClaims`).
+
+## 10. Aktualizacja MySQL i RabbitMQ na istniejącym wdrożeniu
+
+Dotyczy przejścia MySQL 8.4 → 9.7 i RabbitMQ 3.13 → 4.4 (wydanie z `mysql97_data` i `rabbitmq44_data` w `docker-compose.yml`). Kolejne zmiany serii serwera rób tak samo: **nowy wolumen, dane ze zrzutu, stary wolumen nietknięty**.
+
+- **MySQL:** dane przenosi zrzut logiczny. Starego wolumenu (`mysql_data`) nigdy nie montuj w nowszym serwerze: MySQL podniósłby pliki danych nieodwracalnie i nie byłoby do czego wracać. MySQL 9 nie ma już `mysql_native_password`; konta tworzone przez `docker/mysql/*.sh` używają `caching_sha2_password`.
+- **RabbitMQ:** bezpośrednia aktualizacja 3.13 → 4.4 w miejscu nie jest wspierana (tylko przez 4.2), więc broker startuje na pustym wolumenie. Exchange i kolejki odtwarza Messenger (`auto_setup`) przy pierwszym użyciu, użytkownika tworzą zmienne `RABBITMQ_DEFAULT_*`. **Wiadomości nie są przenoszone**, dlatego kolejki muszą być puste przed zatrzymaniem starego brokera.
+
+Potrzebne jest okno serwisowe. Czas zależy od wielkości bazy: zmierz go w próbie (10.1).
+
+### 10.1. Przygotowanie (bez przerwy w działaniu)
+
+```bash
+git checkout <nowe wydanie>          # działające kontenery się nie zmieniają, dopóki nie wykonasz `dc up`
+dc build && dc pull --ignore-buildable
+docker volume ls | grep mysql        # zapisz nazwę starego wolumenu (<projekt>_mysql_data)
+# Konta: każde musi mieć caching_sha2_password (mysql_native_password nie zadziała w 9.x)
+dc exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT user, host, plugin FROM mysql.user"'
+```
+
+Zrób próbę: odtwórz bieżący zrzut w jednorazowym kontenerze `mysql:9.7` (bez wolumenu nazwanego i bez portów) i porównaj liczby wierszy jak w 10.2. Zrzuty zawierają dane osobowe: katalog poza repo, `umask 077`, usunięcie po ustalonym okresie.
+
+### 10.2. Okno serwisowe
+
+```bash
+umask 077; B=/srv/backup/$(date +%F)-mysql97; mkdir -p "$B"
+row_counts() {   # dokładna liczba wierszy każdej tabeli
+  dc exec -T mysql sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+    mysql -uroot -N -e "SELECT CONCAT(\"SELECT \", QUOTE(CONCAT(table_schema, \".\", table_name)), \", COUNT(*) FROM \`\", table_schema, \"\`.\`\", table_name, \"\`;\")
+      FROM information_schema.tables WHERE table_schema IN (\"auth\",\"dashboard\",\"events\",\"notifications\",\"translations\") ORDER BY 1" | mysql -uroot -N'
+}
+
+# 1. Koniec ruchu, potem opróżnienie kolejek przez działające workery.
+dc stop nginx
+dc exec -T rabbitmq rabbitmqctl -q list_queues name messages messages_unacknowledged   # czekaj, aż wszędzie jest 0 (także delay_*)
+dc exec -T notification-php php bin/console messenger:failed:show                      # puste albo wyjaśnione (leży w MySQL, przejdzie ze zrzutem)
+dc exec -T auth-php php bin/console app:relay-user-deactivations                       # outbox: pending = 0
+
+# 2. Zatrzymanie wszystkiego, co zapisuje; ponowne sprawdzenie kolejek.
+dc stop auth-scheduler dashboard-scheduler events-scheduler tracking-worker notification-worker translation-worker \
+  live-publisher auth-php dashboard-php events-php notification-php translation-php
+dc exec -T rabbitmq rabbitmqctl -q list_queues name messages                           # nadal 0; jeśli nie, uruchom workery i wróć do 1
+
+# 3. Zrzut i stan "przed".
+dc exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines --triggers --events \
+  --hex-blob --set-gtid-purged=OFF --databases auth dashboard events notifications translations' > "$B/all.sql"
+tail -1 "$B/all.sql"                 # musi być "-- Dump completed on ..."; bez tej linii STOP
+row_counts > "$B/before.tsv"
+
+# 4. Nowe serwery na nowych, pustych wolumenach (skrypty init tworzą bazy i użytkowników serwisów z ich uprawnieniami).
+dc stop mysql rabbitmq
+dc up -d --no-deps --wait mysql rabbitmq
+dc exec -T mysql mysql --version     # 9.7.x
+
+# 5. Odtworzenie i porównanie.
+dc exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' < "$B/all.sql"
+row_counts > "$B/after.tsv"
+diff "$B/before.tsv" "$B/after.tsv" && echo "dane zgodne"    # każda różnica = STOP i rollback (10.3)
+```
+
+Potem zwykłe wdrożenie z 3.2 (`deploy_service ...`, na końcu `nginx`) i weryfikacja z 3.5. Dodatkowo:
+
+- `dc exec -T rabbitmq rabbitmqctl -q list_queues name type durable messages` pokazuje `messages`, `live`, `tracking.dashboard` i `user_events.*` (typ `classic`, 0 zaległych). Liczba konsumentów to zawsze 0: Messenger odpytuje kolejki (`basic.get`), więc workery sprawdzaj przez healthcheck;
+- każdy użytkownik serwisu widzi tylko swoją bazę (`SHOW GRANTS FOR '<svc>_svc'@'%'`).
+
+Stare wolumeny zostaw co najmniej do pierwszej udanej kopii zapasowej z 9.7 i końca okresu obserwacji. Nowy `docker-compose.yml` ich nie deklaruje, więc Compose ich nie usunie; usuwa je ręcznie operator.
+
+### 10.3. Rollback
+
+```bash
+dc stop
+git checkout <poprzednie wydanie>    # docker-compose.yml z mysql:8.4, rabbitmq:3 i wolumenem mysql_data
+IMAGE_TAG=<poprzedni> dc up -d --wait
+```
+
+- **Przed otwarciem ruchu** (nginx zatrzymany): bez utraty danych, bo stary wolumen ma stan z chwili zrzutu.
+- **Po otwarciu ruchu:** zapisy z MySQL 9.7 nie istnieją w starym wolumenie i przepadną. Zrzut z 9.7 do 8.4 nie jest oficjalnie wspieraną ścieżką, więc decyzję o rollbacku podejmij w trakcie weryfikacji, zanim uruchomisz nginx.
+- Kolejki: przed rollbackiem po otwarciu ruchu opróżnij je tak samo jak w kroku 1.
+- Nowych wolumenów (`mysql97_data`, `rabbitmq44_data`) nie używaj ponownie po rollbacku. Przy następnej próbie zacznij od pustych (inna nazwa albo ręczne usunięcie przez operatora), inaczej skrypty init się nie uruchomią, a zrzut trafi na stare dane.

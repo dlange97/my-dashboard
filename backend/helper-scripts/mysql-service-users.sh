@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Applies per-service MySQL users to an EXISTING mysql_data volume (W5). Idempotent.
+# Applies per-service MySQL users to an EXISTING mysql97_data volume (W5). Idempotent.
 #   ./backend/helper-scripts/mysql-service-users.sh
 # 1. `docker compose up -d --wait mysql`: recreates the mysql container only when its config changed
-#    (new *_DB_PASSWORD env, new init mount). The mysql_data volume is kept.
+#    (new *_DB_PASSWORD env, new init mount). The mysql97_data volume is kept.
 # 2. runs docker/mysql/service-users.sh inside the container (CREATE/ALTER USER, REVOKE, GRANT).
 # 3. verifies isolation: each user reads its own database and is denied on another one.
 set -euo pipefail
