@@ -163,6 +163,32 @@ final class HtmlSanitizerSafetyTest extends TestCase
         self::assertSame(800, $checked);
     }
 
+    /**
+     * The HTML5 algorithm reopens unclosed formatting elements in every following block, so this input would build O(n^2)
+     * nodes (17 KB = 500 000 nodes, 423 MB) at a depth the guard accepts. NativeParser prevents it; an update must not lose that.
+     */
+    public function testUnclosedFormattingElementsAreNotMultiplied(): void
+    {
+        $html = '';
+        for ($n = 0; $n < 1000; ++$n) {
+            $html .= '<p><b id=' . $n . '></p>';
+        }
+        $root = (new NativeParser())->parse($html);
+
+        self::assertNotNull($root);
+        self::assertLessThanOrEqual(2 * 1000 + 10, self::countElements($root));
+    }
+
+    private static function countElements(\DOMNode|\Dom\Node $node): int
+    {
+        $count = 0;
+        foreach ($node->childNodes as $child) {
+            $count += $child->nodeType === XML_ELEMENT_NODE ? 1 + self::countElements($child) : 0;
+        }
+
+        return $count;
+    }
+
     private static function domDepth(ParserInterface $parser, string $html): int
     {
         $root = $parser->parse($html);

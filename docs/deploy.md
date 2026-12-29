@@ -119,14 +119,17 @@ Zarządzana baza (RDS itp.): wykonaj odpowiednik SQL z `service-users.sh` (CREAT
 
 ### 3.1. Przed wdrożeniem
 
+> **Działa jeszcze MySQL 8.4 albo RabbitMQ 3.13?** Najpierw przejdź rozdział 10. Nowy `docker-compose.yml` używa nowych wolumenów, więc zwykłe `dc up` albo migracja uruchomiłyby MySQL na **pustej bazie**. `deploy_service` (3.2) sprawdza wersję i wtedy się zatrzymuje.
+
 ```bash
 export IMAGE_TAG=$(git rev-parse --short=12 HEAD)
 # Wersja klienta web (MAJOR.MINOR.PATCH, porównywana z X-Min-Client-Version, docs/pwa.md): tag vX.Y.Z wydania,
 # bez tagu wersja z frontend/package.json. Podbijaj ją przy każdej zmianie, która wymaga aktualizacji klienta.
 export APP_VERSION=$(git describe --tags --exact-match 2>/dev/null | sed -n "s/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p")
 dc build                                         # obrazy target: prod (CI buduje je przy każdym PR)
-dc exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction \
-  --routines --databases auth dashboard events notifications translations' > backup-$(date +%F-%H%M).sql
+# Zrzut zawiera dane osobowe: poza repo, czytelny tylko dla właściciela (umask w podpowłoce, żeby nie objął git i dc).
+(umask 077; mkdir -p /srv/backup; dc exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction \
+  --routines --databases auth dashboard events notifications translations' > "/srv/backup/$(date +%F-%H%M).sql")
 dc exec notification-php php bin/console messenger:failed:show   # kolejka failed ma być pusta albo wyjaśniona
 ```
 
@@ -139,6 +142,8 @@ Migracje są addytywne, zgodne z rolling deploy (stara wersja działa na nowym s
 ```bash
 deploy_service() {   # $1 = auth|dashboard|events|notification|translation, dalej: kontenery pomocnicze
   local svc=$1; shift
+  dc exec -T mysql mysqld --version | grep -q ' 9\.7\.' \
+    || { echo 'STOP: MySQL nie działa albo to nie 9.7, zob. rozdział 10'; return 1; }
   dc --profile migrate run --rm "${svc}-migrate"            # błąd migracji = STOP (nic nie zostało przełączone)
   dc up -d --no-deps --wait "${svc}-php" "$@"                # czeka na healthcheck (FastCGI /<svc>/health)
   dc exec "${svc}-php" php-fpm-healthcheck "/${svc}/ready"   # DB (+ AMQP) osiągalne
@@ -504,12 +509,12 @@ docker volume ls | grep mysql        # zapisz nazwę starego wolumenu (<projekt>
 dc exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT user, host, plugin FROM mysql.user"'
 ```
 
-Zrób próbę: odtwórz bieżący zrzut w jednorazowym kontenerze `mysql:9.7` (bez wolumenu nazwanego i bez portów) i porównaj liczby wierszy jak w 10.2. Zrzuty zawierają dane osobowe: katalog poza repo, `umask 077`, usunięcie po ustalonym okresie.
+Zrób próbę: odtwórz bieżący zrzut w jednorazowym kontenerze `mysql:9.7` (bez wolumenu nazwanego i bez portów) i porównaj liczby wierszy jak w 10.2. Zrzuty zawierają dane osobowe: katalog poza repo, uprawnienia 700, usunięcie po ustalonym okresie.
 
 ### 10.2. Okno serwisowe
 
 ```bash
-umask 077; B=/srv/backup/$(date +%F)-mysql97; mkdir -p "$B"
+B=/srv/backup/$(date +%F)-mysql97; (umask 077; mkdir -p "$B"); chmod 700 "$B"   # 700 na katalogu chroni też pliki w środku
 row_counts() {   # dokładna liczba wierszy każdej tabeli
   dc exec -T mysql sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
     mysql -uroot -N -e "SELECT CONCAT(\"SELECT \", QUOTE(CONCAT(table_schema, \".\", table_name)), \", COUNT(*) FROM \`\", table_schema, \"\`.\`\", table_name, \"\`;\")
