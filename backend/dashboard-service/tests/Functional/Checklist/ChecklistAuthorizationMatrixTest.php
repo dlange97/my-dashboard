@@ -30,7 +30,7 @@ final class ChecklistAuthorizationMatrixTest extends ChecklistTestCase
         sort($manage);
         self::assertSame(['run.abandon', 'run.complete', 'run_item.set_state'], $manage);
         self::assertCount(21, ChecklistOpType::cases());
-        self::assertNull(ChecklistOpType::tryFrom('template.share'), 'Sharing is REST only (SR-C3).');
+        self::assertNotContains('template.share', array_column(ChecklistOpType::cases(), 'value'), 'Sharing is REST only (SR-C3).');
     }
 
     public function testMatrix(): void

@@ -25,9 +25,9 @@ final class CreateTestUserCommandRegistrationTest extends TestCase
     public function testCredentialsHaveNoDefaults(): void
     {
         $definition = (new CreateTestUserCommand(
-            $this->createMock(\Doctrine\ORM\EntityManagerInterface::class),
-            $this->createMock(\App\Repository\UserRepository::class),
-            $this->createMock(\Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface::class),
+            self::createStub(\Doctrine\ORM\EntityManagerInterface::class),
+            self::createStub(\App\Repository\UserRepository::class),
+            self::createStub(\Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface::class),
         ))->getDefinition();
 
         self::assertNull($definition->getOption('email')->getDefault());

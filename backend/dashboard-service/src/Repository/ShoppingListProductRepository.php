@@ -45,7 +45,11 @@ class ShoppingListProductRepository extends ServiceEntityRepository
         return $rows;
     }
 
-    /** The history query itself (public so that tests can EXPLAIN it). */
+    /**
+     * The history query itself (public so that tests can EXPLAIN it).
+     *
+     * @return Query<array-key, mixed>
+     */
     public function createHistoryQuery(string $ownerId, string $instanceId, int $limit): Query
     {
         return $this->getEntityManager()

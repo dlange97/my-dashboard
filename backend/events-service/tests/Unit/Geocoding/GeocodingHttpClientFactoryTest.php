@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Geocoding;
 
 use App\Geocoding\Nominatim\GeocodingHttpClientFactory;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /** GEO-31: the production geocoding client logs nothing (the framework client logs URLs = queries). */
@@ -25,6 +24,5 @@ final class GeocodingHttpClientFactoryTest extends TestCase
         }
 
         self::assertTrue($logger === null || $logger instanceof NullLogger, get_debug_type($logger));
-        self::assertNotInstanceOf(LoggerInterface::class, $logger instanceof NullLogger ? null : $logger);
     }
 }

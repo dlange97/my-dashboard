@@ -10,18 +10,21 @@ use App\Repository\UserInviteRepository;
 use App\Repository\UserRepository;
 use App\Service\InviteService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InviteServiceTest extends TestCase
 {
     private UserInviteRepository&MockObject $inviteRepository;
     private UserRepository&MockObject $userRepository;
     private EntityManagerInterface&MockObject $em;
-    private UserPasswordHasherInterface&MockObject $passwordHasher;
+    private UserPasswordHasherInterface&Stub $passwordHasher;
     private InviteService $service;
 
     protected function setUp(): void
@@ -29,7 +32,7 @@ final class InviteServiceTest extends TestCase
         $this->inviteRepository = $this->createMock(UserInviteRepository::class);
         $this->userRepository   = $this->createMock(UserRepository::class);
         $this->em               = $this->createMock(EntityManagerInterface::class);
-        $this->passwordHasher   = $this->createMock(UserPasswordHasherInterface::class);
+        $this->passwordHasher   = self::createStub(UserPasswordHasherInterface::class);
 
         $this->service = new InviteService(
             $this->inviteRepository,
@@ -117,7 +120,7 @@ final class InviteServiceTest extends TestCase
             ->setStatus(User::STATUS_INVITED);
 
         $this->inviteRepository->method('findByTokenHash')->willReturn($invite);
-        $this->userRepository->method('findById')->with('user-1')->willReturn($user);
+        $this->userRepository->expects($this->atLeastOnce())->method('findById')->with('user-1')->willReturn($user);
         $this->passwordHasher->method('hashPassword')->willReturn('hashed-secret');
 
         $this->em->expects($this->once())->method('beginTransaction');

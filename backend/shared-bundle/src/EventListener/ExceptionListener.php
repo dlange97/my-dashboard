@@ -67,7 +67,14 @@ readonly class ExceptionListener
         }
 
         $status = $response->getStatusCode();
-        $this->logger->log($status >= 500 ? 'error' : 'info', 'Exception caught: ' . $exception->getMessage(), [
+        // framework.exceptions maps every HttpException to `error` (so that 4xx reach the log), which also lowers a deliberate
+        // 5xx such as 503. Log those as `critical` here; other throwables are already logged as critical by ErrorListener.
+        $level = match (true) {
+            $status < 500 => 'info',
+            $exception instanceof HttpExceptionInterface => 'critical',
+            default => 'error',
+        };
+        $this->logger->log($level, 'Exception caught: ' . $exception->getMessage(), [
             'exception' => $status >= 500 ? $exception : $exception::class,
             'status'    => $status,
         ]);

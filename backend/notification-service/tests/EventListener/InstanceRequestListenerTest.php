@@ -25,7 +25,7 @@ final class InstanceRequestListenerTest extends TestCase
             $storage->setToken(new UsernamePasswordToken($user, 'api', $user->getRoles()));
         }
 
-        $registry = $this->createMock(ManagerRegistry::class);
+        $registry = self::createStub(ManagerRegistry::class);
         $registry->method('getManagers')->willReturn([]);
 
         return new InstanceRequestListener($storage, $registry);
@@ -33,7 +33,7 @@ final class InstanceRequestListenerTest extends TestCase
 
     private function dispatch(InstanceRequestListener $listener, Request $request): RequestEvent
     {
-        $event = new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+        $event = new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
         $listener->onKernelRequest($event);
 
         return $event;

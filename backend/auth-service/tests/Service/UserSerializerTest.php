@@ -7,17 +7,17 @@ namespace App\Tests\Service;
 use App\Entity\User;
 use App\Security\PermissionService;
 use App\Service\UserSerializer;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 final class UserSerializerTest extends TestCase
 {
-    private PermissionService&MockObject $permissionService;
+    private PermissionService&Stub $permissionService;
     private UserSerializer $serializer;
 
     protected function setUp(): void
     {
-        $this->permissionService = $this->createMock(PermissionService::class);
+        $this->permissionService = self::createStub(PermissionService::class);
         $this->serializer = new UserSerializer($this->permissionService);
     }
 

@@ -23,8 +23,8 @@ namespace App\Sanitizer;
  * script containing `<!--` (double escaped state) closing tags are ignored for the rest of the
  * string. NoteService measures the sanitized output again as a second fence.
  *
- * W9R-01: the guard follows the SPECIFICATION, but a parser need not. Masterminds (used by symfony/html-sanitizer on
- * PHP < 8.4; since then it uses the native Dom\HTMLDocument) ends a tag at a `<` and starts a new element (`<b <b <b ...`
+ * W9R-01: the guard follows the SPECIFICATION, but a parser need not. Masterminds (used by symfony/html-sanitizer 7 on
+ * PHP < 8.4; version 8 has only the native Dom\HTMLDocument) ends a tag at a `<` and starts a new element (`<b <b <b ...`
  * is as deep as it is long, and ~20 000 of them crash the process). So the FIRST fence is parser independent: the number
  * of raw `<` followed by a letter bounds the number of elements any tolerant parser can build (see rawTagStarts()), and
  * it is checked before anything else.

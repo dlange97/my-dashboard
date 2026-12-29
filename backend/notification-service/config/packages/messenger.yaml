@@ -24,7 +24,8 @@ framework:
           max_delay: 0
       # L2 (D-L2): live-change envelopes; produced here (E8) and by the other services, consumed ONLY by the
       # live-publisher container (messenger:consume live). No transport retry: LiveChangeHandler re-dispatches with a
-      # delay itself and drops after 3 attempts (SR-L13), so nothing of it ends in `failed`.
+      # delay itself and drops after 3 attempts (SR-L13), so no accepted change ends in `failed`. A message
+      # REJECTED by the serializer (any transport) does: its raw body is stored there without a retry.
       live:
         dsn: "%env(MESSENGER_LIVE_DSN)%"
         serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer

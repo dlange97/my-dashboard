@@ -225,7 +225,7 @@ class ChecklistController extends AbstractController
     public function runs(Request $request): JsonResponse
     {
         $templateId = $request->query->get('templateId');
-        if ($templateId !== null && (!is_string($templateId) || preg_match('/^' . self::ID . '\z/', $templateId) !== 1)) {
+        if ($templateId !== null && preg_match('/^' . self::ID . '\z/', $templateId) !== 1) {
             throw ProblemHttpException::invalidField('templateId', 'Must be a lower-case UUID v7.', 'validation_failed');
         }
         $status = $request->query->get('status');

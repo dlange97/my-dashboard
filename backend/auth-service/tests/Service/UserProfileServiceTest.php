@@ -9,10 +9,12 @@ use App\Repository\UserRepository;
 use App\Service\DashboardLayoutNormalizer;
 use App\Service\Locale\LanguagePolicy;
 use App\Service\UserProfileService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UserProfileServiceTest extends TestCase
 {
     private UserRepository&MockObject $userRepository;

@@ -8,9 +8,11 @@ use App\Entity\RoleDefinition;
 use App\Entity\User;
 use App\Repository\RoleDefinitionRepository;
 use App\Security\PermissionService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class PermissionServiceTest extends TestCase
 {
     private RoleDefinitionRepository&MockObject $roleRepo;
@@ -216,7 +218,7 @@ final class PermissionServiceTest extends TestCase
             ->setPermissions(['dashboard.view'])
             ->setIsSystem(false);
 
-        $this->roleRepo
+        $this->roleRepo->expects($this->atLeastOnce())
             ->method('findBySlug')
             ->with('ROLE_CUSTOM_ANALYST')
             ->willReturn($customRole);

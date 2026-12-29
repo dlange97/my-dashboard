@@ -22,13 +22,13 @@ final class UserDeactivationRelayTest extends TestCase
     public function testRelayRetriesUntilTheBrokerAcceptsAndKeepsTheOriginalAt(): void
     {
         $row = new UserDeactivationOutbox('user-1', self::NOW - 598, self::NOW - 600);
-        $repository = $this->createMock(UserDeactivationOutboxRepository::class);
+        $repository = self::createStub(UserDeactivationOutboxRepository::class);
         $repository->method('findDue')->willReturn([$row]);
         $repository->method('backlog')->willReturn(['pending' => 0, 'oldestAgeSeconds' => 0]);
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::once())->method('remove')->with($row);
         $sent = [];
-        $bus = $this->createMock(MessageBusInterface::class);
+        $bus = self::createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(static function (object $m) use (&$sent): Envelope {
             $sent[] = $m;
 
@@ -50,7 +50,7 @@ final class UserDeactivationRelayTest extends TestCase
     {
         $first = new UserDeactivationOutbox('user-1', self::NOW, self::NOW);
         $second = new UserDeactivationOutbox('user-2', self::NOW, self::NOW);
-        $repository = $this->createMock(UserDeactivationOutboxRepository::class);
+        $repository = self::createStub(UserDeactivationOutboxRepository::class);
         $repository->method('findDue')->willReturn([$first, $second]);
         $repository->method('backlog')->willReturn(['pending' => 2, 'oldestAgeSeconds' => 0]);
         $em = $this->createMock(EntityManagerInterface::class);
@@ -83,12 +83,12 @@ final class UserDeactivationRelayTest extends TestCase
     {
         $row = new UserDeactivationOutbox('user-1', self::NOW - 58, self::NOW - 60);
         $row->markFailed(self::NOW - 50);
-        $em = $this->createMock(EntityManagerInterface::class);
-        $bus = $this->createMock(MessageBusInterface::class);
+        $em = self::createStub(EntityManagerInterface::class);
+        $bus = self::createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
         $logger = $this->logger();
 
-        self::assertTrue((new UserDeactivationRelay($em, $this->createMock(UserDeactivationOutboxRepository::class), $bus, $logger, static fn (): int => self::NOW))->send($row));
+        self::assertTrue((new UserDeactivationRelay($em, self::createStub(UserDeactivationOutboxRepository::class), $bus, $logger, static fn (): int => self::NOW))->send($row));
         self::assertSame(['warning:user_deactivated_published_late'], $this->records->getArrayCopy());
     }
 

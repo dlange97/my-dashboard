@@ -67,7 +67,7 @@ final class RequestIdPropagationTest extends TestCase
             'async',
         ));
         $logger->info('handled');
-        $subscriber->onWorkerRunning(new WorkerRunningEvent($this->createMock(Worker::class), true));
+        $subscriber->onWorkerRunning(new WorkerRunningEvent(self::createStub(Worker::class), true));
         $logger->info('idle');
 
         self::assertSame('producer-id-123', $handler->getRecords()[0]->extra['request_id']);

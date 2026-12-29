@@ -46,7 +46,7 @@ final class RateLimitSubscriberTest extends TestCase
     {
         $limiter = new RateLimiterFactory(['id' => 'api', 'policy' => 'sliding_window', 'limit' => 1, 'interval' => '1 minute'], new InMemoryStorage());
         $logged = [];
-        $connection = $this->createMock(Connection::class);
+        $connection = self::createStub(Connection::class);
         $connection->method('insert')->willReturnCallback(static function (string $table, array $row) use (&$logged): int {
             $logged[] = $row;
 
@@ -90,12 +90,12 @@ final class RateLimitSubscriberTest extends TestCase
         if ($header !== null) {
             $request->headers->set('X-Instance-Id', $header);
         }
-        $subscriber->onKernelRequest(new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST));
+        $subscriber->onKernelRequest(new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST));
     }
 
     private function dispatch(RateLimitSubscriber $subscriber, string $path): RequestEvent
     {
-        $event = new RequestEvent($this->createMock(HttpKernelInterface::class), Request::create($path), HttpKernelInterface::MAIN_REQUEST);
+        $event = new RequestEvent(self::createStub(HttpKernelInterface::class), Request::create($path), HttpKernelInterface::MAIN_REQUEST);
         $subscriber->onKernelRequest($event);
 
         return $event;

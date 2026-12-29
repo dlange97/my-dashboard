@@ -58,7 +58,7 @@ class Event implements SoftDeletableInterface, LiveVersionedInterface
     #[ORM\Column(type: 'string', length: 36)]
     private string $ownerId = '';
 
-    /** @var list<string> */
+    /** @var array<mixed> JSON column: old rows are filtered in getSharedWithUserIds() */
     #[ORM\Column(type: 'json')]
     private array $sharedWithUserIds = [];
 

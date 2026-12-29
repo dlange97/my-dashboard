@@ -3,7 +3,8 @@
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="tests/bootstrap.php"
          cacheDirectory=".phpunit.cache"
-         executionOrder="depends,defects"
+         executionOrder="defects"
+         resolveDependencies="true"
          requireCoverageMetadata="false"
          beStrictAboutCoverageMetadata="false"
          beStrictAboutOutputDuringTests="true"
@@ -21,7 +22,7 @@
         <!-- force: the containers export APP_ENV=dev, tests must never boot the dev kernel / dev DB -->
         <server name="APP_ENV" value="test" force="true"/>
         <env name="APP_ENV" value="test" force="true"/>
-        <env name="KERNEL_CLASS" value="App\Kernel"/>
+        <server name="KERNEL_CLASS" value="App\Kernel"/>
         <env name="SYMFONY_DEPRECATIONS_HELPER" value="weak"/>
 
         <!-- ###+ symfony/framework-bundle ### -->

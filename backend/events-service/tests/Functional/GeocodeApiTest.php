@@ -322,8 +322,9 @@ final class GeocodeApiTest extends EventsWebTestCase
 
         // 8 of 10 instance requests used; the 5 refused ones did not count.
         $tokenB = $this->token('user-b');
-        self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $tokenB)->getStatusCode());
-        self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $tokenB)->getStatusCode());
+        foreach ([9, 10] as $i) {
+            self::assertSame(200, $this->api('GET', '/events/geocode/search?q=Krakow', $tokenB)->getStatusCode(), (string) $i);
+        }
         self::assertSame(429, $this->api('GET', '/events/geocode/search?q=Krakow', $tokenB)->getStatusCode(), 'instance budget spent');
     }
 

@@ -28,7 +28,6 @@ final class ScheduleTest extends KernelTestCase
             self::assertStringContainsString($command, $display);
             self::assertStringContainsString('every 1 day', $display);
             $name = strtok($command, ' ');
-            self::assertIsString($name);
             self::assertTrue($application->has($name), sprintf('Scheduled command "%s" does not exist.', $name));
         }
     }

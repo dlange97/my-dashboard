@@ -10,7 +10,9 @@ use App\Repository\TranslationRepository;
 use App\Service\Locale\LocaleStrategyInterface;
 use App\Service\TranslationService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -18,11 +20,12 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class TranslationServiceTest extends TestCase
 {
     private TranslationRepository&MockObject $repo;
     private EntityManagerInterface&MockObject $em;
-    private ValidatorInterface&MockObject $validator;
+    private ValidatorInterface&Stub $validator;
     private LocaleStrategyInterface&MockObject $localeStrategy;
     private TranslationService $service;
     /** @var list<string> */
@@ -32,7 +35,7 @@ final class TranslationServiceTest extends TestCase
     {
         $this->repo = $this->createMock(TranslationRepository::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
         $this->localeStrategy = $this->createMock(LocaleStrategyInterface::class);
 
         $this->localeStrategy->method('supportedLocales')->willReturnCallback(fn(): array => $this->supportedLocales);
@@ -48,7 +51,7 @@ final class TranslationServiceTest extends TestCase
 
     public function testGetFlatMapDelegatesToRepository(): void
     {
-        $this->repo->method('getFlatMapByLocale')
+        $this->repo->expects($this->atLeastOnce())->method('getFlatMapByLocale')
             ->with('pl')
             ->willReturn(['app.hello' => 'Cześć']);
 
@@ -75,7 +78,7 @@ final class TranslationServiceTest extends TestCase
 
     public function testFindAllGroupedDelegatesToRepository(): void
     {
-        $this->repo->method('findAllGrouped')->with(['en', 'pl'])->willReturn([['key' => 'app.test']]);
+        $this->repo->expects($this->atLeastOnce())->method('findAllGrouped')->with(['en', 'pl'])->willReturn([['key' => 'app.test']]);
 
         $result = $this->service->findAllGrouped();
         $this->assertCount(1, $result);

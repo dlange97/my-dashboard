@@ -21,7 +21,7 @@ final class ResolveRateLimitTest extends TestCase
         $subscriber = new RateLimitSubscriber(
             $this->factory('api', 1000),
             $this->factory('sensitive', 3),
-            $this->createMock(Connection::class),
+            self::createStub(Connection::class),
         );
 
         $statuses = [];
@@ -41,7 +41,7 @@ final class ResolveRateLimitTest extends TestCase
         $subscriber = new RateLimitSubscriber(
             $this->factory('api', 2),
             $this->factory('sensitive', 2),
-            $this->createMock(Connection::class),
+            self::createStub(Connection::class),
         );
         $internal = [RateLimitSubscriber::INTERNAL_GATEWAY_PARAM => '1'];
 
@@ -60,7 +60,7 @@ final class ResolveRateLimitTest extends TestCase
     private function dispatch(RateLimitSubscriber $subscriber, string $path, array $server = []): ?int
     {
         $request = Request::create($path . '?subdomain=acme', server: ['REMOTE_ADDR' => '203.0.113.7'] + $server);
-        $event = new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+        $event = new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
         $subscriber->onKernelRequest($event);
 
         return $event->getResponse()?->getStatusCode();

@@ -19,7 +19,9 @@ use MyDashboard\Shared\Message\UserDeactivated;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -27,26 +29,27 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UserManagementServiceTest extends TestCase
 {
-    private UserRepository&MockObject $userRepository;
-    private PermissionService&MockObject $permissionService;
+    private UserRepository&Stub $userRepository;
+    private PermissionService&Stub $permissionService;
     private RefreshTokenRepository&MockObject $refreshTokens;
     private UserInviteRepository&MockObject $inviteService;
-    private ValidatorInterface&MockObject $validator;
+    private ValidatorInterface&Stub $validator;
     private EntityManagerInterface&MockObject $em;
-    private MessageBusInterface&MockObject $bus;
+    private MessageBusInterface&Stub $bus;
     private UserManagementService $service;
 
     protected function setUp(): void
     {
-        $this->userRepository = $this->createMock(UserRepository::class);
-        $this->permissionService = $this->createMock(PermissionService::class);
+        $this->userRepository = self::createStub(UserRepository::class);
+        $this->permissionService = self::createStub(PermissionService::class);
         $this->refreshTokens = $this->createMock(RefreshTokenRepository::class);
         $this->inviteService = $this->createMock(UserInviteRepository::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
-        $this->bus = $this->createMock(MessageBusInterface::class);
+        $this->bus = self::createStub(MessageBusInterface::class);
         $this->bus->method('dispatch')->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
 
         $this->service = $this->serviceWith($this->bus);
@@ -224,7 +227,7 @@ final class UserManagementServiceTest extends TestCase
     /** A broker failure never undoes nor fails the deactivation; the outbox row stays for the relay, with backoff. */
     public function testSoftDeleteSurvivesABrokerFailure(): void
     {
-        $bus = $this->createMock(MessageBusInterface::class);
+        $bus = self::createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willThrowException(new \RuntimeException('broker down'));
         $rows = [];
         $this->em->method('persist')->willReturnCallback(static function (object $o) use (&$rows): void {
@@ -266,7 +269,7 @@ final class UserManagementServiceTest extends TestCase
 
     private function serviceWith(MessageBusInterface $bus): UserManagementService
     {
-        $relay = new UserDeactivationRelay($this->em, $this->createMock(UserDeactivationOutboxRepository::class), $bus, new NullLogger());
+        $relay = new UserDeactivationRelay($this->em, self::createStub(UserDeactivationOutboxRepository::class), $bus, new NullLogger());
 
         return new UserManagementService(
             $this->userRepository,

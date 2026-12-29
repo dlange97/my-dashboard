@@ -17,7 +17,7 @@ final class NoStoreResponseSubscriberTest extends TestCase
 {
     private function dispatch(Response $response, int $type = HttpKernelInterface::MAIN_REQUEST): Response
     {
-        $event = new ResponseEvent($this->createMock(HttpKernelInterface::class), new Request(), $type, $response);
+        $event = new ResponseEvent(self::createStub(HttpKernelInterface::class), new Request(), $type, $response);
         (new NoStoreResponseSubscriber())->onKernelResponse($event);
 
         return $event->getResponse();

@@ -7,10 +7,12 @@ namespace App\Tests\Service;
 use App\Entity\JwtSessionSetting;
 use App\Repository\JwtSessionSettingRepository;
 use App\Service\JwtSessionTtlResolver;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class JwtSessionTtlResolverTest extends TestCase
 {
     private JwtSessionSettingRepository&MockObject $repository;

@@ -70,7 +70,7 @@ final class ClientAddressRateLimitTest extends TestCase
     {
         $limiter = new RateLimiterFactory(['id' => 'api', 'policy' => 'fixed_window', 'limit' => 1, 'interval' => '1 hour'], new InMemoryStorage());
 
-        return new class ($limiter, $limiter, $this->createMock(Connection::class)) extends RateLimitSubscriber {
+        return new class ($limiter, $limiter, self::createStub(Connection::class)) extends RateLimitSubscriber {
         };
     }
 
@@ -78,7 +78,7 @@ final class ClientAddressRateLimitTest extends TestCase
     private function dispatch(RateLimitSubscriber $subscriber, string $remoteAddr, array $server = []): RequestEvent
     {
         $request = Request::create('/svc/items', 'GET', [], [], [], ['REMOTE_ADDR' => $remoteAddr] + $server);
-        $event = new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+        $event = new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
         $subscriber->onKernelRequest($event);
 
         return $event;

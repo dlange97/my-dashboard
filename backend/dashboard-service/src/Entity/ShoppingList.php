@@ -53,7 +53,7 @@ class ShoppingList implements ShareableResourceInterface, SoftDeletableInterface
     #[ORM\Column(type: 'string', length: 36, nullable: true)]
     private ?string $ownerId = null;
 
-    /** @var list<string> */
+    /** @var array<mixed> JSON column: old rows are filtered in getSharedWithUserIds() */
     #[ORM\Column(type: 'json')]
     private array $sharedWithUserIds = [];
 

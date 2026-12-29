@@ -17,21 +17,24 @@ use App\Service\TemplateSerialization\PushTemplateChannelSerializer;
 use App\Service\TemplateUpdate\ChannelsPayloadNormalizerStrategy;
 use App\Service\TemplateUpdate\LegacyFlatPayloadNormalizerStrategy;
 use App\Service\TemplateUpdate\TemplatePayloadNormalizer;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 class NotificationServiceTest extends TestCase
 {
-    private NotificationTemplateRepository&MockObject $templateRepository;
+    private NotificationTemplateRepository&Stub $templateRepository;
     private InboxNotificationRepository&MockObject $inboxRepository;
-    private NotificationTransportService&MockObject $notificationTransport;
+    private NotificationTransportService&Stub $notificationTransport;
     private NotificationService $service;
 
     protected function setUp(): void
     {
-        $this->templateRepository = $this->createMock(NotificationTemplateRepository::class);
+        $this->templateRepository = self::createStub(NotificationTemplateRepository::class);
         $this->inboxRepository = $this->createMock(InboxNotificationRepository::class);
-        $this->notificationTransport = $this->createMock(NotificationTransportService::class);
+        $this->notificationTransport = self::createStub(NotificationTransportService::class);
 
         $this->notificationTransport->method('sendEmail')->willReturn(true);
         $this->notificationTransport->method('sendPush')->willReturn(true);

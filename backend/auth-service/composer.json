@@ -12,42 +12,43 @@
     "ext-intl": "*",
     "ext-pdo_mysql": "*",
     "doctrine/dbal": "^4.2",
-    "doctrine/doctrine-bundle": "^2.13",
-    "doctrine/doctrine-migrations-bundle": "^3.4",
+    "doctrine/doctrine-bundle": "^3.0",
+    "doctrine/doctrine-migrations-bundle": "^4.0",
     "doctrine/orm": "^3.3",
     "lexik/jwt-authentication-bundle": "^3.1",
     "mydashboard/shared-bundle": "^1.0",
     "nelmio/api-doc-bundle": "^5.1",
     "nelmio/cors-bundle": "^2.5",
     "ramsey/uuid": "^4.9",
-    "symfony/amqp-messenger": "7.4.*",
-    "symfony/console": "7.4.*",
-    "symfony/dotenv": "7.4.*",
+    "symfony/amqp-messenger": "8.2.*",
+    "symfony/console": "8.2.*",
+    "symfony/dotenv": "8.2.*",
     "symfony/flex": "^2.4",
-    "symfony/framework-bundle": "7.4.*",
-    "symfony/lock": "7.4.*",
-    "symfony/messenger": "7.4.*",
-    "symfony/monolog-bundle": "^3.11",
-    "symfony/password-hasher": "7.4.*",
-    "symfony/rate-limiter": "7.4.*",
-    "symfony/runtime": "7.4.*",
-    "symfony/scheduler": "7.4.*",
-    "symfony/security-bundle": "7.4.*",
-    "symfony/serializer": "7.4.*",
-    "symfony/twig-bundle": "7.4.*",
-    "symfony/uid": "7.4.*",
-    "symfony/validator": "7.4.*",
-    "symfony/yaml": "7.4.*"
+    "symfony/framework-bundle": "8.2.*",
+    "symfony/lock": "8.2.*",
+    "symfony/messenger": "8.2.*",
+    "symfony/monolog-bundle": "^4.0",
+    "symfony/password-hasher": "8.2.*",
+    "symfony/rate-limiter": "8.2.*",
+    "symfony/runtime": "8.2.*",
+    "symfony/scheduler": "8.2.*",
+    "symfony/security-bundle": "8.2.*",
+    "symfony/serializer": "8.2.*",
+    "symfony/twig-bundle": "8.2.*",
+    "symfony/uid": "8.2.*",
+    "symfony/validator": "8.2.*",
+    "symfony/yaml": "8.2.*"
   },
   "require-dev": {
-    "phpstan/phpstan": "^1.12",
-    "phpunit/phpunit": "^11.0",
-    "squizlabs/php_codesniffer": "^3.13",
-    "symfony/browser-kit": "7.4.*",
-    "symfony/debug-bundle": "7.4.*",
+    "phpstan/phpstan": "^2.0",
+    "phpstan/phpstan-doctrine": "^2.0",
+    "phpunit/phpunit": "^13.0",
+    "squizlabs/php_codesniffer": "^4.0",
+    "symfony/browser-kit": "8.2.*",
+    "symfony/debug-bundle": "8.2.*",
     "symfony/maker-bundle": "^1.62",
-    "symfony/phpunit-bridge": "7.4.*",
-    "symfony/web-profiler-bundle": "7.4.*"
+    "symfony/phpunit-bridge": "8.2.*",
+    "symfony/web-profiler-bundle": "8.2.*"
   },
   "repositories": [
     {
@@ -101,7 +102,7 @@
   "extra": {
     "symfony": {
       "allow-contrib": false,
-      "require": "7.4.*"
+      "require": "8.2.*"
     }
   }
 }

@@ -79,7 +79,7 @@ class TranslationRepository extends ServiceEntityRepository
             ->orderBy('g.translationKey', 'ASC');
 
         $or = $qb->expr()->orX();
-        foreach (array_values($prefixes) as $i => $prefix) {
+        foreach ($prefixes as $i => $prefix) {
             $or->add($qb->expr()->like('g.translationKey', ':prefix' . $i));
             $qb->setParameter('prefix' . $i, addcslashes($prefix, '%_\\') . '%');
         }
