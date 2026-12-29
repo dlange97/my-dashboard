@@ -1,0 +1,45 @@
+name: Mercure image scan
+
+# L2 (SR-L30, L1P-05): weekly rebuild and scan of the Mercure hub image. The `mercure` job in ci.yml only runs on
+# infra changes; the image is upstream + `apk upgrade`, so new CVEs in Alpine packages or in the Caddy/Mercure binary
+# must fail within a week. A failure means: rebuild, take the new digest from the `mercure` job summary into
+# MERCURE_IMAGE, or bump the pinned base in docker/mercure/Dockerfile (docs/deploy.md, "Mercure").
+on:
+  schedule:
+    - cron: "41 5 * * 1"  # Mondays 05:41 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: mercure-scan
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    env:
+      # Same pinned scanner as ci.yml (container image by digest instead of a third-party action).
+      TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the hub image
+        run: docker build --pull -t mydashboard/mercure:scan docker/mercure
+
+      - name: Trivy (blocking on fixable CRITICAL and HIGH)
+        run: |
+          set -eux
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --timeout 10m --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress \
+            mydashboard/mercure:scan
+
+      - name: Trivy (pinned upstream base, report only)
+        run: |
+          set -eu
+          base="$(sed -n 's/^FROM //p' docker/mercure/Dockerfile)"
+          docker run --rm "$TRIVY_IMAGE" image --image-src remote --timeout 10m --scanners vuln \
+            --severity CRITICAL,HIGH --exit-code 0 --no-progress "$base"

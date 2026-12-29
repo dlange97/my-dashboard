@@ -54,8 +54,21 @@ jest.mock("../api/api", () => ({
       { id: "n2", title: "Note 2", content: "World", createdAt: "" },
     ]),
   },
-  setOnUnauthorized: jest.fn(),
+  setOnSessionExpired: jest.fn(),
+  setOnInstanceInvalid: jest.fn(),
+  refreshSession: jest.fn().mockResolvedValue(false),
+  refreshSessionOutcome: jest.fn().mockResolvedValue('rejected'),
 }));
+
+const ALL_PERMISSIONS = [
+  "dashboard.view",
+  "todos.view",
+  "shopping.view",
+  "events.view",
+  "notes.view",
+  "notes.manage",
+];
+let mockPermissions: string[] = ALL_PERMISSIONS;
 
 jest.mock("../context/AuthContext", () => ({
   useAuth: () => ({
@@ -77,10 +90,7 @@ jest.mock("../context/AuthContext", () => ({
       instanceId: null,
     },
     isAuthenticated: true,
-    hasPermission: (p: string) =>
-      ["dashboard.view", "todos.view", "shopping.view", "events.view"].includes(
-        p,
-      ),
+    hasPermission: (p: string) => mockPermissions.includes(p),
     hasAnyPermission: () => true,
   }),
 }));
@@ -102,6 +112,10 @@ function renderDashboard() {
 }
 
 describe("DashboardScreen", () => {
+  beforeEach(() => {
+    mockPermissions = ALL_PERMISSIONS;
+  });
+
   it("renders greeting with user first name", async () => {
     const { findByText } = renderDashboard();
     await findByText(/Hello.*Admin/);
@@ -130,7 +144,22 @@ describe("DashboardScreen", () => {
 
   it("shows notes section on home", async () => {
     const { findByText } = renderDashboard();
-    await findByText("Show less");
+    await findByText(/View all/);
+    await findByText("Create note");
+  });
+
+  it("K7: notes.view without notes.manage shows notes but not the create form", async () => {
+    mockPermissions = ["dashboard.view", "notes.view"];
+    const { findByText, queryByText } = renderDashboard();
+    await findByText(/View all/);
+    expect(queryByText("Create note")).toBeNull();
+  });
+
+  it("K7: dashboard.view alone no longer shows notes", async () => {
+    mockPermissions = ["dashboard.view", "todos.view"];
+    const { findByText, queryByText } = renderDashboard();
+    await findByText("Todos");
+    expect(queryByText(/View all/)).toBeNull();
   });
 
   it("shows 1 pending todo (not done)", async () => {

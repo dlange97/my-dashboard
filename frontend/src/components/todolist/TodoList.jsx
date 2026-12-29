@@ -1,214 +1,206 @@
-import React, { useMemo, useState, useEffect } from "react";
-import TodoItem from "./TodoItem";
-import TodoForm from "./TodoForm";
-import api from "../../api/api";
+import React, { useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../context/TranslationContext";
 import { useAuth } from "../../context/AuthContext";
-import ShareUserModal from "../ui/ShareUserModal";
-import Pagination from "../ui/Pagination";
+import api from "../../api/api";
+import { useTodos } from "../../hooks/useTodos";
 import { useShareModal } from "../../hooks/useShareModal";
+import { dueGroup } from "../../utils/dueDate";
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  ListSkeleton,
+  PageHeader,
+  QueryBoundary,
+  Segmented,
+  useToast,
+} from "../ui";
+import ShareUserModal from "../ui/ShareUserModal";
+import TodoRow from "./TodoRow";
+import TodoAddForm from "./TodoAddForm";
+import TodoEditDialog from "./TodoEditDialog";
+import { findLive } from "../../live/useLiveDraft";
+import "./todo.css";
 
-const ITEM_COLORS = [
-  "#2563eb",
-  "#16a34a",
-  "#ea580c",
-  "#0891b2",
-  "#9333ea",
-  "#dc2626",
-  "#0f766e",
-  "#d97706",
+const GROUPS = [
+  ["overdue", "todo.group.overdue", "Overdue"],
+  ["today", "todo.group.today", "Today"],
+  ["tomorrow", "todo.group.tomorrow", "Tomorrow"],
+  ["later", "todo.group.later", "Later"],
+  ["none", "todo.group.noDate", "No due date"],
 ];
 
-function colorForUserKey(value) {
-  const key = String(value ?? "unknown");
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return ITEM_COLORS[hash % ITEM_COLORS.length];
+function byDueDate(a, b) {
+  const da = a.dueDate ? Date.parse(a.dueDate) : Infinity;
+  const db = b.dueDate ? Date.parse(b.dueDate) : Infinity;
+  if (da !== db) return (Number.isNaN(da) ? Infinity : da) - (Number.isNaN(db) ? Infinity : db);
+  return String(a.text ?? "").localeCompare(String(b.text ?? ""));
 }
 
-function dueDateTime(item) {
-  if (!item?.dueDate) return Number.POSITIVE_INFINITY;
-  const timestamp = Date.parse(item.dueDate);
-  return Number.isNaN(timestamp) ? Number.POSITIVE_INFINITY : timestamp;
+function groupOpen(todos) {
+  const groups = new Map(GROUPS.map(([id]) => [id, []]));
+  todos.forEach((todo) => {
+    const group = dueGroup(todo.dueDate);
+    groups.get(group === "week" ? "later" : group).push(todo);
+  });
+  return groups;
 }
 
-function compareByNearestDueDate(a, b) {
-  const dueDiff = dueDateTime(a) - dueDateTime(b);
-  if (dueDiff !== 0) {
-    return dueDiff;
-  }
-
-  const aCreated = Date.parse(a?.createdAt || "");
-  const bCreated = Date.parse(b?.createdAt || "");
-  if (
-    !Number.isNaN(aCreated) &&
-    !Number.isNaN(bCreated) &&
-    aCreated !== bCreated
-  ) {
-    return bCreated - aCreated;
-  }
-
-  return String(a?.text ?? "").localeCompare(String(b?.text ?? ""), "pl");
-}
-
-export default function TodoList({ title }) {
+export default function TodoList() {
   const { t } = useTranslation();
-  const { user } = useAuth();
-  const PAGE_SIZE = 5;
-  const resolvedTitle = title ?? t("todo.title", "To-Do");
-  const [localTasks, setLocalTasks] = useState([]);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [showForm, setShowForm] = useState(false);
-  const {
-    shareTarget,
-    shareSearch,
-    shareUsers,
-    shareUsersLoading,
-    openShareModal,
-    closeShareModal,
-    setShareSearch,
-  } = useShareModal();
+  const { user, hasPermission } = useAuth();
+  const toast = useToast();
+  const canManage = hasPermission?.("todos.manage") ?? true;
+  const { query, todos, add, update, toggle, remove } = useTodos();
+  const [filter, setFilter] = useState("open");
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState(null);
+  const addInputRef = useRef(null);
+  const share = useShareModal();
 
-  // ── Load from API on mount ─────────────────────────────────
-  useEffect(() => {
-    setLoading(true);
-    api
-      .getTodos()
-      .then((data) => setLocalTasks(data ?? []))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const needle = search.trim().toLowerCase();
+  const matching = useMemo(
+    () => todos.filter((todo) => !needle || String(todo.text ?? "").toLowerCase().includes(needle)),
+    [todos, needle],
+  );
+  const open = matching.filter((todo) => !todo.done).sort(byDueDate);
+  const done = matching.filter((todo) => todo.done).sort(byDueDate);
+  const openCount = todos.filter((todo) => !todo.done).length;
+  const doneCount = todos.length - openCount;
+  const visible = filter === "open" ? open : done;
+  const editingLive = findLive(todos, editing);
 
-  const addTask = (item) => {
-    api
-      .createTodo({ text: item.text, dueDate: item.dueDate || null })
-      .then((created) => setLocalTasks((prev) => [...prev, created]))
-      .catch(() => {});
-  };
-
-  const toggleTask = (item) => {
-    api
-      .toggleTodo(item.id)
-      .then((updated) =>
-        setLocalTasks((prev) =>
-          prev.map((task) => (task.id === updated.id ? updated : task)),
-        ),
-      )
-      .catch(() => {});
-  };
-
-  const deleteTask = (item) => {
-    api
-      .deleteTodo(item.id)
-      .then(() =>
-        setLocalTasks((prev) => prev.filter((task) => task.id !== item.id)),
-      )
-      .catch(() => {});
-  };
-
-  const handleShareTask = async (selectedUser) => {
-    if (!shareTarget?.id || !selectedUser?.id) {
-      return;
-    }
-
+  const handleShare = async (selectedUser) => {
+    if (!share.shareTarget?.id || !selectedUser?.id) return;
     try {
-      const updated = await api.shareTodo(shareTarget.id, selectedUser.id);
-      setLocalTasks((prev) =>
-        prev.map((task) => (task.id === updated.id ? updated : task)),
-      );
-      closeShareModal();
+      await api.shareTodo(share.shareTarget.id, selectedUser.id);
+      query.refetch();
+      share.closeShareModal();
+      toast.success(t("share.done", "Shared."));
     } catch {
-      // share error is non-critical; modal stays open so user can retry
+      toast.error(t("share.error", "Couldn't share."));
     }
   };
 
-  const sortedTasks = useMemo(
-    () => [...localTasks].sort(compareByNearestDueDate),
-    [localTasks],
-  );
-  const totalPages = Math.max(1, Math.ceil(sortedTasks.length / PAGE_SIZE));
-  const pagedTasks = sortedTasks.slice(
-    (page - 1) * PAGE_SIZE,
-    page * PAGE_SIZE,
+  const renderRow = (todo) => (
+    <TodoRow
+      key={todo.id}
+      todo={todo}
+      canManage={canManage}
+      canShare={todo.ownerId === user?.id}
+      isMine={(todo.createdBy ?? todo.ownerId) === user?.id}
+      onToggle={toggle}
+      onEdit={setEditing}
+      onShare={share.openShareModal}
+      onDelete={remove}
+    />
   );
 
-  useEffect(() => {
-    setPage((current) => Math.min(current, totalPages));
-  }, [totalPages]);
+  const emptyState =
+    needle && visible.length === 0 ? (
+      <EmptyState variant="filtered" onClearFilters={() => setSearch("")} />
+    ) : filter === "done" ? (
+      <EmptyState title={t("todo.empty.done", "Nothing completed yet.")} />
+    ) : (
+      <EmptyState
+        title={t("todo.empty.title", "All done!")}
+        body={t("todo.empty.body", "Add your first task so you don't forget anything.")}
+      />
+    );
 
   return (
-    <div className="card todo-card">
-      <div className="card-header">
-        <h2>{resolvedTitle}</h2>
+    <div className="todo-page">
+      <PageHeader
+        title={t("todo.title", "Tasks")}
+        actions={
+          canManage && (
+            <Button iconStart="+" className="todo-page__add" onClick={() => addInputRef.current?.focus()}>
+              {t("todo.add", "Add task")}
+            </Button>
+          )
+        }
+      />
+
+      {canManage && <TodoAddForm ref={addInputRef} onAdd={add} />}
+
+      <div className="todo-toolbar">
+        <Segmented
+          label={t("todo.filter.label", "Show")}
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "open", label: t("todo.filter.open", "To do"), count: openCount },
+            { value: "done", label: t("todo.filter.done", "Done"), count: doneCount },
+          ]}
+        />
+        <Field label={t("common.search", "Search")} className="todo-toolbar__search">
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </Field>
+      </div>
+
+      <QueryBoundary
+        query={query}
+        loading={<ListSkeleton rows={5} />}
+        empty={emptyState}
+        isEmpty={() => visible.length === 0}
+      >
+        {() =>
+          filter === "done" ? (
+            <ul className="todo-rows" aria-label={t("todo.filter.done", "Done")}>
+              {done.map(renderRow)}
+            </ul>
+          ) : (
+            <div className="todo-groups">
+              {[...groupOpen(open)].map(([groupId, items]) => {
+                if (items.length === 0) return null;
+                const [, key, fallback] = GROUPS.find(([id]) => id === groupId);
+                const headingId = `todo-group-${groupId}`;
+                return (
+                  <section key={groupId} className="todo-group" aria-labelledby={headingId}>
+                    <h2 id={headingId} className="todo-group__title">
+                      {t(key, fallback)}
+                    </h2>
+                    <ul className="todo-rows">{items.map(renderRow)}</ul>
+                  </section>
+                );
+              })}
+            </div>
+          )
+        }
+      </QueryBoundary>
+
+      {canManage && (
         <button
           type="button"
-          className="add-list-plus"
-          onClick={() => setShowForm((s) => !s)}
-          aria-label="Add task"
-          title="Add task"
+          className="todo-fab"
+          aria-label={t("todo.add", "Add task")}
+          onClick={() => addInputRef.current?.focus()}
         >
-          <span className="plus">+</span>
+          <span aria-hidden="true">+</span>
         </button>
-      </div>
+      )}
 
-      <div className="card-body">
-        {showForm && (
-          <TodoForm
-            onAdd={(it) => {
-              addTask(it);
-              setShowForm(false);
-            }}
-            onCancel={() => setShowForm(false)}
-          />
-        )}
-
-        {loading ? (
-          <p>{t("common.loading", "Loading\u2026")}</p>
-        ) : error ? (
-          <p style={{ color: "red" }}>
-            {t("common.error", "Error:")} {error}
-          </p>
-        ) : localTasks.length === 0 ? (
-          <p>{t("todo.empty", "No tasks")}</p>
-        ) : (
-          <>
-            <ul className="todo-list">
-              {pagedTasks.map((task) => (
-                <TodoItem
-                  key={task.id}
-                  item={task}
-                  accentColor={colorForUserKey(task.createdBy ?? task.ownerId)}
-                  onToggle={toggleTask}
-                  onDelete={deleteTask}
-                  onShare={(item) => openShareModal(item)}
-                  canShare={task.ownerId === user?.id}
-                />
-              ))}
-            </ul>
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              onPageChange={setPage}
-            />
-          </>
-        )}
-      </div>
+      {editing && (
+        <TodoEditDialog
+          todo={editingLive.item}
+          removed={editingLive.removed}
+          onSave={(payload) => update(editingLive.item, payload)}
+          onClose={() => setEditing(null)}
+        />
+      )}
 
       <ShareUserModal
-        isOpen={Boolean(shareTarget)}
+        isOpen={Boolean(share.shareTarget)}
         title={t("todo.shareTitle", "Share task")}
-        loading={shareUsersLoading}
-        users={shareUsers}
-        search={shareSearch}
-        onSearchChange={setShareSearch}
+        loading={share.shareUsersLoading}
+        users={share.shareUsers}
+        search={share.shareSearch}
+        onSearchChange={share.setShareSearch}
         currentUserId={user?.id}
-        alreadySharedUserIds={shareTarget?.sharedWithUserIds ?? []}
-        onClose={closeShareModal}
-        onConfirm={handleShareTask}
+        alreadySharedUserIds={share.shareTarget?.sharedWithUserIds ?? []}
+        onClose={share.closeShareModal}
+        onConfirm={handleShare}
       />
     </div>
   );

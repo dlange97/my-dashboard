@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -15,11 +15,28 @@ import {
   Modal,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { assignableRoleSlugs } from '../auth/permissions';
 import { useTranslation } from '../context/TranslationContext';
 import api from '../api/api';
+import { subscribeLive } from '../live/liveBus';
+import { LIVE } from '../live/invalidate';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../theme';
 import { Button } from '../components/ui';
+import { apiErrorMessage } from '../api/errors';
+import type { UserStatus } from '../api/contract';
 import type { User } from '../types';
+
+const STATUS_FILTERS: { value: '' | UserStatus; key: string; label: string }[] = [
+  { value: '', key: 'users.filterAll', label: 'All' },
+  { value: 'active', key: 'users.filterActive', label: 'Active' },
+  { value: 'invited', key: 'users.filterInvited', label: 'Invited' },
+  { value: 'inactive', key: 'users.filterInactive', label: 'Inactive' },
+];
+
+/** Default role for a new account: ROLE_USER when offered (never an elevated first entry). */
+function defaultRole(roles: string[]): string {
+  return roles.includes('ROLE_USER') ? 'ROLE_USER' : (roles[0] ?? 'ROLE_USER');
+}
 
 /* ─── Create User Modal ─── */
 function CreateUserModal({
@@ -39,7 +56,7 @@ function CreateUserModal({
     email: '',
     password: '',
     confirm: '',
-    role: roles[0] ?? 'ROLE_USER',
+    role: defaultRole(roles),
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -67,9 +84,9 @@ function CreateUserModal({
         role: form.role,
       });
       onCreated(data.user);
-      setForm({ firstName: '', lastName: '', email: '', password: '', confirm: '', role: roles[0] ?? 'ROLE_USER' });
+      setForm({ firstName: '', lastName: '', email: '', password: '', confirm: '', role: defaultRole(roles) });
     } catch (err: any) {
-      setError(err.message || 'Failed to create user.');
+      setError(apiErrorMessage(err, 'Failed to create user.'));
     } finally {
       setLoading(false);
     }
@@ -159,7 +176,7 @@ function EditUserModal({
       });
       onSaved(data.user ?? { ...user, firstName, lastName, roles: [role] });
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update user.');
+      Alert.alert('Error', apiErrorMessage(err, 'Failed to update user.'));
     } finally {
       setLoading(false);
     }
@@ -203,15 +220,23 @@ function EditUserModal({
 
 /* ─── Main Screen ─── */
 export default function UserManagementScreen() {
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { t } = useTranslation();
 
   const [users, setUsers] = useState<User[]>([]);
+  // L0: the spinner only before the first answer; search, filters, own changes and pull refresh keep the list
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const loadSeq = useRef(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState('');
   const [roles, setRoles] = useState<string[]>(['ROLE_USER']);
+  // W6 (SEC-01): roles the actor may grant (create/edit forms); `roles` feeds the list filter.
+  const [grantable, setGrantable] = useState<string[]>(['ROLE_USER']);
+  const [statusFilter, setStatusFilter] = useState<'' | UserStatus>('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [resendingId, setResendingId] = useState<string | null>(null);
 
   const [createVisible, setCreateVisible] = useState(false);
   const [editUser, setEditUser] = useState<User | null>(null);
@@ -220,9 +245,16 @@ export default function UserManagementScreen() {
   const canEdit = hasPermission('users.assign_roles');
 
   const loadUsers = useCallback(async () => {
-    setLoading(true);
+    const mine = ++loadSeq.current;
     try {
-      const data = await api.getUsers({ page, perPage: 20, search });
+      const data = await api.getUsers({
+        page,
+        perPage: 20,
+        search,
+        status: statusFilter || undefined,
+        role: roleFilter || undefined,
+      });
+      if (mine !== loadSeq.current) return; // an older search answered late
       if (Array.isArray(data)) {
         setUsers(data);
         setTotalPages(1);
@@ -233,9 +265,23 @@ export default function UserManagementScreen() {
     } catch {
       // silent
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
-  }, [page, search]);
+  }, [page, search, statusFilter, roleFilter]);
+
+  // live bus (L0): a change of users refetches in the background
+  useEffect(() => subscribeLive([LIVE.users], () => {
+    void loadUsers();
+  }), [loadUsers]);
+
+  const pullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadUsers();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadUsers]);
 
   useEffect(() => {
     loadUsers();
@@ -244,10 +290,40 @@ export default function UserManagementScreen() {
   useEffect(() => {
     if (canEdit) {
       api.getAccessSettings().then((d: any) => {
-        if (Array.isArray(d?.roles) && d.roles.length) setRoles(d.roles);
+        // W6 (SEC-01): offer only roles the actor may grant (server answers 403 otherwise).
+        if (Array.isArray(d?.roleDefinitions) && d.roleDefinitions.length) {
+          const all = d.roleDefinitions.map((r: { slug: string }) => r.slug);
+          const slugs = assignableRoleSlugs(d.roleDefinitions, user?.permissions);
+          if (all.length) setRoles(all);
+          if (slugs.length) setGrantable(slugs);
+        } else if (Array.isArray(d?.roles) && d.roles.length) {
+          setRoles(d.roles);
+          setGrantable(d.roles);
+        }
       }).catch(() => {});
     }
-  }, [canEdit]);
+  }, [canEdit, user?.permissions]);
+
+  async function handleResend(user: User) {
+    setResendingId(user.id);
+    try {
+      await api.resendInvite(user.id);
+      Alert.alert(
+        t('users.inviteResent', 'Invitation sent'),
+        t('users.inviteResentBody', 'A new invitation was sent to {email}.').replace('{email}', user.email),
+      );
+    } catch (err: unknown) {
+      // 409: no longer "invited"; 429: 3 per hour (retryAfter in the message).
+      const message =
+        (err as { status?: number })?.status === 409
+          ? t('users.inviteNotPending', 'This user is no longer waiting for an invitation.')
+          : apiErrorMessage(err, 'Failed to resend the invitation.');
+      Alert.alert('Error', message);
+      if ((err as { status?: number })?.status === 409) loadUsers();
+    } finally {
+      setResendingId(null);
+    }
+  }
 
   function handleDelete(user: User) {
     Alert.alert(
@@ -263,7 +339,7 @@ export default function UserManagementScreen() {
               await api.deleteUser(user.id);
               loadUsers();
             } catch (err: any) {
-              Alert.alert('Error', err.message || 'Failed to deactivate user.');
+              Alert.alert('Error', apiErrorMessage(err, 'Failed to deactivate user.'));
             }
           },
         },
@@ -274,7 +350,9 @@ export default function UserManagementScreen() {
   const renderUser = ({ item }: { item: User }) => {
     const name = `${item.firstName ?? ''} ${item.lastName ?? ''}`.trim() || '—';
     const role = item.roles?.[0] ?? 'ROLE_USER';
-    const isInactive = (item as any).status === 'inactive';
+    const isInactive = item.status === 'inactive';
+    const isInvited = item.status === 'invited';
+    const statusLabel = isInactive ? 'Inactive' : isInvited ? 'Invited' : 'Active';
 
     return (
       <View style={styles.userCard}>
@@ -285,7 +363,7 @@ export default function UserManagementScreen() {
           </View>
           <View style={styles.userBadges}>
             <View style={[styles.statusBadge, isInactive ? styles.badgeInactive : styles.badgeActive]}>
-              <Text style={styles.badgeText}>{isInactive ? 'Inactive' : 'Active'}</Text>
+              <Text style={styles.badgeText}>{statusLabel}</Text>
             </View>
             <Text style={styles.userRole}>{role}</Text>
           </View>
@@ -294,6 +372,18 @@ export default function UserManagementScreen() {
           {canEdit && (
             <TouchableOpacity onPress={() => setEditUser(item)} style={styles.actionBtn}>
               <Text style={styles.actionBtnText}>Edit</Text>
+            </TouchableOpacity>
+          )}
+          {canCreate && isInvited && (
+            <TouchableOpacity
+              onPress={() => handleResend(item)}
+              disabled={resendingId === item.id}
+              style={styles.actionBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('users.resendInvite', 'Resend invitation')} ${item.email}`}
+              accessibilityState={{ disabled: resendingId === item.id, busy: resendingId === item.id }}
+            >
+              <Text style={styles.actionBtnText}>{t('users.resendInvite', 'Resend invitation')}</Text>
             </TouchableOpacity>
           )}
           {canEdit && !isInactive && (
@@ -330,6 +420,33 @@ export default function UserManagementScreen() {
         />
       </View>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow} contentContainerStyle={styles.filterContent}>
+        {STATUS_FILTERS.map((f) => (
+          <TouchableOpacity
+            key={f.value || 'all'}
+            style={[styles.filterChip, statusFilter === f.value && styles.roleChipActive]}
+            onPress={() => { setStatusFilter(f.value); setPage(1); }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: statusFilter === f.value }}
+            accessibilityLabel={`${t('users.filterStatus', 'Status')}: ${t(f.key, f.label)}`}
+          >
+            <Text style={[styles.roleChipText, statusFilter === f.value && styles.roleChipTextActive]}>{t(f.key, f.label)}</Text>
+          </TouchableOpacity>
+        ))}
+        {canEdit && roles.length > 1 && roles.map((r) => (
+          <TouchableOpacity
+            key={r}
+            style={[styles.filterChip, roleFilter === r && styles.roleChipActive]}
+            onPress={() => { setRoleFilter(roleFilter === r ? '' : r); setPage(1); }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: roleFilter === r }}
+            accessibilityLabel={`${t('users.filterRole', 'Role')}: ${r}`}
+          >
+            <Text style={[styles.roleChipText, roleFilter === r && styles.roleChipTextActive]}>{r}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
       {loading ? (
         <View style={styles.center}><ActivityIndicator color={colors.primary} size="large" /></View>
       ) : (
@@ -338,7 +455,7 @@ export default function UserManagementScreen() {
           keyExtractor={(item) => String(item.id)}
           renderItem={renderUser}
           contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={loading} onRefresh={loadUsers} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullRefresh} />}
           ListEmptyComponent={<Text style={styles.emptyText}>{t('users.noUsers', 'No users found.')}</Text>}
         />
       )}
@@ -356,8 +473,8 @@ export default function UserManagementScreen() {
         </View>
       )}
 
-      <CreateUserModal visible={createVisible} roles={roles} onClose={() => setCreateVisible(false)} onCreated={() => { setCreateVisible(false); loadUsers(); }} />
-      <EditUserModal visible={!!editUser} user={editUser} roles={roles} onClose={() => setEditUser(null)} onSaved={() => { setEditUser(null); loadUsers(); }} />
+      <CreateUserModal visible={createVisible} roles={grantable} onClose={() => setCreateVisible(false)} onCreated={() => { setCreateVisible(false); loadUsers(); }} />
+      <EditUserModal visible={!!editUser} user={editUser} roles={grantable} onClose={() => setEditUser(null)} onSaved={() => { setEditUser(null); loadUsers(); }} />
     </View>
   );
 }
@@ -394,7 +511,13 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: fontSize.xs, fontWeight: '600' },
   userRole: { fontSize: fontSize.xs, color: colors.textMuted, marginTop: 4 },
   userActions: { flexDirection: 'row', marginTop: spacing.sm, gap: spacing.md },
-  actionBtn: { paddingVertical: spacing.xs, paddingHorizontal: spacing.md },
+  actionBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
+  filterRow: { flexGrow: 0 },
+  filterContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, alignItems: 'center' },
+  filterChip: {
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: borderRadius.full,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginRight: spacing.sm,
+  },
   actionBtnDanger: {},
   actionBtnText: { fontSize: fontSize.sm, color: colors.primary, fontWeight: '600' },
   pagination: {

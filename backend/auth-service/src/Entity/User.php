@@ -11,6 +11,9 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Doctrine\InstanceScope;
+use MyDashboard\Shared\Doctrine\InstanceScoped;
+use MyDashboard\Shared\Security\InstanceMemberInterface;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -18,9 +21,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: '`user`')]
+#[ORM\Index(name: 'IDX_8D93D6496BF700BD', columns: ['status'])]
+#[InstanceScoped(InstanceScope::Global, reason: 'Membership is the user_instance relation; instance_id is only the primary instance.')]
 #[ORM\HasLifecycleCallbacks]
 #[UniqueEntity(fields: ['email'], message: 'An account with this email already exists.')]
-class User implements UserInterface, PasswordAuthenticatedUserInterface
+class User implements UserInterface, PasswordAuthenticatedUserInterface, InstanceMemberInterface
 {
     use HasInstanceId;
     use TimestampableTrait;
@@ -29,6 +34,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public const STATUS_INACTIVE = 'inactive';
     public const STATUS_INVITED = 'invited';
     public const STATUS_INVITE_ACCEPTED = 'invite_accepted';
+
+    public const STATUSES = [self::STATUS_ACTIVE, self::STATUS_INACTIVE, self::STATUS_INVITED, self::STATUS_INVITE_ACCEPTED];
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36, unique: true)]
@@ -145,6 +152,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    /**
+     * Replaces the assignable role and keeps the platform role (SEC-02): assigning a role through the
+     * API must neither grant nor take away ROLE_PLATFORM (only the console commands do).
+     */
+    public function replaceAssignableRole(string $role): static
+    {
+        $platform = array_values(array_filter(
+            $this->roles,
+            static fn (string $r): bool => $r === 'ROLE_PLATFORM',
+        ));
+        $this->roles = [$role, ...$platform];
+
+        return $this;
+    }
+
     public function getPassword(): ?string
     {
         return $this->password;
@@ -220,5 +242,28 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->instances->removeElement($instance);
 
         return $this;
+    }
+
+    /**
+     * Instances the user belongs to: the user_instance relation plus the legacy primary instance.
+     *
+     * @return list<string>
+     */
+    public function getInstanceIds(): array
+    {
+        $ids = [];
+        foreach ($this->instances as $instance) {
+            $id = $instance->getId();
+            if ($id !== null && $id !== '') {
+                $ids[] = $id;
+            }
+        }
+
+        $primary = $this->getInstanceId();
+        if ($primary !== null && $primary !== '') {
+            $ids[] = $primary;
+        }
+
+        return array_values(array_unique($ids));
     }
 }

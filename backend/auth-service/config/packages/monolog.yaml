@@ -1,3 +1,4 @@
+# Every record carries extra.request_id (W5, MyDashboard\Shared\RequestId\RequestIdProcessor).
 monolog:
     channels:
         - security
@@ -9,12 +10,21 @@ monolog:
             level: warning
             channels: [security]
 
+        # W5: Messenger at info, unbuffered: publish/consume lines with the same request_id
+        # let you follow a request from the producer into the worker.
+        messenger:
+            type: stream
+            path: php://stderr
+            level: info
+            channels: [messenger]
+
         main:
             type: fingers_crossed
             action_level: error
             handler: nested
             excluded_http_codes: [404, 405]
             buffer_size: 50
+            channels: ["!messenger"]
 
         nested:
             type: stream
@@ -24,15 +34,46 @@ monolog:
 when@prod:
     monolog:
         handlers:
+            security:
+                type: stream
+                path: php://stderr
+                level: warning
+                channels: [security]
+                formatter: monolog.formatter.json
+
+            messenger:
+                type: stream
+                path: php://stderr
+                level: info
+                channels: [messenger]
+                formatter: monolog.formatter.json
+
             main:
                 type: fingers_crossed
                 action_level: error
                 handler: nested
                 excluded_http_codes: [404, 405]
                 buffer_size: 50
+                channels: ["!messenger"]
 
             nested:
                 type: stream
                 path: php://stderr
                 level: info
                 formatter: monolog.formatter.json
+
+when@test:
+    monolog:
+        handlers:
+            # Keep PHPUnit output clean: test logs go to var/log/test.log.
+            security:
+                path: "%kernel.logs_dir%/%kernel.environment%.log"
+            # W10-02: tests assert security events (MixedTransportAuditTest) without reading log files.
+            security_test:
+                type: test
+                level: warning
+                channels: [security]
+            messenger:
+                path: "%kernel.logs_dir%/%kernel.environment%.log"
+            nested:
+                path: "%kernel.logs_dir%/%kernel.environment%.log"

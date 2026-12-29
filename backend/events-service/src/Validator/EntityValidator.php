@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Validator;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class EntityValidator
@@ -12,20 +13,13 @@ final class EntityValidator
     {
     }
 
+    /** @throws ValidationFailedException rendered as 422 problem+json with `violations` (K2) */
     public function validateOrFail(object $entity): void
     {
         $violations = $this->validator->validate($entity);
 
-        if (count($violations) === 0) {
-            return;
+        if (count($violations) > 0) {
+            throw new ValidationFailedException($entity, $violations);
         }
-
-        $messages = [];
-        foreach ($violations as $violation) {
-            $path = $violation->getPropertyPath();
-            $messages[] = ($path !== '' ? "{$path}: " : '') . $violation->getMessage();
-        }
-
-        throw new \InvalidArgumentException(implode('; ', $messages));
     }
 }

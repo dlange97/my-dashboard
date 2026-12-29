@@ -14,10 +14,14 @@ final class UserListingService
     ) {
     }
 
-    /** @return array{items:list<array<string,mixed>>,pagination:array{total:int,page:int,perPage:int,totalPages:int}} */
-    public function listUsers(string $search, int $page, int $perPage): array
+    /**
+     * Users of one instance only (K4): the instance verified for the request.
+     *
+     * @return array{items:list<array<string,mixed>>,pagination:array{total:int,page:int,perPage:int,totalPages:int}}
+     */
+    public function listUsers(string $search, int $page, int $perPage, string $instanceId, ?string $role = null, ?string $status = null): array
     {
-        $result = $this->userRepository->findPaginated($search, $page, $perPage);
+        $result = $this->userRepository->findPaginated($search, $page, $perPage, $instanceId, $role, $status);
         $items = array_map($this->userSerializer->serializeForList(...), $result['items']);
 
         return [

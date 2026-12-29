@@ -1,0 +1,20 @@
+/* F7a: PWA install card (UX 2.7). */
+.pwa-install-card {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pwa-install-card__title {
+  margin: 0;
+}
+
+.pwa-install-card__body,
+.pwa-install-card__hint {
+  margin: 0;
+}
+
+.pwa-install-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

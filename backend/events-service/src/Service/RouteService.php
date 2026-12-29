@@ -45,7 +45,7 @@ final class RouteService
     /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws \InvalidArgumentException on validation failure
+     * @throws \Symfony\Component\Validator\Exception\ValidationFailedException on validation failure (422)
      */
     public function create(string $ownerId, array $data): array
     {
@@ -63,7 +63,7 @@ final class RouteService
     /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
-     * @throws \InvalidArgumentException on validation failure
+     * @throws \Symfony\Component\Validator\Exception\ValidationFailedException on validation failure (422)
      */
     public function update(Route $route, array $data): array
     {

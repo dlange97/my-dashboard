@@ -3,26 +3,38 @@
  * Wraps the component with all required providers.
  */
 import React, { type ReactElement } from 'react';
-import { render, type RenderOptions } from '@testing-library/react-native';
+import { act, render, type RenderOptions } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { AuthProvider } from '../context/AuthContext';
 import { TranslationProvider } from '../context/TranslationContext';
 import { InboxProvider } from '../context/InboxContext';
+import { SnackbarProvider } from '../components/ui/Snackbar';
 
 function AllProviders({ children }: { children: React.ReactNode }) {
   return (
     <NavigationContainer>
       <AuthProvider>
         <TranslationProvider>
-          <InboxProvider>{children}</InboxProvider>
+          <InboxProvider>
+            <SnackbarProvider>{children}</SnackbarProvider>
+          </InboxProvider>
         </TranslationProvider>
       </AuthProvider>
     </NavigationContainer>
   );
 }
 
-export function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
-  return render(ui, { wrapper: AllProviders, ...options });
+/**
+ * Renders inside all providers and waits until their async bootstrap
+ * (SecureStore/AsyncStorage hydration in AuthProvider, translations) settles
+ * inside act(), so no state update happens outside act after the test.
+ */
+export async function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
+  const utils = render(ui, { wrapper: AllProviders, ...options });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  return utils;
 }
 
 /** Minimal User fixture */

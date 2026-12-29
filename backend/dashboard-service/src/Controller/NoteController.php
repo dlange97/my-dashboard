@@ -4,16 +4,33 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Dto\Input\NoteCreateInput;
+use App\Dto\Input\NoteUpdateInput;
+use App\Dto\Input\ShareInput;
+use App\Dto\View\NoteView;
 use App\Entity\Note;
 use App\Service\NoteService;
+use MyDashboard\Shared\Http\PageRequest;
+use MyDashboard\Shared\OpenApi\InstanceHeader;
+use MyDashboard\Shared\OpenApi\ListResponse;
+use MyDashboard\Shared\OpenApi\PageQuery;
+use MyDashboard\Shared\OpenApi\PerPageQuery;
+use MyDashboard\Shared\OpenApi\ProblemResponse;
 use MyDashboard\Shared\Security\JwtUser;
+use Nelmio\ApiDocBundle\Attribute\Model;
+use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/dashboard/notes', name: 'dashboard_notes_')]
+#[OA\Tag(name: 'Notes')]
+#[InstanceHeader]
+#[ProblemResponse(401)]
+#[ProblemResponse(403)]
 class NoteController extends AbstractController
 {
     public function __construct(
@@ -22,58 +39,85 @@ class NoteController extends AbstractController
     }
 
     #[Route('', name: 'index', methods: ['GET'])]
-    public function index(): JsonResponse
+    #[OA\Get(summary: 'Notes owned by or shared with the user', description: 'Requires `notes.view`. `?trash=1` lists the trash (K6), always paginated.')]
+    #[OA\Parameter(name: 'trash', in: 'query', required: false, description: '1 = list the trash (envelope K3).', schema: new OA\Schema(type: 'boolean'))]
+    #[PageQuery]
+    #[PerPageQuery]
+    #[ListResponse(NoteView::class, 'Notes.')]
+    public function index(Request $request): JsonResponse
     {
-        $items = $this->noteService->findAllByOwner($this->getOwnerId());
-        return $this->json(array_map($this->noteService->serialize(...), $items));
+        if ($request->query->getBoolean('trash')) {
+            $page  = PageRequest::fromRequest($request);
+            $trash = $this->noteService->findTrash($this->getOwnerId(), $page);
+
+            return $this->json($page->envelope(array_map($this->noteService->serialize(...), $trash['items']), $trash['total']));
+        }
+
+        return $this->json(PageRequest::listOrPage(
+            $request,
+            $this->noteService->findAllByOwner($this->getOwnerId()),
+            $this->noteService->serialize(...),
+        ));
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
-    public function create(Request $request): JsonResponse
+    #[OA\Post(summary: 'Create a note', description: 'Requires `notes.manage`. HTML content is sanitized.')]
+    #[OA\Response(response: 201, description: 'Created.', content: new OA\JsonContent(ref: new Model(type: NoteView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(422)]
+    public function create(#[MapRequestPayload] NoteCreateInput $input): JsonResponse
     {
-        $data = json_decode($request->getContent(), true) ?? [];
-        $item = $this->noteService->create($data, $this->getOwnerId());
+        $item = $this->noteService->create($input->toArray(), $this->getOwnerId());
+
         return $this->json($this->noteService->serialize($item), Response::HTTP_CREATED);
     }
 
-    #[Route('/{id}', name: 'update', methods: ['PUT', 'PATCH'])]
-    public function update(Request $request, Note $item): JsonResponse
+    #[Route('/{id:item}', name: 'update', methods: ['PUT', 'PATCH'])]
+    #[OA\Put(summary: 'Update a note (only sent fields)', description: 'Requires `notes.manage` and access (owner or shared).')]
+    #[OA\Patch(summary: 'Update a note (only sent fields)', description: 'Requires `notes.manage` and access (owner or shared).')]
+    #[OA\Response(response: 200, description: 'Updated.', content: new OA\JsonContent(ref: new Model(type: NoteView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(404)]
+    #[ProblemResponse(422)]
+    public function update(Note $item, #[MapRequestPayload] NoteUpdateInput $input = new NoteUpdateInput()): JsonResponse
     {
         $this->noteService->assertAccessible($item, $this->getOwnerId());
-        $data = json_decode($request->getContent(), true) ?? [];
-        $item = $this->noteService->update($item, $data, $this->getOwnerId());
+        $item = $this->noteService->update($item, $input->toArray(), $this->getOwnerId());
+
         return $this->json($this->noteService->serialize($item));
     }
 
-    #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
+    #[Route('/{id:item}', name: 'delete', methods: ['DELETE'])]
+    #[OA\Delete(summary: 'Move a note to the trash (K6)', description: 'Owner only. Restorable for 30 days.')]
+    #[OA\Response(response: 204, description: 'Moved to the trash.')]
+    #[ProblemResponse(404)]
     public function delete(Note $item): JsonResponse
     {
         $this->noteService->assertOwner($item, $this->getOwnerId());
         $this->noteService->delete($item);
+
         return $this->json(null, Response::HTTP_NO_CONTENT);
     }
 
-    #[Route('/{id}/share', name: 'share', methods: ['POST'])]
-    public function share(Request $request, Note $item): JsonResponse
+    #[Route('/{id:item}/share', name: 'share', methods: ['POST'])]
+    #[OA\Post(summary: 'Share a note with a user', description: 'Owner only. The recipient must be an active user of the same instance (checked in auth-service); unknown, inactive and other-instance users all get 422 `share_target_invalid`. Publishes `ResourceShared` (inbox notification) only for a new recipient; sharing again with the same user is a no-op (200).')]
+    #[OA\Response(response: 200, description: 'Shared.', content: new OA\JsonContent(ref: new Model(type: NoteView::class)))]
+    #[ProblemResponse(400)]
+    #[ProblemResponse(404)]
+    #[ProblemResponse(422, 'Validation failed, or `code: share_target_invalid` (recipient is not an active user of this instance).')]
+    #[ProblemResponse(503, 'The user directory (auth-service) is unavailable: `code: auth_unavailable`, nothing was shared.')]
+    public function share(Note $item, #[MapRequestPayload] ShareInput $input): JsonResponse
     {
         $this->noteService->assertOwner($item, $this->getOwnerId());
-        $data = json_decode($request->getContent(), true) ?? [];
-        $userId = trim((string) ($data['userId'] ?? ''));
-
-        if ($userId === '') {
-            return $this->json(['error' => 'Missing required field: userId'], Response::HTTP_BAD_REQUEST);
-        }
-
-        try {
-            $updated = $this->noteService->shareWithUser($item, $userId, $this->getOwnerId());
-        } catch (\InvalidArgumentException $exception) {
-            return $this->json(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
-        }
+        $updated = $this->noteService->shareWithUser($item, trim((string) $input->userId), $this->getOwnerId());
 
         return $this->json($this->noteService->serialize($updated));
     }
 
-    #[Route('/{id}/share/{userId}', name: 'unshare', methods: ['DELETE'])]
+    #[Route('/{id:item}/share/{userId}', name: 'unshare', methods: ['DELETE'])]
+    #[OA\Delete(summary: 'Stop sharing a note with a user', description: 'Owner only.')]
+    #[OA\Response(response: 200, description: 'Unshared.', content: new OA\JsonContent(ref: new Model(type: NoteView::class)))]
+    #[ProblemResponse(404)]
     public function unshare(Note $item, string $userId): JsonResponse
     {
         $this->noteService->assertOwner($item, $this->getOwnerId());
@@ -83,10 +127,21 @@ class NoteController extends AbstractController
         return $this->json($this->noteService->serialize($updated));
     }
 
+    /** K6: restores an item from the owner's trash; 404 when it is not in the trash. */
+    #[Route('/{id}/restore', name: 'restore', requirements: ['id' => '\d+'], methods: ['POST'])]
+    #[OA\Post(summary: 'Restore a note from the trash (K6)', description: 'Owner only; 404 when the note is not in the trash.')]
+    #[OA\Response(response: 200, description: 'Restored.', content: new OA\JsonContent(ref: new Model(type: NoteView::class)))]
+    #[ProblemResponse(404)]
+    public function restore(int $id): JsonResponse
+    {
+        return $this->json($this->noteService->serialize($this->noteService->restore($id, $this->getOwnerId())));
+    }
+
     private function getOwnerId(): string
     {
         /** @var JwtUser $user */
         $user = $this->getUser();
+
         return $user->getUserId();
     }
 }

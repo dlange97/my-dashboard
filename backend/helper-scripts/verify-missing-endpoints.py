@@ -29,9 +29,8 @@ load_env_file(SCRIPT_DIR / '.env.dev')
 BASE = os.getenv('BASE_URL', 'http://localhost:8081')
 ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', '')
 ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', '')
-INTERNAL_TOKEN = os.getenv('INTERNAL_NOTIFICATION_TOKEN', '')
-if not ADMIN_EMAIL or not ADMIN_PASSWORD or not INTERNAL_TOKEN:
-    raise SystemExit('Missing ADMIN_EMAIL, ADMIN_PASSWORD, or INTERNAL_NOTIFICATION_TOKEN in helper-scripts/.env.dev')
+if not ADMIN_EMAIL or not ADMIN_PASSWORD:
+    raise SystemExit('Missing ADMIN_EMAIL or ADMIN_PASSWORD in helper-scripts/.env.dev')
 
 EMAIL = f'ui-check-{int(time.time())}@example.com'
 
@@ -166,17 +165,8 @@ check('notification-mark-read', status, 200)
 status, _ = call('DELETE', f'/notification/inbox/{notification_id}', token=TOKEN)
 check('notification-delete', status, 204)
 
-status, _ = call('POST', '/notification/internal/request-access', {
-    'requester': {
-        'email': 'requester@example.com',
-        'firstName': 'Req',
-        'lastName': 'Tester',
-        'message': 'hello',
-    },
-    'recipients': [
-        {'id': user_id, 'email': EMAIL},
-    ],
-}, extra_headers={'X-Internal-Token': INTERNAL_TOKEN})
-check('notification-internal-request-access', status, 201)
+# K5: notifications travel over Messenger (AMQP); the HTTP fallback is gone (nginx 404).
+status, _ = call('POST', '/notification/internal/user-invited', {})
+check('notification-internal-removed', status, 404)
 
 print('SUPPLEMENTAL_ENDPOINTS_OK')

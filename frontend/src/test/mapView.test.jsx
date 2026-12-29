@@ -1,17 +1,33 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  render,
+  render as rtlRender,
   screen,
   fireEvent,
   waitFor,
   act,
 } from "@testing-library/react";
 import { FullMap } from "../components/events/MapView";
+import { resetReverseGeocodePause as resetReversePause } from "../utils/reverseGeocodePause";
+import { ApiError } from "../api/api";
+import { QueryWrapper, createTestQueryClient } from "./utils/queryClient";
+import { invalidateForChange } from "../live/invalidate";
+
+// useMapData reads routes and points through TanStack Query (L0).
+const render = (ui, options) => rtlRender(ui, { wrapper: QueryWrapper, ...options });
 
 let mapClickHandler = null;
 
-const { apiMock } = vi.hoisted(() => ({
+const { apiMock, mapMock } = vi.hoisted(() => ({
+  mapMock: {
+    flyTo: vi.fn(),
+    setView: vi.fn(),
+    getZoom: () => 6,
+    once: vi.fn(),
+    off: vi.fn(),
+    invalidateSize: vi.fn(),
+    getContainer: () => null,
+  },
   apiMock: {
     getRoutes: vi.fn(),
     getMapPoints: vi.fn(),
@@ -21,6 +37,7 @@ const { apiMock } = vi.hoisted(() => ({
     createRoute: vi.fn(),
     updateRoute: vi.fn(),
     deleteRoute: vi.fn(),
+    geocodeReverse: vi.fn(),
   },
 }));
 
@@ -56,7 +73,11 @@ function makeEvent(id, overrides = {}) {
 vi.mock("react-leaflet", () => {
   const SimpleWrap = ({ children }) => <div>{children}</div>;
   const LayersControl = ({ children }) => <div>{children}</div>;
-  LayersControl.BaseLayer = ({ children }) => <div>{children}</div>;
+  LayersControl.BaseLayer = ({ children, name }) => (
+    <div data-testid="base-layer" data-name={name}>
+      {children}
+    </div>
+  );
 
   return {
     MapContainer: SimpleWrap,
@@ -64,8 +85,8 @@ vi.mock("react-leaflet", () => {
     Marker: SimpleWrap,
     Popup: SimpleWrap,
     LayersControl,
-    GeoJSON: () => <div data-testid="geojson" />,
-    useMap: () => ({ flyTo: vi.fn() }),
+    GeoJSON: ({ data }) => <div data-testid="geojson" data-type={data?.type} />,
+    useMap: () => mapMock,
     useMapEvents: (handlers) => {
       mapClickHandler = handlers.click;
       return {};
@@ -91,7 +112,8 @@ vi.mock("../components/ui", () => ({
   ),
 }));
 
-vi.mock("../api/api", () => ({
+vi.mock("../api/api", async (importOriginal) => ({
+  ...(await importOriginal()),
   default: apiMock,
 }));
 
@@ -106,6 +128,9 @@ describe("FullMap", () => {
     apiMock.createRoute.mockReset();
     apiMock.updateRoute.mockReset();
     apiMock.deleteRoute.mockReset();
+    apiMock.geocodeReverse.mockReset();
+    apiMock.geocodeReverse.mockResolvedValue({ item: null, attribution: "", attributionUrl: "", datasetVersion: "" });
+    resetReversePause();
 
     apiMock.getRoutes.mockResolvedValue([]);
     apiMock.getMapPoints.mockResolvedValue([]);
@@ -253,7 +278,7 @@ describe("FullMap", () => {
       expect(apiMock.getMapPoints).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Utwórz event tutaj" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Utwórz event tutaj" }));
 
     expect(onCreateEventAtLocation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -480,7 +505,7 @@ describe("FullMap", () => {
 
     await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: "Edytuj punkt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edytuj punkt" }));
 
     const nameInput = screen.getByDisplayValue("Stary punkt");
     fireEvent.change(nameInput, { target: { value: "Nowa nazwa" } });
@@ -494,5 +519,251 @@ describe("FullMap", () => {
         }),
       );
     });
+  });
+});
+
+/**
+ * F8: behaviour inventory of the full map, written against the pre-F8 layout
+ * so the full-page redesign cannot silently drop a feature.
+ */
+describe("FullMap feature inventory", () => {
+  const renderMap = (props = {}) =>
+    render(
+      <FullMap
+        events={[]}
+        canManageRoutes={false}
+        canManageEvents={false}
+        onCreateEventAtLocation={vi.fn()}
+        onEditEvent={vi.fn()}
+        onDeleteEvent={vi.fn()}
+        {...props}
+      />,
+    );
+  const results = () => screen.getByText(/Wyniki:/).textContent.replace(/\s+/g, " ");
+
+  beforeEach(() => {
+    mapClickHandler = null;
+    Object.values(apiMock).forEach((fn) => fn.mockReset());
+    apiMock.getRoutes.mockResolvedValue([]);
+    apiMock.getMapPoints.mockResolvedValue([]);
+    apiMock.geocodeReverse.mockResolvedValue({ item: null });
+    resetReversePause();
+  });
+
+  it("offers the three base layers (OSM, satellite, topographic)", async () => {
+    renderMap();
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    const names = screen.getAllByTestId("base-layer").map((el) => el.dataset.name);
+    expect(names).toEqual(["OpenStreetMap", "Satellite", "Topographic"]);
+  });
+
+  it("shows past events after enabling the past status filter", async () => {
+    renderMap({ events: [makeEvent(1, { startAt: pastDate(), endAt: pastDate() })] });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    expect(results()).toContain("Wyniki: 0 z 1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Minione/ }));
+    expect(results()).toContain("Wyniki: 1 z 1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Zbliżające się/ }));
+    expect(results()).toContain("Wyniki: 1 z 1");
+  });
+
+  it("ignores events without valid coordinates", async () => {
+    renderMap({ events: [makeEvent(1), makeEvent(2, { location: null }), makeEvent(3, { location: { lat: "x", lon: 2 } })] });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    expect(results()).toContain("Wyniki: 1 z 1");
+  });
+
+  it("marks the event chosen in the 'On the map' list as current", async () => {
+    renderMap({ events: [makeEvent(1), makeEvent(2)] });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    const list = screen.getByRole("heading", { name: /On the map \(2\)/ }).closest("section");
+    const item = Array.from(list.querySelectorAll("button")).find((b) => b.textContent.includes("Event 2"));
+    fireEvent.click(item);
+    expect(item).toHaveAttribute("aria-current", "true");
+  });
+
+  it("deletes an event from its popup after confirmation", async () => {
+    const onDeleteEvent = vi.fn().mockResolvedValue(undefined);
+    const event = makeEvent(5);
+    renderMap({ events: [event], canManageEvents: true, onDeleteEvent });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Usuń" }));
+    expect(screen.getByText("Usunąć event?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(onDeleteEvent).toHaveBeenCalledWith(event));
+  });
+
+  it("offers sharing only for events owned by the current user", async () => {
+    const onShareEvent = vi.fn();
+    renderMap({
+      events: [makeEvent(1, { ownerId: "me" }), makeEvent(2, { ownerId: "other" })],
+      canManageEvents: true,
+      currentUserId: "me",
+      onShareEvent,
+    });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    const share = screen.getAllByTitle("Udostępnij");
+    expect(share).toHaveLength(1);
+    fireEvent.click(share[0]);
+    expect(onShareEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
+  it("disables route drawing and event placement without permissions", async () => {
+    renderMap();
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: /Trasa/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dodaj event" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dodaj punkt" })).toBeEnabled();
+  });
+
+  it("keeps point and event placement modes mutually exclusive", async () => {
+    renderMap({ canManageEvents: true });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj punkt" }));
+    expect(screen.getByText(/Kliknij mapę, aby dodać punkt/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj event" }));
+    expect(screen.queryByText(/Kliknij mapę, aby dodać punkt/)).toBeNull();
+    expect(screen.getByText(/Kliknij mapę, aby otworzyć formularz/)).toBeInTheDocument();
+  });
+
+  it("ignores map clicks when no placement mode is active", async () => {
+    const onCreateEventAtLocation = vi.fn();
+    renderMap({ canManageEvents: true, onCreateEventAtLocation });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    await act(async () => {
+      mapClickHandler({ latlng: { lat: 50, lng: 19 } });
+    });
+    expect(onCreateEventAtLocation).not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText("Np. Punkt zbiórki")).toBeNull();
+  });
+
+  it("refines the new event location with reverse geocoding through the proxy (G2)", async () => {
+    const onCreateEventAtLocation = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    apiMock.geocodeReverse.mockResolvedValue({
+      item: { lat: 50.06, lon: 19.94, displayName: "Rynek Główny, 31-042, Kraków", type: "square" },
+      attribution: "Dane © OpenStreetMap contributors, ODbL",
+      attributionUrl: "https://www.openstreetmap.org/copyright",
+      datasetVersion: "release-261220",
+    });
+    try {
+      renderMap({ canManageEvents: true, onCreateEventAtLocation });
+      await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole("button", { name: "Dodaj event" }));
+      await act(async () => {
+        await mapClickHandler({ latlng: { lat: 50.06, lng: 19.94 } });
+      });
+      await waitFor(() => expect(onCreateEventAtLocation).toHaveBeenCalledTimes(2));
+      expect(onCreateEventAtLocation.mock.calls[0][0]).toMatchObject({ suggestedTitle: "Event (50.06000, 19.94000)" });
+      expect(onCreateEventAtLocation.mock.calls[1][0]).toMatchObject({
+        display_name: "Rynek Główny, 31-042, Kraków",
+        lat: 50.06,
+        lon: 19.94,
+        suggestedTitle: "Event: Rynek Główny",
+      });
+      expect(apiMock.geocodeReverse).toHaveBeenCalledWith({ lat: 50.06, lon: 19.94, lang: "pl" }, expect.any(AbortSignal));
+      // no direct request to any geocoder from the browser
+      expect(fetchSpy).not.toHaveBeenCalled();
+      // placement mode switches off after one click
+      expect(screen.getByRole("button", { name: "Dodaj event" })).not.toHaveClass("active");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    ["503 geocoding_disabled", new ApiError({ status: 503, code: "geocoding_disabled", message: "off" })],
+    ["503 geocoding_unavailable", new ApiError({ status: 503, code: "geocoding_unavailable", message: "x", retryAfter: 5 })],
+    ["429", new ApiError({ status: 429, code: "rate_limited", message: "x", retryAfter: 30 })],
+  ])("keeps the coordinates as the location on %s and does not ask again during the pause", async (_label, error) => {
+    const onCreateEventAtLocation = vi.fn();
+    apiMock.geocodeReverse.mockRejectedValue(error);
+    renderMap({ canManageEvents: true, onCreateEventAtLocation });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    for (const lat of [50.06, 50.07]) {
+      fireEvent.click(screen.getByRole("button", { name: "Dodaj event" }));
+      await act(async () => {
+        await mapClickHandler({ latlng: { lat, lng: 19.94 } });
+      });
+    }
+    expect(onCreateEventAtLocation).toHaveBeenCalledTimes(2);
+    expect(onCreateEventAtLocation.mock.calls[0][0]).toMatchObject({ display_name: "Współrzędne: 50.06000, 19.94000" });
+    expect(onCreateEventAtLocation.mock.calls[1][0]).toMatchObject({ display_name: "Współrzędne: 50.07000, 19.94000" });
+    expect(apiMock.geocodeReverse).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps markup in a reverse result as plain text (XSS)", async () => {
+    const onCreateEventAtLocation = vi.fn();
+    apiMock.geocodeReverse.mockResolvedValue({
+      item: { lat: 50, lon: 19, displayName: "<img src=x onerror=alert(1)>\u202E, Kraków", type: null },
+    });
+    renderMap({ canManageEvents: true, onCreateEventAtLocation });
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj event" }));
+    await act(async () => {
+      await mapClickHandler({ latlng: { lat: 50, lng: 19 } });
+    });
+    await waitFor(() => expect(onCreateEventAtLocation).toHaveBeenCalledTimes(2));
+    expect(onCreateEventAtLocation.mock.calls[1][0].display_name).toBe("<img src=x onerror=alert(1)>, Kraków");
+    expect(document.querySelector("img[src='x']")).toBeNull();
+  });
+
+  it("draws saved routes and counts routes and points", async () => {
+    apiMock.getRoutes.mockResolvedValue([
+      { id: 1, name: "Pętla", geoJson: { type: "FeatureCollection", features: [] }, distanceMeters: 1200 },
+      { id: 2, name: "Broken", geoJson: [] },
+    ]);
+    apiMock.getMapPoints.mockResolvedValue([{ id: 9, name: "P", description: "", lat: 50, lon: 19 }]);
+    renderMap();
+    expect(await screen.findAllByTestId("geojson")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByText(/Trasy:/).textContent).toContain("2"));
+    expect(screen.getByText(/Punkty:/).textContent).toContain("1");
+  });
+
+  it("requires a point name, shows the API error on failure and cancels the form", async () => {
+    apiMock.createMapPoint.mockRejectedValue(new Error("Błąd serwera"));
+    renderMap();
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Dodaj punkt" }));
+    await act(async () => {
+      mapClickHandler({ latlng: { lat: 50, lng: 19 } });
+    });
+    expect(screen.getByRole("button", { name: "Zapisz" })).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText("Np. Punkt zbiórki"), { target: { value: "X" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz" }));
+    expect(await screen.findByText("Błąd serwera")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
+    expect(screen.queryByPlaceholderText("Np. Punkt zbiórki")).toBeNull();
+  });
+
+  it("keeps points and routes on the map during a background refetch (L0)", async () => {
+    const client = createTestQueryClient();
+    const wrapper = ({ children }) => <QueryWrapper client={client}>{children}</QueryWrapper>;
+    apiMock.getMapPoints.mockResolvedValueOnce([{ id: 90, name: "Punkt A", description: null, lat: 50.1, lon: 19.2 }]);
+    rtlRender(<FullMap events={[]} onCreateEventAtLocation={vi.fn()} onEditEvent={vi.fn()} onDeleteEvent={vi.fn()} />, { wrapper });
+    const marker = await screen.findByText(/Punkt A/);
+
+    let resolve;
+    apiMock.getMapPoints.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    let done;
+    act(() => {
+      done = invalidateForChange(client, { entityType: "mapPoint", id: 90 }, null);
+    });
+    // no active instance in this test: nothing is invalidated
+    expect(await done).toBe(0);
+    act(() => {
+      done = client.invalidateQueries({ queryKey: ["map-points"] });
+    });
+
+    await waitFor(() => expect(apiMock.getMapPoints).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/Punkt A/)).toBe(marker);
+    expect(screen.queryByText("Ładowanie punktów...")).toBeNull();
+
+    await act(async () => {
+      resolve([{ id: 90, name: "Punkt B", description: null, lat: 50.1, lon: 19.2 }]);
+      await done;
+    });
+    expect(await screen.findByText(/Punkt B/)).toBe(marker);
+    expect(screen.queryByText("Ładowanie punktów...")).toBeNull();
   });
 });

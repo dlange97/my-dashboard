@@ -5,14 +5,23 @@ declare(strict_types=1);
 namespace App\Tests\Service;
 
 use App\Entity\User;
+use App\Repository\RefreshTokenRepository;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
+use App\Repository\UserInviteRepository;
 use App\Service\Locale\LanguagePolicy;
 use App\Service\UserManagementService;
+use App\Service\UserDeactivationRelay;
+use App\Entity\UserDeactivationOutbox;
+use App\Repository\UserDeactivationOutboxRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use MyDashboard\Shared\Message\UserDeactivated;
+use Psr\Log\NullLogger;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -22,33 +31,42 @@ final class UserManagementServiceTest extends TestCase
 {
     private UserRepository&MockObject $userRepository;
     private PermissionService&MockObject $permissionService;
+    private RefreshTokenRepository&MockObject $refreshTokens;
+    private UserInviteRepository&MockObject $inviteService;
     private ValidatorInterface&MockObject $validator;
     private EntityManagerInterface&MockObject $em;
+    private MessageBusInterface&MockObject $bus;
     private UserManagementService $service;
 
     protected function setUp(): void
     {
         $this->userRepository = $this->createMock(UserRepository::class);
         $this->permissionService = $this->createMock(PermissionService::class);
+        $this->refreshTokens = $this->createMock(RefreshTokenRepository::class);
+        $this->inviteService = $this->createMock(UserInviteRepository::class);
         $this->validator = $this->createMock(ValidatorInterface::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
+        $this->bus = $this->createMock(MessageBusInterface::class);
+        $this->bus->method('dispatch')->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
 
-        $this->service = new UserManagementService(
-            $this->userRepository,
-            $this->permissionService,
-            $this->validator,
-            $this->em,
-            new LanguagePolicy(),
-        );
+        $this->service = $this->serviceWith($this->bus);
     }
 
     public function testFindOrFailReturnsUser(): void
     {
-        $user = $this->makeUser('user-1');
+        $user = $this->makeUser('user-1')->setInstanceId('inst-1');
         $this->userRepository->method('findById')->willReturn($user);
 
-        $result = $this->service->findOrFail('user-1');
+        $result = $this->service->findOrFail('user-1', 'inst-1');
         $this->assertSame($user, $result);
+    }
+
+    public function testFindOrFailHidesUserOfAnotherInstance(): void
+    {
+        $this->userRepository->method('findById')->willReturn($this->makeUser('user-1')->setInstanceId('inst-2'));
+
+        $this->expectException(NotFoundHttpException::class);
+        $this->service->findOrFail('user-1', 'inst-1');
     }
 
     public function testFindOrFailThrowsNotFound(): void
@@ -56,7 +74,7 @@ final class UserManagementServiceTest extends TestCase
         $this->userRepository->method('findById')->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->findOrFail('nonexistent');
+        $this->service->findOrFail('nonexistent', 'inst-1');
     }
 
     public function testUpdateUserUpdatesEmail(): void
@@ -75,7 +93,7 @@ final class UserManagementServiceTest extends TestCase
     {
         $user = $this->makeUser('user-1');
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Email cannot be empty.');
 
         $this->service->updateUser($user, ['email' => '']);
@@ -110,7 +128,7 @@ final class UserManagementServiceTest extends TestCase
         $user = $this->makeUser('user-1');
         $this->permissionService->method('isRoleSupported')->willReturn(false);
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Unsupported role.');
 
         $this->service->updateUser($user, ['role' => 'ROLE_BAD']);
@@ -120,7 +138,7 @@ final class UserManagementServiceTest extends TestCase
     {
         $user = $this->makeUser('user-1');
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Unsupported language');
 
         $this->service->updateUser($user, ['language' => 'de']);
@@ -142,7 +160,7 @@ final class UserManagementServiceTest extends TestCase
         $user = $this->makeUser('user-1');
         $this->permissionService->method('isRoleSupported')->willReturn(false);
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
 
         $this->service->assignRole($user, 'ROLE_BAD');
     }
@@ -151,11 +169,89 @@ final class UserManagementServiceTest extends TestCase
     {
         $user = $this->makeUser('user-1');
         $admin = $this->makeUser('admin-1');
-        $this->em->expects($this->once())->method('flush');
+        $this->em->expects($this->exactly(2))->method('flush');
 
         $this->service->softDelete($user, $admin);
 
         $this->assertSame(User::STATUS_INACTIVE, $user->getStatus());
+    }
+
+    /** SEC-14: deactivation ends every session and revokes pending invitations. */
+    public function testSoftDeleteRevokesSessionsAndPendingInvitations(): void
+    {
+        $user = $this->makeUser('user-1');
+        $this->inviteService->expects($this->once())->method('revokeAllPending')->with('user-1');
+        $this->refreshTokens->expects($this->once())->method('revokeAllForUser')->with($user, $this->isInstanceOf(\DateTimeImmutable::class));
+
+        $this->service->softDelete($user, $this->makeUser('admin-1'));
+    }
+
+    /**
+     * K33 / L2-04: the outbox row is persisted BEFORE the flush that commits the status change (same transaction),
+     * then published and removed by a second flush.
+     */
+    public function testSoftDeleteWritesTheOutboxRowInTheDeactivationTransaction(): void
+    {
+        $calls = [];
+        $this->em->method('persist')->willReturnCallback(static function (object $o) use (&$calls): void {
+            $calls[] = 'persist:' . $o::class;
+        });
+        $this->em->method('remove')->willReturnCallback(static function (object $o) use (&$calls): void {
+            $calls[] = 'remove:' . $o::class;
+        });
+        $this->em->method('flush')->willReturnCallback(static function () use (&$calls): void {
+            $calls[] = 'flush';
+        });
+
+        $this->service->softDelete($this->makeUser('user-1'), $this->makeUser('admin-1'));
+
+        self::assertSame(['persist:' . UserDeactivationOutbox::class, 'flush', 'remove:' . UserDeactivationOutbox::class, 'flush'], $calls);
+    }
+
+    /** K33 / SR-L19: the other services learn about the deactivation (fanout); `at` = now + the L2-14 margin. */
+    public function testSoftDeletePublishesUserDeactivated(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $before = time();
+        $bus->expects($this->once())->method('dispatch')->with($this->callback(
+            static fn (object $m): bool => $m instanceof UserDeactivated && $m->userId === 'user-1'
+                && $m->at >= $before + UserDeactivationRelay::AT_MARGIN_SECONDS && $m->at <= time() + UserDeactivationRelay::AT_MARGIN_SECONDS,
+        ))->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
+
+        $this->serviceWith($bus)->softDelete($this->makeUser('user-1'), $this->makeUser('admin-1'));
+    }
+
+    /** A broker failure never undoes nor fails the deactivation; the outbox row stays for the relay, with backoff. */
+    public function testSoftDeleteSurvivesABrokerFailure(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->method('dispatch')->willThrowException(new \RuntimeException('broker down'));
+        $rows = [];
+        $this->em->method('persist')->willReturnCallback(static function (object $o) use (&$rows): void {
+            $rows[] = $o;
+        });
+        $this->em->expects($this->never())->method('remove');
+        $user = $this->makeUser('user-1');
+
+        $this->serviceWith($bus)->softDelete($user, $this->makeUser('admin-1'));
+
+        $this->assertSame(User::STATUS_INACTIVE, $user->getStatus());
+        self::assertCount(1, $rows);
+        self::assertInstanceOf(UserDeactivationOutbox::class, $rows[0]);
+        self::assertSame(1, $rows[0]->getAttempts());
+        self::assertGreaterThan(time(), $rows[0]->getNextAttemptAt());
+    }
+
+    /** SEC-02: assigning a role through the service never removes the platform role. */
+    public function testAssignRoleKeepsThePlatformRole(): void
+    {
+        $user = $this->makeUser('user-1');
+        $user->setRoles(['ROLE_ADMIN', 'ROLE_PLATFORM']);
+        $this->permissionService->method('isRoleSupported')->willReturn(true);
+
+        $this->service->assignRole($user, 'ROLE_EDITOR');
+
+        $this->assertSame(['ROLE_EDITOR', 'ROLE_PLATFORM'], $user->getStoredRoles());
     }
 
     public function testSoftDeleteThrowsWhenDeletingSelf(): void
@@ -166,6 +262,22 @@ final class UserManagementServiceTest extends TestCase
         $this->expectExceptionMessage('You cannot deactivate your own account.');
 
         $this->service->softDelete($user, $user);
+    }
+
+    private function serviceWith(MessageBusInterface $bus): UserManagementService
+    {
+        $relay = new UserDeactivationRelay($this->em, $this->createMock(UserDeactivationOutboxRepository::class), $bus, new NullLogger());
+
+        return new UserManagementService(
+            $this->userRepository,
+            $this->permissionService,
+            $this->validator,
+            $this->em,
+            new LanguagePolicy(),
+            $this->refreshTokens,
+            $this->inviteService,
+            $relay,
+        );
     }
 
     private function makeUser(string $id): User

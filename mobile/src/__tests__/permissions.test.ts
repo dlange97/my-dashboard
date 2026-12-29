@@ -5,6 +5,9 @@ import {
   decodeJwtClaims,
   hasPermission,
   hasAnyPermission,
+  assignableRoleSlugs,
+  PLATFORM_MANAGE,
+  INTEGRATIONS_MANAGE,
 } from "../auth/permissions";
 
 function buildFakeJwt(payload: Record<string, unknown> = {}): string {
@@ -69,5 +72,29 @@ describe("hasAnyPermission", () => {
 
   it("returns false for empty list", () => {
     expect(hasAnyPermission(user, [])).toBe(false);
+  });
+});
+
+describe("W6 platform permissions", () => {
+  it("exposes platform.manage and integrations.manage", () => {
+    expect(PLATFORM_MANAGE).toBe("platform.manage");
+    expect(INTEGRATIONS_MANAGE).toBe("integrations.manage");
+  });
+
+  it("decides on permissions, never on a role name", () => {
+    expect(hasPermission({ permissions: ["platform.manage"] }, PLATFORM_MANAGE)).toBe(true);
+    const admin = { roles: ["ROLE_ADMIN", "ROLE_PLATFORM"], permissions: ["settings.manage"] };
+    expect(hasPermission(admin, PLATFORM_MANAGE)).toBe(false);
+  });
+
+  it("assignableRoleSlugs keeps ROLE_USER, subsets and unknown-permission roles", () => {
+    const roles = [
+      { slug: "ROLE_ADMIN", permissions: ["a", "b", "c"] },
+      { slug: "ROLE_USER", permissions: ["a", "z"] },
+      { slug: "ROLE_FAMILY", permissions: ["a"] },
+      { slug: "ROLE_PLAIN" },
+    ];
+    expect(assignableRoleSlugs(roles, ["a"])).toEqual(["ROLE_USER", "ROLE_FAMILY", "ROLE_PLAIN"]);
+    expect(assignableRoleSlugs(roles, undefined)).toHaveLength(4);
   });
 });

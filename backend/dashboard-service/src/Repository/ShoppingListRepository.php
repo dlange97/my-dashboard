@@ -8,6 +8,7 @@ use App\Entity\ShoppingList;
 use App\Traits\SaveRemoveTrait;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use MyDashboard\Shared\SoftDelete\TrashRepositoryTrait;
 
 /**
  * @extends ServiceEntityRepository<ShoppingList>
@@ -15,6 +16,7 @@ use Doctrine\Persistence\ManagerRegistry;
 class ShoppingListRepository extends ServiceEntityRepository
 {
     use SaveRemoveTrait;
+    use TrashRepositoryTrait;
 
     public function __construct(ManagerRegistry $registry)
     {

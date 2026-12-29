@@ -1,153 +1,185 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import DashboardPage from "../pages/DashboardPage";
+import { ToastProvider } from "../components/ui";
+import { QueryWrapper } from "./utils/queryClient";
+import { ApiError } from "../api/api";
 
-const meMock = vi.fn();
-const updateMyDashboardLayoutMock = vi.fn();
-
-vi.mock("../api/api", () => ({
-  default: {
-    me: (...args) => meMock(...args),
-    updateMyDashboardLayout: (...args) => updateMyDashboardLayoutMock(...args),
-  },
+const api = vi.hoisted(() => ({
+  me: vi.fn(),
+  updateMyDashboardLayout: vi.fn(),
+  getMyInstances: vi.fn(),
+  getTodos: vi.fn(),
+  toggleTodo: vi.fn(),
+  getLists: vi.fn(),
+  getNotes: vi.fn(),
+  getEvents: vi.fn(),
 }));
+const auth = vi.hoisted(() => ({ permissions: null }));
 
+vi.mock("../api/api", async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: api,
+}));
+vi.mock("../context/TranslationContext", () => import("./mocks/i18n"));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
-    user: {
-      firstName: "Admin",
-      email: "admin@example.com",
-      dashboardLayout: null,
-    },
-    hasPermission: () => true,
+    user: { id: 7, firstName: "Anna", instanceId: 1, dashboardLayout: null },
+    hasPermission: (p) => auth.permissions === null || auth.permissions.includes(p),
   }),
 }));
-
-vi.mock("../context/TranslationContext", () => ({
-  useTranslation: () => ({
-    t: (_key, fallback) => fallback ?? _key,
-  }),
+// The real calendar is heavy (react-big-calendar) and covered elsewhere.
+vi.mock("../components/events/EventCalendar", () => ({
+  default: () => <p>calendar grid</p>,
 }));
 
-vi.mock("../components/nav/NavBar", () => ({
-  default: () => <div data-testid="navbar" />,
-}));
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <ToastProvider>
+        <DashboardPage />
+      </ToastProvider>
+    </MemoryRouter>,
+    { wrapper: QueryWrapper },
+  );
+}
 
-vi.mock("../components/notifications/InboxSidebar", () => ({
-  default: () => <aside data-testid="inbox-sidebar" />,
-}));
+function tileHeadings() {
+  return screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+}
 
-vi.mock("../components/dashboard/TodoSummary", () => ({
-  default: () => <section className="summary-card">Todo card</section>,
-}));
-
-vi.mock("../components/dashboard/ShoppingSummary", () => ({
-  default: () => <section className="summary-card">Shopping card</section>,
-}));
-
-vi.mock("../components/events/EventsSummary", () => ({
-  default: () => <section className="summary-card">Events card</section>,
-}));
-
-vi.mock("../components/dashboard/CalendarSummary", () => ({
-  default: () => <section className="summary-card">Calendar card</section>,
-}));
-
-vi.mock("../components/dashboard/NotesSummary", () => ({
-  default: () => <section className="summary-card">Notes card</section>,
-}));
-
-describe("DashboardPage tile resizing", () => {
+describe("DashboardPage", () => {
   beforeEach(() => {
-    meMock.mockResolvedValue({ user: { dashboardLayout: null } });
-    updateMyDashboardLayoutMock.mockResolvedValue({ ok: true });
-    vi.stubGlobal("requestAnimationFrame", (callback) => {
-      callback();
-      return 1;
-    });
-    vi.stubGlobal("cancelAnimationFrame", () => {});
+    localStorage.clear();
+    auth.permissions = null;
+    api.me.mockResolvedValue({ user: { dashboardLayout: null } });
+    api.updateMyDashboardLayout.mockResolvedValue({});
+    api.getMyInstances.mockResolvedValue([{ id: 1, name: "Family" }]);
+    api.getTodos.mockResolvedValue([{ id: 1, text: "Pay rent", done: false }]);
+    api.getLists.mockResolvedValue([{ id: 3, name: "Groceries", products: [] }]);
+    api.getNotes.mockResolvedValue([]);
+    api.getEvents.mockResolvedValue([]);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.clearAllMocks();
+  afterEach(() => vi.clearAllMocks());
+
+  it("greets the user and shows one tile per allowed module", async () => {
+    auth.permissions = ["todos.view", "shopping.view"];
+    renderPage();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Anna/);
+    expect(await screen.findByText("Pay rent")).toBeInTheDocument();
+    expect(tileHeadings()).toEqual(["Tasks", "Shopping"]);
   });
 
-  it("keeps the resize handle inside the tile and resizes only the active tile", async () => {
-    render(<DashboardPage />);
+  it("shows an error with retry in a failing tile while the others keep working", async () => {
+    const user = userEvent.setup();
+    api.getLists.mockRejectedValueOnce(new ApiError({ status: 500, message: "boom" }));
+    renderPage();
 
-    const todoTile = await screen.findByTestId("dashboard-tile-todos");
-    const shoppingTile = screen.getByTestId("dashboard-tile-shopping");
-    const todoHandle = screen.getByTestId("dashboard-resize-todos");
+    const shopping = screen.getByRole("region", { name: "Shopping" });
+    expect(await within(shopping).findByText("Couldn't load shopping lists.")).toBeInTheDocument();
+    expect(await screen.findByText("Pay rent")).toBeInTheDocument();
 
-    await waitFor(() => expect(meMock).toHaveBeenCalled());
+    await user.click(within(shopping).getByRole("button", { name: "Try again" }));
+    expect(await within(shopping).findByRole("link", { name: "Groceries" })).toBeInTheDocument();
+  });
 
-    expect(todoTile).toContainElement(todoHandle);
-    expect(todoTile.className).toContain("tile-span-4");
-    expect(shoppingTile.className).toContain("tile-span-4");
+  it("reorders tiles with buttons, announces the position and saves the layout", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Pay rent");
 
-    fireEvent.mouseDown(todoHandle, { clientX: 100, clientY: 100 });
+    await user.click(screen.getByRole("button", { name: "Customize layout" }));
+    await user.click(screen.getByRole("button", { name: "Move Tasks down" }));
 
-    expect(todoTile.className).toContain("resizing");
-    expect(shoppingTile.className).not.toContain("resizing");
-
-    fireEvent.mouseMove(document, { clientX: 260, clientY: 220 });
-
-    await waitFor(() => {
-      expect(todoTile.style.getPropertyValue("--tile-scale-x")).not.toBe("1");
-      expect(todoTile.style.getPropertyValue("--tile-scale-y")).not.toBe("1");
-    });
-
-    expect(shoppingTile.style.getPropertyValue("--tile-scale-x")).toBe("1");
-    expect(shoppingTile.style.getPropertyValue("--tile-scale-y")).toBe("1");
-    expect(todoTile.className).not.toContain("tile-span-4");
-    expect(shoppingTile.className).toContain("tile-span-4");
-
-    fireEvent.mouseUp(document);
-
-    await waitFor(
-      () => expect(updateMyDashboardLayoutMock).toHaveBeenCalled(),
-      {
-        timeout: 1200,
-      },
+    expect(tileHeadings().slice(0, 2)).toEqual(["Shopping", "Tasks"]);
+    expect(screen.getByText("Tasks: position 2 of 6")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.updateMyDashboardLayout).toHaveBeenCalledWith(
+        expect.objectContaining({ order: ["shopping", "todos", "checklists", "notes", "events", "calendar"] }),
+      ),
     );
   });
 
-  it("resets resized tiles back to defaults", async () => {
-    render(<DashboardPage />);
+  it("reads and saves hidden tiles through the API layout (no localStorage)", async () => {
+    const user = userEvent.setup();
+    api.me.mockResolvedValue({ user: { dashboardLayout: { order: [], scales: {}, hidden: ["notes"] } } });
+    renderPage();
+    await screen.findByText("Pay rent");
+    await waitFor(() => expect(tileHeadings()).not.toContain("Notes"));
 
-    const todoTile = await screen.findByTestId("dashboard-tile-todos");
-    const todoHandle = screen.getByTestId("dashboard-resize-todos");
-
-    await waitFor(() => expect(meMock).toHaveBeenCalled());
-
-    fireEvent.mouseDown(todoHandle, { clientX: 100, clientY: 100 });
-    fireEvent.mouseMove(document, { clientX: 240, clientY: 220 });
-    fireEvent.mouseUp(document);
-
-    await waitFor(() => {
-      expect(todoTile.style.getPropertyValue("--tile-scale-x")).not.toBe("1");
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Reset tile settings" }),
+    await user.click(screen.getByRole("button", { name: "Customize layout" }));
+    await user.click(screen.getByRole("button", { name: "Hide Tasks" }));
+    await waitFor(() =>
+      expect(api.updateMyDashboardLayout).toHaveBeenCalledWith(
+        expect.objectContaining({ hidden: expect.arrayContaining(["notes", "todos"]) }),
+      ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-
-    await waitFor(() => {
-      expect(todoTile.style.getPropertyValue("--tile-scale-x")).toBe("1");
-      expect(todoTile.style.getPropertyValue("--tile-scale-y")).toBe("1");
-      expect(todoTile.className).toContain("tile-span-4");
-    });
+    expect(Object.keys(localStorage).filter((key) => key.includes("dashboard_hidden"))).toEqual([]);
   });
 
-  it("renders notes tile on dashboard", async () => {
-    render(<DashboardPage />);
+  it("migrates tiles hidden in localStorage to the server once", async () => {
+    localStorage.setItem("mydashboard_dashboard_hidden:7:1", JSON.stringify(["todos"]));
+    api.me.mockResolvedValue({ user: { dashboardLayout: { order: [], scales: {} } } });
+    renderPage();
+    await waitFor(() =>
+      expect(api.updateMyDashboardLayout).toHaveBeenCalledWith(expect.objectContaining({ hidden: ["todos"] })),
+    );
+    await waitFor(() => expect(localStorage.getItem("mydashboard_dashboard_hidden:7:1")).toBeNull());
+    expect(tileHeadings()).not.toContain("Tasks");
+  });
 
-    const notesTile = await screen.findByTestId("dashboard-tile-notes");
+  it("does not let stale localStorage override hidden tiles already on the server", async () => {
+    localStorage.setItem("mydashboard_dashboard_hidden:7:1", JSON.stringify(["todos"]));
+    api.me.mockResolvedValue({ user: { dashboardLayout: { order: [], scales: {}, hidden: ["notes"] } } });
+    renderPage();
+    await screen.findByText("Pay rent");
+    await waitFor(() => expect(localStorage.getItem("mydashboard_dashboard_hidden:7:1")).toBeNull());
+    expect(tileHeadings()).toContain("Tasks");
+    expect(api.updateMyDashboardLayout).not.toHaveBeenCalled();
+  });
 
-    expect(notesTile).toBeInTheDocument();
-    expect(screen.getByText("Notes card")).toBeInTheDocument();
+  it("restores the default layout at once and offers Undo", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Pay rent");
+
+    await user.click(screen.getByRole("button", { name: "Customize layout" }));
+    await user.click(screen.getByRole("button", { name: "Hide Tasks" }));
+    expect(tileHeadings()).not.toContain("Tasks");
+
+    await user.click(screen.getByRole("button", { name: "Restore default" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(tileHeadings()).toContain("Tasks");
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(tileHeadings()).not.toContain("Tasks");
+    expect(screen.getByRole("button", { name: "Show Tasks" })).toBeInTheDocument();
+  });
+
+  it("completes a task from the tile with Undo", async () => {
+    const user = userEvent.setup();
+    auth.permissions = ["todos.view", "todos.manage"];
+    api.toggleTodo
+      .mockResolvedValueOnce({ id: 1, text: "Pay rent", done: true })
+      .mockResolvedValueOnce({ id: 1, text: "Pay rent", done: false });
+    renderPage();
+
+    await user.click(await screen.findByRole("checkbox", { name: "Pay rent" }));
+    expect(screen.queryByText("Pay rent", { selector: ".dash-list__text" })).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("checkbox", { name: "Pay rent" })).not.toBeChecked();
+    expect(api.toggleTodo).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the no-access empty state when no module is allowed", () => {
+    auth.permissions = [];
+    renderPage();
+    expect(screen.getByRole("heading", { name: "No access to modules" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Customize layout" })).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,23 @@
+parameters:
+  env(MIN_CLIENT_VERSION): ""
+  env(AI_KEYS_ENCRYPTION_KEY_FILE): "/run/secrets/AI_KEYS_ENCRYPTION_KEY"
+
+imports:
+  # L2: live updates (E1-E6 from Doctrine + the version counter); the mapper says which entities are live aggregates.
+  - { resource: "../vendor/mydashboard/shared-bundle/config/live.yaml" }
+  - { resource: "../vendor/mydashboard/shared-bundle/config/revocation.yaml" }
+  - { resource: "../vendor/mydashboard/shared-bundle/config/live_resources.yaml" }
+
 services:
   _defaults:
     autowire: true
     autoconfigure: true
+
+  MyDashboard\Shared\Live\LiveResourceMapperInterface: '@App\Live\LiveResourceMapper'
+
+  # Security log (rate_limit_log) shared by every service: /<service>/admin/security-log.
+  MyDashboard\Shared\SecurityLog\SecurityLogRepository: ~
+  MyDashboard\Shared\SecurityLog\SecurityLogService: ~
 
   App\:
     resource: "../src/"
@@ -10,13 +26,19 @@ services:
       - "../src/Entity/"
       - "../src/Kernel.php"
 
+  # W6-06: dictionary index generated at cache warmup (kernel cache dir), loaded per process.
+  App\Shopping\ShoppingCategoryClassifier:
+    arguments:
+      $indexFile: "%kernel.cache_dir%/shopping_category_index.php"
+
+  # Runs after the security firewall (priority 8): verifies X-Instance-Id against the JWT (K4).
   App\EventListener\InstanceRequestListener:
     tags:
       - {
           name: kernel.event_listener,
           event: kernel.request,
           method: onKernelRequest,
-          priority: 20,
+          priority: 4,
         }
 
   App\EventListener\InstanceDoctrineListener:
@@ -27,39 +49,91 @@ services:
     arguments:
       $apiLimiter: "@limiter.api"
       $apiSensitiveLimiter: "@limiter.api_sensitive"
+      # Own per-IP bucket for the suggestions endpoint (SR-6): it neither eats nor shares the API budget.
+      $pathLimiters:
+        /dashboard/shopping-lists/suggest-category: "@limiter.suggest_category_ip"
+        # C-SEC-L5: checklists have per-user limits (sync, changes, operations); the IP bucket is only a flood ceiling,
+        # separate from the shared API budget, so several devices of a household behind one NAT do not block each other.
+        /dashboard/checklists/: "@limiter.checklist_ip"
     tags:
       - { name: kernel.event_subscriber }
 
-  App\Service\NotificationGateway:
+  # SR-6: per-user limit (60/min) of the category suggestions, own bucket.
+  App\EventSubscriber\SuggestCategoryRateLimitSubscriber:
     arguments:
-      $notificationServiceUrl: "%env(string:NOTIFICATION_SERVICE_URL)%"
-      $internalNotificationToken: "%env(string:INTERNAL_NOTIFICATION_TOKEN)%"
+      $suggestCategoryUserLimiter: "@limiter.suggest_category_user"
 
-  App\Service\WishSearch\Provider\AnthropicSearchProvider:
-    arguments:
-      $apiKey: "%env(string:ANTHROPIC_API_KEY)%"
-      $apiUrl: "%env(string:ANTHROPIC_API_URL)%"
-      $model: "%env(string:ANTHROPIC_MODEL)%"
+  # W9 (SR-5): the encryption key of the AI integrations is a compose secret FILE (never an env value). Only the PATH
+  # has a default here; compose mounts the file at /run/secrets/AI_KEYS_ENCRYPTION_KEY in dashboard-php only.
+  # Without the file the feature answers 503 and stores nothing.
 
-  App\Service\WishSearch\Provider\BedrockSearchProvider:
+  App\EventSubscriber\AiIntegrationRequestSubscriber:
     arguments:
-      $region: "%env(string:AWS_BEDROCK_REGION)%"
-      $accessKeyId: "%env(string:AWS_BEDROCK_ACCESS_KEY_ID)%"
-      $secretAccessKey: "%env(string:AWS_BEDROCK_SECRET_ACCESS_KEY)%"
-      $sessionToken: "%env(string:AWS_BEDROCK_SESSION_TOKEN)%"
-      $model: "%env(string:AWS_BEDROCK_MODEL)%"
+      $aiIntegrationWriteUserLimiter: "@limiter.ai_integration_write_user"
+      $aiIntegrationWriteInstanceLimiter: "@limiter.ai_integration_write_instance"
+      $aiIntegrationReadUserLimiter: "@limiter.ai_integration_read_user"
 
-  App\Service\WishSearch\WishSearchService:
+  App\Logging\SecretMaskingProcessor:
+    tags: [monolog.processor]
+
+  # K6: hide trashed rows in every HTTP request (soft_delete filter).
+  MyDashboard\Shared\SoftDelete\SoftDeleteRequestListener:
+    tags:
+      - { name: kernel.event_listener, event: kernel.request, method: onKernelRequest, priority: 4 }
+
+  # K4: instance_id backfill used by app:backfill-instance-id
+  MyDashboard\Shared\Instance\InstanceBackfiller: ~
+
+  # W5: correlation ID. nginx sends X-Request-Id; it is echoed in the response, added to every
+  # log record (extra.request_id) and carried to Messenger consumers (RequestIdStamp).
+  MyDashboard\Shared\RequestId\RequestIdStorage: ~
+  MyDashboard\Shared\RequestId\RequestIdListener:
+    tags:
+      # Before the firewall (8) and the router (32): authentication logs already carry the ID.
+      - { name: kernel.event_listener, event: kernel.request, method: onKernelRequest, priority: 4096 }
+      - { name: kernel.event_listener, event: kernel.response, method: onKernelResponse, priority: -4096 }
+  MyDashboard\Shared\RequestId\RequestIdProcessor:
+    tags: [monolog.processor]
+  MyDashboard\Shared\RequestId\RequestIdMiddleware: ~
+  MyDashboard\Shared\RequestId\RequestIdWorkerSubscriber: ~
+
+  # W5: readiness probe /<service>/ready (liveness /<service>/health has no dependencies).
+  MyDashboard\Shared\Health\DatabaseCheck: ~
+  MyDashboard\Shared\Health\AmqpCheck:
     arguments:
-      $topics:
-        - '@App\Service\WishSearch\Topic\RealEstateTopic'
-        - '@App\Service\WishSearch\Topic\JobOffersTopic'
-        - '@App\Service\WishSearch\Topic\WorldNewsTopic'
-      $providers:
-        - '@App\Service\WishSearch\Provider\MockSearchProvider'
-        - '@App\Service\WishSearch\Provider\AnthropicSearchProvider'
-        - '@App\Service\WishSearch\Provider\BedrockSearchProvider'
-      $defaultProvider: "%env(string:AI_PROVIDER)%"
-      $defaultModel: "%env(string:AI_MODEL)%"
-      $defaultLimit: "%env(int:AI_SEARCH_DEFAULT_LIMIT)%"
-      $maxLimit: "%env(int:AI_SEARCH_MAX_LIMIT)%"
+      $dsn: "%env(MESSENGER_TRANSPORT_DSN)%"
+  MyDashboard\Shared\Health\ReadinessChecker:
+    arguments:
+      $checks:
+        - '@MyDashboard\Shared\Health\DatabaseCheck'
+        - '@MyDashboard\Shared\Health\AmqpCheck'
+
+  # W4/K2: every exception as RFC 7807 problem+json (+ `requestId` from RequestIdListener).
+  # After the security firewall exception listener (1), before Symfony's ErrorListener (-128).
+  MyDashboard\Shared\EventListener\ExceptionListener:
+    arguments:
+      $debug: "%kernel.debug%"
+    tags:
+      - { name: kernel.event_listener, event: kernel.exception, method: onKernelException, priority: -64 }
+  # W4/K2: 401 from lexik (missing/invalid/expired JWT, failed login) as problem+json.
+  MyDashboard\Shared\Security\JwtProblemResponseSubscriber: ~
+
+  # C24: Cache-Control: no-store on every API response (except explicitly public ones).
+  MyDashboard\Shared\EventSubscriber\NoStoreResponseSubscriber: ~
+
+  # SR-C32 / F7a: minimum client version (`MIN_CLIENT_VERSION`, MAJOR.MINOR.PATCH, empty = none) announced as
+  # X-Min-Client-Version on every response; checklist sync/changes answer 426 client_outdated to older clients.
+  MyDashboard\Shared\ClientVersion\ClientVersionPolicy:
+    arguments:
+      $minClientVersion: "%env(string:MIN_CLIENT_VERSION)%"
+  MyDashboard\Shared\ClientVersion\MinClientVersionSubscriber: ~
+
+  # SR-C21: share only with an active user of the resource's instance (auth-service, fail closed).
+  MyDashboard\Shared\Sharing\ShareTargetVerifier:
+    arguments:
+      $tokenExtractor: "@lexik_jwt_authentication.extractor.chain_extractor"
+  MyDashboard\Shared\Sharing\ShareTargetVerifierInterface: '@MyDashboard\Shared\Sharing\ShareTargetVerifier'
+
+when@test:
+  services:
+    App\Tests\Support\AuthServiceFake: ~

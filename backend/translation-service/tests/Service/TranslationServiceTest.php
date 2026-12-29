@@ -14,7 +14,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -85,7 +85,7 @@ final class TranslationServiceTest extends TestCase
 
     public function testCreateThrowsOnEmptyKey(): void
     {
-        $this->expectException(UnprocessableEntityHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Translation key is required.');
 
         $this->service->create(['translationKey' => '', 'values' => ['en' => 'a', 'pl' => 'b']]);
@@ -108,8 +108,8 @@ final class TranslationServiceTest extends TestCase
     {
         $this->repo->method('hasAnyForKey')->willReturn(false);
 
-        $this->expectException(UnprocessableEntityHttpException::class);
-        $this->expectExceptionMessage('locales: en, pl');
+        $this->expectException(ValidationFailedException::class);
+        $this->expectExceptionMessage('values.en');
 
         $this->service->create([
             'translationKey' => 'app.new',
@@ -139,7 +139,7 @@ final class TranslationServiceTest extends TestCase
 
     public function testUpdateThrowsOnEmptyKey(): void
     {
-        $this->expectException(UnprocessableEntityHttpException::class);
+        $this->expectException(ValidationFailedException::class);
 
         $this->service->update('', ['values' => ['en' => 'Hi']]);
     }
@@ -197,7 +197,7 @@ final class TranslationServiceTest extends TestCase
 
     public function testDeleteThrowsOnEmptyKey(): void
     {
-        $this->expectException(UnprocessableEntityHttpException::class);
+        $this->expectException(ValidationFailedException::class);
 
         $this->service->delete('');
     }

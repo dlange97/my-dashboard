@@ -1,0 +1,22 @@
+nelmio_api_doc:
+  documentation:
+    info:
+      title: Translation Service API
+      description: |
+        UI translations: public catalogue (before login), per-user catalogue and admin management.
+        Errors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`
+        (deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).
+        Changes are additive only; breaking changes are detected in CI (oasdiff).
+      version: 1.0.0
+    components:
+      securitySchemes:
+        bearerAuth:
+          type: http
+          scheme: bearer
+          bearerFormat: JWT
+    security:
+      - bearerAuth: []
+  areas:
+    default:
+      path_patterns:
+        - ^/translation/(?!docs(\.json)?$)

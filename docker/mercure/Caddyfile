@@ -1,0 +1,59 @@
+# Mercure hub: PRODUCTION (docker-compose.prod.yml). SR-L24 (supplement 2026-12-26), D-L5 (b), D-L13.
+# Dev: Caddyfile.dev (differs only in the cookie name). docker/mercure/check-config.sh (CI) checks both files.
+#
+# Forbidden here (CI greps them): anonymous, subscriptions, debugger, playground, ui, demo,
+# protocol_version_compatibility, publish_origins, metrics, jwks_uri, a `log` directive inside the site block.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		# The only proxy is nginx in the fixed live_edge subnet (no other container in that network, CI checks).
+		# Without this the per-source limit would count every client as nginx's address (PoC P4, L-40).
+		trusted_proxies static {$LIVE_EDGE_SUBNET}
+		client_ip_headers X-Forwarded-For
+		trusted_proxies_strict
+	}
+	# WARN: at INFO the hub logs every subscriber with its topics (instanceId, userId) and IP (PoC P5, L-41).
+	log {
+		output stdout
+		format json
+		level WARN
+	}
+}
+
+:8080 {
+	# No access log in this block (it would write the full query). Liveness for the compose healthcheck only:
+	# nginx routes the exact hub path, never /healthz.
+	respond /healthz 200
+
+	mercure {
+		# Subscriber tokens: auth-service (ES256, kid). Rotation: add a second issuer block with its own iss and
+		# key file, restart, switch auth to it, remove the old block, restart (docs/deploy.md, "Mercure").
+		issuer {$MERCURE_ISSUER} {
+			publisher {
+				jwt {file./run/secrets/mercure_publisher_pub} ES256
+			}
+			subscriber {
+				jwt {file./run/secrets/mercure_subscriber_pub} ES256
+			}
+		}
+		# One audience for every instance subdomain (aud does not depend on Host, PoC).
+		resource_identifier {$MERCURE_RESOURCE_IDENTIFIER}
+		# D-L13: host-only cookie (prefix enforced by the browser), Path=/ ; nginx strips it from every other path.
+		cookie_name __Host-mercure_access_token
+		# D-L4: no history; clients catch up through the API after every (re)connect.
+		transport local
+		heartbeat 30s
+		write_timeout 600s
+		dispatch_timeout 5s
+		drain_timeout 10s
+		max_request_body_size 4KiB
+		# total <= live_total of nginx (SR-L31), 5 per token, 40 per source (real client IP, trusted_proxies).
+		subscription_limits {$MERCURE_SUBSCRIPTION_TOTAL} 5 40
+		# Desktop (Tauri webview); web is same-origin and needs no CORS.
+		cors_origins https://tauri.localhost
+	}
+
+	respond "Not Found" 404
+}

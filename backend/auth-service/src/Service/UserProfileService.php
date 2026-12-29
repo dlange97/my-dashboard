@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use MyDashboard\Shared\Validation\Violation;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Locale\LanguagePolicy;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 final class UserProfileService
 {
@@ -20,7 +21,7 @@ final class UserProfileService
 
     /**
      * @param array<string, mixed> $data
-     * @throws BadRequestHttpException
+     * @throws ValidationFailedException
      */
     public function updateProfile(User $user, array $data): User
     {
@@ -40,7 +41,14 @@ final class UserProfileService
         if (array_key_exists('dashboardLayout', $data)) {
             $normalizedLayout = $this->layoutNormalizer->normalize($data['dashboardLayout']);
             if ($normalizedLayout === false) {
-                throw new BadRequestHttpException('Invalid dashboardLayout payload.');
+                throw Violation::exception('dashboardLayout', 'Invalid dashboardLayout payload.');
+            }
+            if (is_array($normalizedLayout) && !array_key_exists('hidden', $normalizedLayout)) {
+                // Clients that do not know `hidden` (older web/mobile) must not reset it.
+                $previousHidden = $user->getDashboardLayout()['hidden'] ?? null;
+                if (is_array($previousHidden)) {
+                    $normalizedLayout['hidden'] = $previousHidden;
+                }
             }
             $user->setDashboardLayout($normalizedLayout);
         }

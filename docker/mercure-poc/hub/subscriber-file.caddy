@@ -1,0 +1,3 @@
+subscriber {
+	jwt {file./keys/subscriber.pub.pem} ES256
+}

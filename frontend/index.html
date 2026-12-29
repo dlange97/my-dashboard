@@ -2,14 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.tile.opentopomap.org https://server.arcgisonline.com; connect-src 'self' ws: wss: https://nominatim.openstreetmap.org; font-src 'self'; frame-ancestors 'none';"
-    />
+    <!-- CSP is sent as an HTTP header by nginx (docker/nginx.conf, hash of the inline theme script); no <meta> CSP so Vite dev/HMR keeps working. -->
     <meta http-equiv="X-Frame-Options" content="DENY" />
-    <title>My Dashboard</title>
+    <title>MyDashboard</title>
+    <script>
+      // Apply theme and language before first paint (no flash of the wrong theme).
+      // Keep in sync with src/theme/theme.js and src/i18n/locale.js.
+      (function () {
+        var root = document.documentElement;
+        try {
+          var theme = localStorage.getItem("dashboard_theme") || "system";
+          if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
+          var lang = localStorage.getItem("dashboard_lang");
+          if (lang !== "pl" && lang !== "en") {
+            lang = /^pl\b/i.test(navigator.language || "") ? "pl" : "en";
+          }
+          root.lang = lang;
+        } catch (e) {
+          // storage unavailable: follow the OS (system)
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useCallback, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -16,15 +16,25 @@ import { format } from "date-fns";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { localParts, toInstant } from "../utils/eventTime";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
 import type { AppEvent } from "../types";
+import { useLiveResource } from "../live/useLiveResource";
+import { LIVE } from "../live/invalidate";
+
+const NO_EVENTS: AppEvent[] = [];
+const EVENT_KEYS = [LIVE.events];
 
 export default function CalendarScreen() {
   const { hasPermission } = useAuth();
   const { t } = useTranslation();
   const canManageEvents = hasPermission("events.view");
-  const [events, setEvents] = useState<AppEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+  // L0: spinner on the first load only; later refreshes are silent (useLiveResource)
+  const resource = useLiveResource<AppEvent[]>({ keys: EVENT_KEYS, fetch: async () => (await api.getEvents()) ?? [] });
+  const events = resource.data ?? NO_EVENTS;
+  const { mutate } = resource;
+  const setEvents = useCallback((update: (prev: AppEvent[]) => AppEvent[]) => mutate((prev) => update(prev ?? [])), [mutate]);
+  const loading = resource.initialLoading;
   const [selectedDate, setSelectedDate] = useState<string>(
     format(new Date(), "yyyy-MM-dd"),
   );
@@ -35,17 +45,6 @@ export default function CalendarScreen() {
   const [createTime, setCreateTime] = useState("10:00");
   const [createDesc, setCreateDesc] = useState("");
   const [createSaving, setCreateSaving] = useState(false);
-
-  const load = () =>
-    api
-      .getEvents()
-      .then((data) => setEvents(data ?? []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-
-  useEffect(() => {
-    load();
-  }, []);
 
   const markedDates = useMemo(() => {
     const marks: Record<
@@ -59,7 +58,7 @@ export default function CalendarScreen() {
     > = {};
     for (const ev of events) {
       if (ev.startAt) {
-        const dateKey = ev.startAt.slice(0, 10);
+        const dateKey = localParts(ev.startAt).date;
         marks[dateKey] = { marked: true, dotColor: colors.primary };
       }
     }
@@ -76,7 +75,7 @@ export default function CalendarScreen() {
   }, [events, selectedDate]);
 
   const eventsForDate = useMemo(
-    () => events.filter((e) => e.startAt?.slice(0, 10) === selectedDate),
+    () => events.filter((e) => localParts(e.startAt).date === selectedDate),
     [events, selectedDate],
   );
 
@@ -94,7 +93,7 @@ export default function CalendarScreen() {
     }
     setCreateSaving(true);
     try {
-      const startAt = `${selectedDate}T${createTime}:00.000Z`;
+      const startAt = toInstant(selectedDate, createTime);
       const created = await api.createEvent({
         title: createTitle.trim(),
         description: createDesc.trim(),

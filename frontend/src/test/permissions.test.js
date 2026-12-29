@@ -88,3 +88,17 @@ describe("hasAnyPermission", () => {
     );
   });
 });
+
+// ── K7 (W2 done): notes.* are explicit permissions ───────
+describe("K7 permissions", () => {
+  it("does not derive notes.* from dashboard.view", () => {
+    const user = { permissions: ["dashboard.view"] };
+    expect(hasPermission(user, "notes.view")).toBe(false);
+  });
+
+  it("uses the K7 permissions sent by the backend", () => {
+    const user = { permissions: ["notes.view"] };
+    expect(hasPermission(user, "notes.view")).toBe(true);
+    expect(hasPermission(user, "notes.manage")).toBe(false);
+  });
+});

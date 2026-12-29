@@ -231,4 +231,65 @@ final class PermissionServiceTest extends TestCase
 
         $this->assertTrue($this->service->userHasPermission($user, 'users.view'));
     }
+
+    /**
+     * Managing roles and notification templates is admin-only: settings.view
+     * must never imply write access (privilege escalation via custom roles).
+     */
+    public function testOnlyAdminCanManageSettings(): void
+    {
+        $this->assertTrue(
+            $this->service->userHasPermission($this->makeUser(PermissionService::ROLE_ADMIN), 'settings.manage'),
+        );
+
+        foreach ([PermissionService::ROLE_MANAGER, PermissionService::ROLE_EDITOR, PermissionService::ROLE_USER] as $role) {
+            $this->assertFalse(
+                $this->service->userHasPermission($this->makeUser($role), 'settings.manage'),
+                $role . ' must not have settings.manage',
+            );
+        }
+
+        $this->assertTrue(
+            $this->service->userHasPermission($this->makeUser(PermissionService::ROLE_MANAGER), 'settings.view'),
+            'ROLE_MANAGER keeps read access to settings',
+        );
+    }
+
+    /** K7: notes permissions are granted to every system role (no behaviour change). */
+    public function testEverySystemRoleHasNotesPermissions(): void
+    {
+        $roles = [
+            PermissionService::ROLE_ADMIN,
+            PermissionService::ROLE_MANAGER,
+            PermissionService::ROLE_EDITOR,
+            PermissionService::ROLE_USER,
+        ];
+
+        foreach ($roles as $role) {
+            foreach (['notes.view', 'notes.manage'] as $permission) {
+                $this->assertTrue(
+                    $this->service->userHasPermission($this->makeUser($role), $permission),
+                    sprintf('%s must have %s', $role, $permission),
+                );
+            }
+        }
+
+        $this->assertNotContains('wish.view', $this->service->getAllPermissions());
+    }
+
+    /** C-backend (P1): checklists.view and checklists.manage for every system role (the feature is new, nobody loses access). */
+    public function testEverySystemRoleHasChecklistPermissions(): void
+    {
+        foreach ([PermissionService::ROLE_ADMIN, PermissionService::ROLE_MANAGER, PermissionService::ROLE_EDITOR, PermissionService::ROLE_USER] as $role) {
+            foreach (['checklists.view', 'checklists.manage'] as $permission) {
+                $this->assertTrue(
+                    $this->service->userHasPermission($this->makeUser($role), $permission),
+                    sprintf('%s must have %s', $role, $permission),
+                );
+            }
+        }
+
+        $this->assertContains('checklists.view', $this->service->getAllPermissions());
+        $this->assertContains('checklists.manage', $this->service->getAllPermissions());
+    }
 }

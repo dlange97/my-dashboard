@@ -10,18 +10,50 @@ export interface User {
   language: string;
   dashboardLayout: Record<string, unknown> | null;
   permissions: string[];
+  /** Set only when the user belongs to exactly one instance (K1/K4). */
   instanceId: string | null;
+  /** Instance ids the user belongs to (K4); X-Instance-Id must be one of them. */
+  instances?: string[];
 }
 
+/** GET /auth/my-instances */
 export interface Instance {
   id: string;
   name: string;
-  slug: string;
+  subdomain: string;
+  /** Legacy name of `subdomain` (older auth-service builds). */
+  slug?: string;
 }
 
+/**
+ * POST /auth/login and POST /auth/token/refresh for `X-Client-Type: mobile`
+ * (contract K1): `{ user, token, refresh_token }`.
+ */
 export interface LoginResponse {
   token: string;
+  refresh_token?: string;
   user?: Partial<User>;
+  /** ISO end of the refresh token (absolute session end), retention of the offline store. */
+  refreshExpiresAt?: string;
+  /** Legacy top-level copy of `user.instanceId`. */
+  instanceId?: string | null;
+}
+
+/** POST /auth/users, PATCH /auth/users/{id} */
+export interface UserMutationResponse {
+  message: string;
+  user: User;
+  inviteRequested?: boolean;
+  inviteReference?: string | null;
+  inviteNotificationSent?: boolean;
+}
+
+/** GET /auth/settings/access */
+export interface AccessSettingsResponse {
+  roles: string[];
+  permissions: string[];
+  rolePermissions: Record<string, string[]>;
+  roleDefinitions?: RoleDefinition[];
 }
 
 // ── Todos ───────────────────────────────────────────────────────────────
@@ -35,17 +67,23 @@ export interface TodoItem {
   createdBy?: string;
   createdAt: string;
   sharedWithUserIds?: string[];
+  /** K6: set only on items returned by `?trash=1`. */
+  deletedAt?: string | null;
 }
 
 // ── Shopping ────────────────────────────────────────────────────────────
 
+/** Product as serialized by dashboard-service (`serializeProduct`). */
 export interface ShoppingListProduct {
   id: string;
   name: string;
-  quantity: number | null;
-  unit: string | null;
+  qty: number | null;
+  weight: string | null;
+  /** A category key (see utils/shoppingCategories) or null; never trusted as free text. */
   category: string | null;
-  checked: boolean;
+  /** K8: toggled with PATCH …/products/{id}/bought (needs shopping.view). */
+  bought: boolean;
+  position?: number;
 }
 
 export interface ShoppingList {
@@ -55,7 +93,10 @@ export interface ShoppingList {
   ownerId: string;
   sharedWithUserIds?: string[];
   products: ShoppingListProduct[];
+  /** Order of the category groups; null/absent = the default order. */
+  categoryOrder?: string[] | null;
   createdAt: string;
+  deletedAt?: string | null;
 }
 
 // ── Notes ───────────────────────────────────────────────────────────────
@@ -69,13 +110,15 @@ export interface Note {
   sharedWithUserIds?: string[];
   createdAt: string;
   updatedAt?: string;
+  deletedAt?: string | null;
 }
 
 // ── Events ──────────────────────────────────────────────────────────────
 
 export interface EventLocation {
-  lat: number;
-  lon: number;
+  /** null: a place typed by name only. */
+  lat: number | null;
+  lon: number | null;
   display_name?: string;
 }
 
@@ -88,6 +131,7 @@ export interface AppEvent {
   location: EventLocation | null;
   ownerId: string;
   sharedWithUserIds?: string[];
+  deletedAt?: string | null;
 }
 
 export interface MapRoute {
@@ -113,8 +157,11 @@ export interface MapPoint {
 
 export interface InboxNotification {
   id: string;
+  type?: string;
   title: string;
   body: string;
+  isRead?: boolean;
+  payload?: Record<string, unknown> | null;
   readAt: string | null;
   createdAt: string;
 }
@@ -139,21 +186,16 @@ export interface JwtSessionSetting {
   id: number;
   name: string;
   ttlSeconds: number;
+  ttlDays: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
-export interface NotificationChannelConfig {
-  enabled: boolean;
-  title: string;
-  body: string;
-}
-
-export interface NotificationTemplate {
-  key: string;
-  channels: {
-    inbox: NotificationChannelConfig;
-    email: NotificationChannelConfig;
-    push: NotificationChannelConfig;
-  };
+/** Body of POST/PATCH /auth/settings/jwt-session — either ttlSeconds or ttlDays. */
+export interface JwtSessionSettingPayload {
+  name?: string;
+  ttlSeconds?: number;
+  ttlDays?: number;
 }
 
 // ── Translations ────────────────────────────────────────────────────────
@@ -165,11 +207,17 @@ export interface TranslationEntry {
 
 // ── API Pagination ──────────────────────────────────────────────────────
 
-export interface PaginatedResponse<T> {
-  items: T[];
-  total: number;
+export interface Pagination {
   page: number;
   perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+/** Paginated list shape (contract K3, already used by /auth/users). */
+export interface PaginatedResponse<T> {
+  items: T[];
+  pagination: Pagination;
 }
 
 export interface ShareableUser {
@@ -178,3 +226,8 @@ export interface ShareableUser {
   firstName: string;
   lastName: string;
 }
+
+// ── Trash (K6) ──────────────────────────────────────────────────────────
+
+/** Resources with soft delete: DELETE → trash, POST …/{id}/restore, GET …?trash=1. */
+export type TrashResource = 'notes' | 'todos' | 'shoppingLists' | 'events';

@@ -1,6 +1,7 @@
 export const colors = {
-  primary: '#2563eb',
-  primaryDark: '#1d4ed8',
+  // Brand aligned with the web tokens (--color-primary: indigo-600 / hover indigo-700).
+  primary: '#4f46e5',
+  primaryDark: '#4338ca',
   secondary: '#64748b',
   success: '#16a34a',
   danger: '#dc2626',
@@ -44,9 +45,10 @@ export const fontSize = {
 
 export const borderRadius = {
   sm: 6,
-  md: 10,
-  lg: 14,
-  xl: 20,
+  // Same scale as the web tokens (--radius-sm…xl: 6/8/12/16).
+  md: 8,
+  lg: 12,
+  xl: 16,
   full: 9999,
 } as const;
 

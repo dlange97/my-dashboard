@@ -37,7 +37,7 @@ final class UserListingServiceTest extends TestCase
         $this->userRepository
             ->expects($this->once())
             ->method('findPaginated')
-            ->with('john', 2, 5)
+            ->with('john', 2, 5, 'inst-1')
             ->willReturn([
                 'items' => [$user],
                 'total' => 12,
@@ -46,7 +46,7 @@ final class UserListingServiceTest extends TestCase
                 'totalPages' => 3,
             ]);
 
-        $result = $this->service->listUsers('john', 2, 5);
+        $result = $this->service->listUsers('john', 2, 5, 'inst-1');
 
         $this->assertSame(12, $result['pagination']['total']);
         $this->assertSame(2, $result['pagination']['page']);

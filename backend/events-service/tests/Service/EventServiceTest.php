@@ -34,7 +34,7 @@ class EventServiceTest extends TestCase
             new EventViewSerializer(),
             new DateTimeInputParser(),
             new EventLocationInputNormalizer(),
-            new ResourceAccessService(),
+            new ResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
             $this->createMock(NotificationGateway::class),
         );
     }
@@ -105,8 +105,7 @@ class EventServiceTest extends TestCase
 
         $this->validator->method('validate')->willReturn($violations);
 
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Title is required.');
+        $this->expectException(\Symfony\Component\Validator\Exception\ValidationFailedException::class);
 
         $this->service->create('owner-uuid-1', ['startAt' => '2025-06-01T10:00:00']);
     }
@@ -126,13 +125,15 @@ class EventServiceTest extends TestCase
 
     // ── delete ────────────────────────────────────────────────
 
-    public function testDeleteCallsRepository(): void
+    public function testDeleteMovesToTrash(): void
     {
         $event = $this->makeEvent(4, 'To Delete', 'owner-uuid-1');
 
-        $this->repo->expects($this->once())->method('remove')->with($event, true);
+        $this->repo->expects($this->once())->method('save')->with($event, true);
 
         $this->service->delete($event);
+
+        self::assertTrue($event->isInTrash());
     }
 
     // ── serialize ─────────────────────────────────────────────

@@ -10,7 +10,7 @@ security:
       security: false
 
     health:
-      pattern: ^/dashboard/health$
+      pattern: ^/dashboard/(health|ready)$
       security: false
 
     api:
@@ -21,8 +21,13 @@ security:
 
   access_control:
     - { path: ^/dashboard/health, roles: PUBLIC_ACCESS }
+    - { path: ^/dashboard/ready$, roles: PUBLIC_ACCESS }
     - { path: ^/dashboard/docs(?:\.json)?$, roles: ROLE_ADMIN }
-    - { path: ^/dashboard/admin/security-log, roles: ROLE_ADMIN }
+    # SEC-11: the log is global (all tenants): platform operator only.
+    - {
+        path: ^/dashboard/admin/security-log,
+        allow_if: "user and 'platform.manage' in user.getPermissions()",
+      }
     - {
         path: ^/dashboard/todos,
         methods: [GET],
@@ -32,6 +37,20 @@ security:
         path: ^/dashboard/todos,
         methods: [POST, PATCH, PUT, DELETE],
         allow_if: "user and 'todos.manage' in user.getPermissions()",
+      }
+    # K8: ticking products off needs only shopping.view (+ list access checked in the controller).
+    # Must stay ABOVE the generic shopping.manage rule (first match wins).
+    - {
+        path: ^/dashboard/shopping-lists/[^/]+/products/[^/]+/bought$,
+        methods: [PATCH],
+        allow_if: "user and 'shopping.view' in user.getPermissions()",
+      }
+    # Category suggestions: POST, but read-only. Needs shopping.manage (only people who edit products use it);
+    # stated explicitly and kept above the generic rules (SR-2).
+    - {
+        path: ^/dashboard/shopping-lists/suggest-category$,
+        methods: [POST],
+        allow_if: "user and 'shopping.manage' in user.getPermissions()",
       }
     - {
         path: ^/dashboard/shopping-lists,
@@ -43,9 +62,48 @@ security:
         methods: [POST, PATCH, PUT, DELETE],
         allow_if: "user and 'shopping.manage' in user.getPermissions()",
       }
+    # K7: notes.
+    - {
+        path: ^/dashboard/notes,
+        methods: [GET],
+        allow_if: "user and 'notes.view' in user.getPermissions()",
+      }
+    - {
+        path: ^/dashboard/notes,
+        methods: [POST, PATCH, PUT, DELETE],
+        allow_if: "user and 'notes.manage' in user.getPermissions()",
+      }
+    # W9 (SR-1): AI integrations. Explicit per method; everything that is not the status GET needs
+    # integrations.manage (also unknown methods). Must stay ABOVE the generic `^/dashboard/` rule.
+    - {
+        path: ^/dashboard/settings/ai-integrations/audit/?$,
+        allow_if: "user and 'integrations.manage' in user.getPermissions()",
+      }
+    - {
+        path: ^/dashboard/settings/ai-integrations,
+        methods: [GET],
+        allow_if: "user and 'settings.view' in user.getPermissions()",
+      }
+    - {
+        path: ^/dashboard/settings/ai-integrations,
+        allow_if: "user and 'integrations.manage' in user.getPermissions()",
+      }
+    # C-backend (SR-C1): the online administration (share, unshare, restore) needs checklists.manage; everything else
+    # under the prefix needs checklists.view for EVERY method (sync authorizes each operation itself). Must stay ABOVE
+    # the generic `^/dashboard/` rule; the specific rules first (first match wins).
+    - {
+        path: "^/dashboard/checklists/templates/[^/]+/(share|restore)(/|$)",
+        allow_if: "user and 'checklists.manage' in user.getPermissions()",
+      }
+    - {
+        path: "^/dashboard/checklists/runs/[^/]+/restore/?$",
+        allow_if: "user and 'checklists.manage' in user.getPermissions()",
+      }
+    - {
+        path: ^/dashboard/checklists,
+        allow_if: "user and 'checklists.view' in user.getPermissions()",
+      }
     - { path: ^/dashboard/, roles: ROLE_USER }
 
-when@prod:
-  security:
-    access_control:
-      - { path: ^/, requires_channel: https }
+# HTTPS is enforced at the edge (nginx / load balancer: redirect + HSTS).
+# Do not add access_control under when@prod: Symfony rejects overriding it.

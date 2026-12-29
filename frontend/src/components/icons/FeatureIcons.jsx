@@ -237,23 +237,6 @@ export function UsersIcon(props) {
   );
 }
 
-export function WishIcon(props) {
-  return (
-    <BaseIcon {...props}>
-      <path
-        d="M12 4.2 13.6 8l3.8 1.6-3.8 1.6L12 15l-1.6-3.8L6.6 9.6 10.4 8 12 4.2z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M18.2 4.8 19 6.7l1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8.8-1.9zM6 15.8l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1 1-2.3z"
-        fill="currentColor"
-      />
-    </BaseIcon>
-  );
-}
-
 export function SettingsIcon(props) {
   return (
     <BaseIcon {...props}>
@@ -264,6 +247,16 @@ export function SettingsIcon(props) {
         strokeWidth="1.8"
         strokeLinecap="round"
       />
+    </BaseIcon>
+  );
+}
+
+/** Checklists: a list with ticks (UX 1.1, no emoji). */
+export function ChecklistIcon(props) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M4 7l1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M11 7h9M11 13h9M11 19h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </BaseIcon>
   );
 }

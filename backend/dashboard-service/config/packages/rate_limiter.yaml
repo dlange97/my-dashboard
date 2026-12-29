@@ -12,6 +12,87 @@ framework:
       limit: 100
       interval: "1 minute"
 
+    # Product-name category suggestions: 60 per minute per user (SuggestCategoryRateLimitSubscriber).
+    suggest_category_user:
+      policy: sliding_window
+      limit: 60
+      interval: "1 minute"
+
+    # Same endpoint, per IP: a higher ceiling for NAT/offices, and a bucket separate from the API limiter.
+    suggest_category_ip:
+      policy: sliding_window
+      limit: 300
+      interval: "1 minute"
+
+    # W9 (SR-12): AI integration writes (PUT/DELETE of a key): 10 per 15 minutes per instanceId:userId, 30 per hour
+    # per instance, independent of the client IP. Status reads: 60 per minute per user.
+    ai_integration_write_user:
+      policy: sliding_window
+      limit: 10
+      interval: "15 minutes"
+
+    ai_integration_write_instance:
+      policy: sliding_window
+      limit: 30
+      interval: "1 hour"
+
+    ai_integration_read_user:
+      policy: sliding_window
+      limit: 60
+      interval: "1 minute"
+
+    # C-backend (SR-C15/SR-C16): checklist sync per instanceId:userId, independent of the client IP.
+    checklist_sync:
+      policy: sliding_window
+      limit: 60
+      interval: "1 minute"
+
+    # C-SEC-03/N1: operations per USER (all instances together; a batch of 200 costs 200), on top of the 60
+    # requests per minute: a burst of 1000 (an offline queue of 5 full batches), then 10 per second (600 per minute;
+    # a queue of 5000 drains in about 8 minutes). Keeps one user at a few percent of the PHP-FPM pool.
+    checklist_sync_ops:
+      policy: token_bucket
+      limit: 1000
+      rate: { interval: "1 second", amount: 10 }
+
+    # N2/N4: operations per user and day (all instances together): bounds the daily growth of checklist_change and
+    # checklist_sync_op and the speed at which one member can push the others past MAX_REPLAY_LAG (100000 rows).
+    checklist_sync_ops_daily:
+      policy: fixed_window
+      limit: 20000
+      interval: "1 day"
+
+    checklist_changes:
+      policy: sliding_window
+      limit: 120
+      interval: "1 minute"
+
+    # C-SEC-02: reads from a cursor more than one scan budget (5000 log rows) behind the head. A legitimate catch-up
+    # (at most 100000 rows, beyond that resetRequired) needs at most 20 pages.
+    checklist_catch_up:
+      policy: sliding_window
+      limit: 30
+      interval: "10 minutes"
+
+    # Shares per owner and instance.
+    checklist_share:
+      policy: sliding_window
+      limit: 30
+      interval: "1 hour"
+
+    # C-SEC-L5: per-IP ceiling of the checklist API (own bucket, not the shared 100/min): about five devices behind one
+    # NAT, each with 60 syncs + 60 change reads per minute. The real limits are per user (above and below).
+    checklist_ip:
+      policy: sliding_window
+      limit: 600
+      interval: "1 minute"
+
+    # Full downloads (cursor null).
+    checklist_reset:
+      policy: sliding_window
+      limit: 10
+      interval: "1 hour"
+
     # Brute-force protection for login endpoint
     # Max 5 attempts per 60 seconds per IP address
     login:
@@ -19,7 +100,7 @@ framework:
       limit: 5
       interval: "60 seconds"
 
-    # Registration / request-access — 10 per hour per IP
+    # Registration — 10 per hour per IP
     register:
       policy: sliding_window
       limit: 10
@@ -30,3 +111,25 @@ framework:
       policy: sliding_window
       limit: 3
       interval: "15 minutes"
+
+when@test:
+  framework:
+    # Functional tests send many requests from one IP; limits are covered by unit tests.
+    rate_limiter:
+      api: { policy: no_limit }
+      api_sensitive: { policy: no_limit }
+      # The per-IP bucket is unlimited in tests (every request comes from 127.0.0.1); the per-user bucket stays real.
+      suggest_category_ip: { policy: no_limit }
+      checklist_ip: { policy: no_limit }
+      # Own pool, emptied by AiIntegrationApiTest::setUp(): tests start from an empty bucket and never inherit the state
+      # of an earlier run. The limit itself stays real (see AiIntegrationApiTest).
+      ai_integration_write_user: { policy: sliding_window, limit: 10, interval: "15 minutes", cache_pool: cache.ai_limiter_test }
+      ai_integration_write_instance: { policy: sliding_window, limit: 30, interval: "1 hour", cache_pool: cache.ai_limiter_test }
+      ai_integration_read_user: { policy: sliding_window, limit: 60, interval: "1 minute", cache_pool: cache.ai_limiter_test }
+      checklist_sync: { policy: sliding_window, limit: 60, interval: "1 minute", cache_pool: cache.checklist_limiter_test }
+      checklist_sync_ops: { policy: token_bucket, limit: 1000, rate: { interval: "1 second", amount: 10 }, cache_pool: cache.checklist_limiter_test }
+      checklist_sync_ops_daily: { policy: fixed_window, limit: 20000, interval: "1 day", cache_pool: cache.checklist_limiter_test }
+      checklist_changes: { policy: sliding_window, limit: 120, interval: "1 minute", cache_pool: cache.checklist_limiter_test }
+      checklist_catch_up: { policy: sliding_window, limit: 30, interval: "10 minutes", cache_pool: cache.checklist_limiter_test }
+      checklist_share: { policy: sliding_window, limit: 30, interval: "1 hour", cache_pool: cache.checklist_limiter_test }
+      checklist_reset: { policy: sliding_window, limit: 10, interval: "1 hour", cache_pool: cache.checklist_limiter_test }

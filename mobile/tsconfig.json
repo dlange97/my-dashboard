@@ -1,7 +1,10 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    "paths": {
+      "@mydashboard/sync-core": ["../packages/sync-core/src/index.ts"]
+    }
   },
   "include": ["**/*.ts", "**/*.tsx"]
 }

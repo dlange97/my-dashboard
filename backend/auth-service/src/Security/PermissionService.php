@@ -19,6 +19,23 @@ class PermissionService
     public const ROLE_EDITOR = 'ROLE_EDITOR';
     public const ROLE_USER = 'ROLE_USER';
 
+    /**
+     * SEC-02: platform operator. Never assignable through the API (users, invitations, role editor):
+     * only the `app:platform:grant` / `app:platform:revoke` console commands add or remove it.
+     */
+    public const ROLE_PLATFORM = 'ROLE_PLATFORM';
+
+    /** Writes of GLOBAL resources: role definitions, translations, notification templates, session settings, security log. */
+    public const PERMISSION_PLATFORM_MANAGE = 'platform.manage';
+
+    /** W8: management of AI integrations of an instance (the feature itself is a separate step). */
+    public const PERMISSION_INTEGRATIONS_MANAGE = 'integrations.manage';
+
+    /** Roles outside the assignable catalogue (see ROLE_PLATFORM). */
+    private const PLATFORM_ROLE_PERMISSIONS = [
+        self::ROLE_PLATFORM => [self::PERMISSION_PLATFORM_MANAGE],
+    ];
+
     private const ROLE_PERMISSIONS = [
         self::ROLE_ADMIN => [
             'dashboard.view',
@@ -30,10 +47,16 @@ class PermissionService
             'events.manage',
             'map.view',
             'routes.manage',
+            'notes.view',
+            'notes.manage',
+            'checklists.view',
+            'checklists.manage',
             'users.view',
             'users.create',
             'users.assign_roles',
             'settings.view',
+            'settings.manage',
+            self::PERMISSION_INTEGRATIONS_MANAGE,
         ],
         self::ROLE_MANAGER => [
             'dashboard.view',
@@ -45,6 +68,10 @@ class PermissionService
             'events.manage',
             'map.view',
             'routes.manage',
+            'notes.view',
+            'notes.manage',
+            'checklists.view',
+            'checklists.manage',
             'users.view',
             'users.create',
             'settings.view',
@@ -59,6 +86,10 @@ class PermissionService
             'events.manage',
             'map.view',
             'routes.manage',
+            'notes.view',
+            'notes.manage',
+            'checklists.view',
+            'checklists.manage',
         ],
         self::ROLE_USER => [
             'dashboard.view',
@@ -70,6 +101,10 @@ class PermissionService
             'events.manage',
             'map.view',
             'routes.manage',
+            'notes.view',
+            'notes.manage',
+            'checklists.view',
+            'checklists.manage',
         ],
     ];
 
@@ -88,8 +123,18 @@ class PermissionService
         return array_values(array_unique([...$static, ...$custom]));
     }
 
+    public function isPlatformRole(string $role): bool
+    {
+        return isset(self::PLATFORM_ROLE_PERMISSIONS[$role]);
+    }
+
+    /** Assignable roles only: the platform role is never "supported" for assignment. */
     public function isRoleSupported(string $role): bool
     {
+        if ($this->isPlatformRole($role)) {
+            return false;
+        }
+
         if (isset(self::ROLE_PERMISSIONS[$role])) {
             return true;
         }
@@ -139,10 +184,22 @@ class PermissionService
                 continue;
             }
 
+            if (isset(self::PLATFORM_ROLE_PERMISSIONS[$role])) {
+                $permissions = [...$permissions, ...self::PLATFORM_ROLE_PERMISSIONS[$role]];
+                continue;
+            }
+
             if ($this->roleRepo !== null) {
                 $def = $this->roleRepo->findBySlug($role);
                 if ($def !== null) {
-                    $permissions = [...$permissions, ...$def->getPermissions()];
+                    // Defence in depth: a stored role definition never grants the platform permission.
+                    $permissions = [
+                        ...$permissions,
+                        ...array_filter(
+                            $def->getPermissions(),
+                            static fn (string $p): bool => $p !== self::PERMISSION_PLATFORM_MANAGE,
+                        ),
+                    ];
                 }
             }
         }

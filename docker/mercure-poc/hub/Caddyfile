@@ -1,0 +1,40 @@
+# Mercure hub (PoC L1): production-like configuration, parametrised by env so one file serves all PoC hubs.
+# Keys come from files (see entrypoint.sh), never from the Caddyfile. TLS ends at nginx.
+{
+	admin off
+	auto_https off
+	persist_config off
+	{$CADDY_GLOBAL_EXTRA}
+	log {
+		output stdout
+		format json
+		level {$HUB_LOG_LEVEL:INFO}
+	}
+}
+
+:8080 {
+	# PoC only: access log on, to verify P5 (no Cookie/Authorization values in the hub log).
+	{$HUB_ACCESS_LOG}
+
+	respond /healthz 200
+
+	mercure {
+		issuer {$HUB_ISSUER} {
+			publisher {
+				jwt {env.MERCURE_PUBLISHER_JWT_KEY} ES256
+			}
+			import /poc/subscriber-{$HUB_SUB_MODE}.caddy
+		}
+		resource_identifier {$HUB_RESOURCE_IDENTIFIER}
+		transport local
+		heartbeat {$HUB_HEARTBEAT:30s}
+		write_timeout {$HUB_WRITE_TIMEOUT:600s}
+		dispatch_timeout 5s
+		drain_timeout 10s
+		max_request_body_size 4KiB
+		subscription_limits {$HUB_SUB_LIMITS:2000 5 20}
+		cors_origins https://tauri.localhost
+	}
+
+	respond "Not Found" 404
+}

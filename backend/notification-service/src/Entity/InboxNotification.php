@@ -7,10 +7,14 @@ namespace App\Entity;
 use App\Repository\InboxNotificationRepository;
 use App\Traits\HasInstanceId;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Doctrine\InstanceScope;
+use MyDashboard\Shared\Doctrine\InstanceScoped;
 
 #[ORM\Entity(repositoryClass: InboxNotificationRepository::class)]
 #[ORM\Table(name: 'inbox_notification')]
+#[ORM\Index(name: 'idx_inbox_notification_instance', columns: ['instance_id'])]
 #[ORM\Index(name: 'idx_inbox_notification_recipient_created', columns: ['recipient_user_id', 'created_at'])]
+#[InstanceScoped(InstanceScope::Strict, reason: 'K5: every event carries the instance (resource, invitee or recipient primary instance); legacy NULL rows need app:backfill-instance-id.')]
 #[ORM\HasLifecycleCallbacks]
 class InboxNotification
 {
@@ -28,7 +32,7 @@ class InboxNotification
     private string $recipientEmail = '';
 
     #[ORM\Column(type: 'string', length: 80)]
-    private string $type = 'request-access';
+    private string $type = 'system';
 
     #[ORM\Column(type: 'string', length: 255)]
     private string $title = '';

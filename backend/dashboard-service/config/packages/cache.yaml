@@ -17,3 +17,13 @@ framework:
         # Namespaced pools use the above "app" backend by default
         #pools:
             #my.dedicated.cache: null
+
+when@test:
+    framework:
+        cache:
+            pools:
+                cache.ai_limiter_test:
+                    adapter: cache.adapter.filesystem
+                # Checklist limiters (SR-C16): emptied by the checklist tests' setUp, limits stay real.
+                cache.checklist_limiter_test:
+                    adapter: cache.adapter.filesystem

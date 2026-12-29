@@ -1,0 +1,79 @@
+/* "This device" page (S05, U3). */
+.device-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 720px;
+}
+
+.device-page__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.device-page__heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.device-page__text {
+  margin: 0;
+}
+
+/* U3 2.2: the long label wraps; the track stays at the first line. */
+.device-page .switch {
+  align-items: flex-start;
+}
+
+.device-page .switch:has(.switch__input[aria-disabled="true"]) {
+  cursor: progress;
+}
+
+.device-page__state {
+  margin: 0;
+  /* aligned with the label: track width + gap */
+  padding-inline-start: calc(40px + var(--space-3));
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
+}
+
+.device-page__tips summary {
+  min-height: var(--touch-target);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.device-page__tips p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.device-page__status:empty {
+  display: none;
+}
+
+.device-page__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link, var(--color-primary));
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.device-page__link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.trusted-dialog__note {
+  margin: 0;
+}
+
+.trusted-dialog__status:empty {
+  display: none;
+}

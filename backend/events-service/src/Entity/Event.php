@@ -8,15 +8,23 @@ use App\Repository\EventRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Live\LiveVersionTrait;
+use MyDashboard\Shared\Live\LiveVersionedInterface;
+use MyDashboard\Shared\SoftDelete\SoftDeletableInterface;
+use MyDashboard\Shared\SoftDelete\SoftDeletableTrait;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: EventRepository::class)]
 #[ORM\Table(name: 'event')]
+#[ORM\Index(name: 'idx_event_instance', columns: ['instance_id'])]
+#[ORM\Index(name: 'idx_event_deleted_at', columns: ['deleted_at'])]
 #[ORM\HasLifecycleCallbacks]
-class Event
+class Event implements SoftDeletableInterface, LiveVersionedInterface
 {
+    use SoftDeletableTrait;
     use HasInstanceId;
     use TimestampableTrait;
+    use LiveVersionTrait;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

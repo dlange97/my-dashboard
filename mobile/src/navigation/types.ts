@@ -3,7 +3,6 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 // ── Auth Stack (unauthenticated) ────────────────────────────────────────
 export type AuthStackParamList = {
   Login: undefined;
-  Checkout: { hash: string };
   SetPassword: { token: string };
 };
 
@@ -29,10 +28,16 @@ export type MoreStackParamList = {
   Map: undefined;
   Inbox: undefined;
   Notes: { noteId?: number } | undefined;
+  NotesTrash: undefined;
   Users: undefined;
   UserManagement: undefined;
   Settings: undefined;
   Profile: undefined;
+  Checklists: undefined;
+  ChecklistTemplate: { templateId: string };
+  ChecklistEdit: { templateId?: string } | undefined;
+  ChecklistRun: { runId: string };
+  ChecklistTrash: undefined;
 };
 
 // ── Root Stack ──────────────────────────────────────────────────────────

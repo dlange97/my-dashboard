@@ -1,7 +1,38 @@
+parameters:
+  # Nominatim usage policy: at most 1 request per second for the whole application. Deliberately not configurable
+  # from the environment; events-php runs as one replica (the token bucket lives in its cache).
+  geocoding.upstream_rate_per_second: 1
+  env(MIN_CLIENT_VERSION): ""
+  # G1: geocoding proxy defaults (compose sets them; see .env.example). Off unless GEOCODING_ENABLED=true (compose: on).
+  env(GEOCODING_ENABLED): "false"
+  env(GEOCODING_URL): "https://nominatim.openstreetmap.org"
+  env(GEOCODING_ALLOWED_HOSTS): "nominatim.openstreetmap.org"
+  env(GEOCODING_OPERATOR_CONTACT): ""
+  env(GEOCODING_CACHE_KEY_SECRET): ""
+  env(GEOCODING_SEARCH_PER_MINUTE): "60"
+  env(GEOCODING_SEARCH_PER_DAY): "2000"
+  env(GEOCODING_REVERSE_PER_MINUTE): "30"
+  env(GEOCODING_REVERSE_PER_DAY): "500"
+  env(GEOCODING_INSTANCE_PER_DAY): "20000"
+  env(GEOCODING_IP_PER_MINUTE): "90"
+  env(GEOCODING_CACHE_MAX_ENTRIES): "200000"
+
+imports:
+  # L2: live updates (E1-E6 from Doctrine + the version counter); the mapper says which entities are live aggregates.
+  - { resource: "../vendor/mydashboard/shared-bundle/config/live.yaml" }
+  - { resource: "../vendor/mydashboard/shared-bundle/config/revocation.yaml" }
+  - { resource: "../vendor/mydashboard/shared-bundle/config/live_resources.yaml" }
+
 services:
   _defaults:
     autowire: true
     autoconfigure: true
+
+  MyDashboard\Shared\Live\LiveResourceMapperInterface: '@App\Live\LiveResourceMapper'
+
+  # Security log (rate_limit_log) shared by every service: /<service>/admin/security-log.
+  MyDashboard\Shared\SecurityLog\SecurityLogRepository: ~
+  MyDashboard\Shared\SecurityLog\SecurityLogService: ~
 
   App\:
     resource: "../src/"
@@ -11,13 +42,14 @@ services:
       - "../src/Kernel.php"
 
   # ── Instance ID request listener ─────────────────────────
+  # Runs after the security firewall (priority 8): verifies X-Instance-Id against the JWT (K4).
   App\EventListener\InstanceRequestListener:
     tags:
       - {
           name: kernel.event_listener,
           event: kernel.request,
           method: onKernelRequest,
-          priority: 20,
+          priority: 4,
         }
 
   # ── Instance ID Doctrine listener ────────────────────────
@@ -33,7 +65,137 @@ services:
     tags:
       - { name: kernel.event_subscriber }
 
-  App\Service\NotificationGateway:
+  # K6: hide trashed rows in every HTTP request (soft_delete filter).
+  MyDashboard\Shared\SoftDelete\SoftDeleteRequestListener:
+    tags:
+      - { name: kernel.event_listener, event: kernel.request, method: onKernelRequest, priority: 4 }
+
+  # K4: instance_id backfill used by app:backfill-instance-id
+  MyDashboard\Shared\Instance\InstanceBackfiller: ~
+
+  # W5: correlation ID. nginx sends X-Request-Id; it is echoed in the response, added to every
+  # log record (extra.request_id) and carried to Messenger consumers (RequestIdStamp).
+  MyDashboard\Shared\RequestId\RequestIdStorage: ~
+  MyDashboard\Shared\RequestId\RequestIdListener:
+    tags:
+      # Before the firewall (8) and the router (32): authentication logs already carry the ID.
+      - { name: kernel.event_listener, event: kernel.request, method: onKernelRequest, priority: 4096 }
+      - { name: kernel.event_listener, event: kernel.response, method: onKernelResponse, priority: -4096 }
+  MyDashboard\Shared\RequestId\RequestIdProcessor:
+    tags: [monolog.processor]
+  MyDashboard\Shared\RequestId\RequestIdMiddleware: ~
+  MyDashboard\Shared\RequestId\RequestIdWorkerSubscriber: ~
+
+  # W5: readiness probe /<service>/ready (liveness /<service>/health has no dependencies).
+  MyDashboard\Shared\Health\DatabaseCheck: ~
+  MyDashboard\Shared\Health\AmqpCheck:
     arguments:
-      $notificationServiceUrl: "%env(string:NOTIFICATION_SERVICE_URL)%"
-      $internalNotificationToken: "%env(string:INTERNAL_NOTIFICATION_TOKEN)%"
+      $dsn: "%env(MESSENGER_TRANSPORT_DSN)%"
+  MyDashboard\Shared\Health\ReadinessChecker:
+    arguments:
+      $checks:
+        - '@MyDashboard\Shared\Health\DatabaseCheck'
+        - '@MyDashboard\Shared\Health\AmqpCheck'
+
+  # W4/K2: every exception as RFC 7807 problem+json (+ `requestId` from RequestIdListener).
+  # After the security firewall exception listener (1), before Symfony's ErrorListener (-128).
+  MyDashboard\Shared\EventListener\ExceptionListener:
+    arguments:
+      $debug: "%kernel.debug%"
+    tags:
+      - { name: kernel.event_listener, event: kernel.exception, method: onKernelException, priority: -64 }
+  # W4/K2: 401 from lexik (missing/invalid/expired JWT, failed login) as problem+json.
+  MyDashboard\Shared\Security\JwtProblemResponseSubscriber: ~
+
+  # C24: Cache-Control: no-store on every API response (except explicitly public ones).
+  MyDashboard\Shared\EventSubscriber\NoStoreResponseSubscriber: ~
+
+  # SR-C32 / F7a: minimum client version (`MIN_CLIENT_VERSION`, MAJOR.MINOR.PATCH, empty = none) announced as
+  # X-Min-Client-Version on every response; checklist sync/changes answer 426 client_outdated to older clients.
+  MyDashboard\Shared\ClientVersion\ClientVersionPolicy:
+    arguments:
+      $minClientVersion: "%env(string:MIN_CLIENT_VERSION)%"
+  MyDashboard\Shared\ClientVersion\MinClientVersionSubscriber: ~
+
+  # SR-C21: share only with an active user of the resource's instance (auth-service, fail closed).
+  MyDashboard\Shared\Sharing\ShareTargetVerifier:
+    arguments:
+      $tokenExtractor: "@lexik_jwt_authentication.extractor.chain_extractor"
+  MyDashboard\Shared\Sharing\ShareTargetVerifierInterface: '@MyDashboard\Shared\Sharing\ShareTargetVerifier'
+
+  # ── G1: geocoding proxy to the public Nominatim (GEO-P*) ──
+  App\Geocoding\GeocodingSettings:
+    arguments:
+      $enabled: "%env(bool:GEOCODING_ENABLED)%"
+      $url: "%env(string:GEOCODING_URL)%"
+      $allowedHosts: "%env(string:GEOCODING_ALLOWED_HOSTS)%"
+      $operatorContact: "%env(string:GEOCODING_OPERATOR_CONTACT)%"
+      $cacheKeySecret: "%env(string:GEOCODING_CACHE_KEY_SECRET)%"
+      $appSecret: "%env(string:APP_SECRET)%"
+
+  # GEO-31: own client WITHOUT logger (the framework http_client logs full URLs = the query), no autoconfigure
+  # (nothing may add setLogger), no redirects, 4 s / 5 s timeouts, proxy env ignored.
+  geocoding.http_client:
+    class: Symfony\Contracts\HttpClient\HttpClientInterface
+    factory: ['App\Geocoding\Nominatim\GeocodingHttpClientFactory', "create"]
+    autowire: false
+    autoconfigure: false
+
+  App\Geocoding\Nominatim\NominatimClient:
+    arguments:
+      $http: "@geocoding.http_client"
+
+  App\Geocoding\Guard\GeocodingRateLimits:
+    arguments:
+      $pool: "@cache.geocoding_state"
+      $searchPerMinute: "%env(int:GEOCODING_SEARCH_PER_MINUTE)%"
+      $searchPerDay: "%env(int:GEOCODING_SEARCH_PER_DAY)%"
+      $reversePerMinute: "%env(int:GEOCODING_REVERSE_PER_MINUTE)%"
+      $reversePerDay: "%env(int:GEOCODING_REVERSE_PER_DAY)%"
+      $instancePerDay: "%env(int:GEOCODING_INSTANCE_PER_DAY)%"
+      $ipPerMinute: "%env(int:GEOCODING_IP_PER_MINUTE)%"
+
+  App\Geocoding\Guard\UpstreamTokenBucket:
+    arguments:
+      $pool: "@cache.geocoding_state"
+      $ratePerSecond: "%geocoding.upstream_rate_per_second%"
+
+  App\Geocoding\Guard\ConcurrencyLimiter:
+    arguments:
+      $maxConcurrency: 1
+
+  App\Geocoding\Guard\CircuitBreaker:
+    arguments:
+      $pool: "@cache.geocoding_state"
+      $logger: "@monolog.logger.geocoding"
+
+  App\Geocoding\GeocodeCache:
+    arguments:
+      $logger: "@monolog.logger.geocoding"
+
+  App\Geocoding\GeocodingService:
+    arguments:
+      $logger: "@monolog.logger.geocoding"
+
+  App\Command\PruneGeocodeCacheCommand:
+    arguments:
+      $logger: "@monolog.logger.geocoding"
+      $maxEntries: "%env(int:GEOCODING_CACHE_MAX_ENTRIES)%"
+
+  # GEO-31: cut the query string of /events/geocode/* from every log record (RouterListener logs request_uri).
+  App\Log\GeocodingLogScrubber:
+    tags: [monolog.processor]
+
+when@test:
+  parameters:
+    geocoding.upstream_rate_per_second: 20
+
+  services:
+    App\Tests\Support\AuthServiceFake: ~
+    App\Tests\Support\NominatimFake: ~
+    # No network in tests: the geocoder is a MockHttpClient answered by NominatimFake.
+    geocoding.http_client:
+      class: Symfony\Component\HttpClient\MockHttpClient
+      arguments: ['@App\Tests\Support\NominatimFake']
+      autowire: false
+      autoconfigure: false

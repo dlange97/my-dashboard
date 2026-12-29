@@ -63,6 +63,10 @@ bash backend/helper-scripts/seed-sample-data.sh       # przykładowe dane
 Kod serwisów i frontendu jest montowany do kontenerów, więc zmiany widać od razu bez przebudowy.
 Xdebug włączysz przez `XDEBUG_MODE=debug` w `.env`.
 
+Obrazy PHP mają jeden wspólny `backend/docker/php/Dockerfile` (etapy `dev` i `prod`). Migracje uruchamia entrypoint dev, a błąd migracji zatrzymuje kontener (`dev logs <serwis>-php`). Każdy serwis ma `/<serwis>/health` (liveness) i `/<serwis>/ready` (baza + RabbitMQ), a każda odpowiedź ma nagłówek `X-Request-Id`, który trafia też do logów serwisu i workera.
+
+Wdrożenie produkcyjne: [docs/deploy.md](docs/deploy.md) (`docker-compose.prod.yml`, migracje jako osobny krok, kolejność serwisów, rollback).
+
 ### Mobile
 
 ```bash
@@ -73,7 +77,42 @@ echo EXPO_PUBLIC_API_URL=http://<IP-komputera> > .env
 npx expo start
 ```
 
+Bez Node na komputerze (Metro w Dockerze) i z emulatorem Androida, do lokalnych testów:
+
+```powershell
+.\dev.cmd mobile                           # Metro dla telefonu z Expo Go (ta sama sieć Wi-Fi)
+.\dev.cmd emulator-setup -AcceptLicenses   # jednorazowo: JDK + Android SDK + emulator (4-5 GB, bez admina)
+.\dev.cmd emulator                         # emulator + Metro + Expo Go + aplikacja (-Shot: zrzut ekranu)
+.\dev.cmd mobile-stop                      # zatrzymaj Metro
+```
+
+Linux/macOS: `./dev.sh mobile [phone|emulator]` (sam Metro; emulator z Android Studio, API pod `http://10.0.2.2`).
+Szczegóły i uwagi:
+
+- Kod `mobile/` jest montowany do kontenera tylko do odczytu, a zależności leżą w wolumenie `mydashboard_mobile_nm` (`mobile/node_modules` na dysku nie jest zmieniany). Po zmianie kodu uruchom komendę ponownie.
+- Tryb telefonu wystawia nieuwierzytelniony serwer Metro w sieci lokalnej: używaj tylko w zaufanej sieci. Tryb emulatora nasłuchuje tylko na `localhost`.
+- Lokalizacja Androida: zmienna `ANDROID_ROOT`, istniejący `<dysk>:\Android` albo (przy instalacji) dysk z największą ilością wolnego miejsca. Licencje Android SDK akceptujesz przełącznikiem `-AcceptLicenses`.
+- Emulator wymaga włączonej funkcji Windows „Platforma hypervisora Windows” (WHPX). Expo Go musi obsługiwać SDK 54 (`react-native-worklets` w `package.json` jest przypięty do wersji zgodnej z Expo Go).
+
+### Dane przykładowe (na żądanie)
+
+Aplikacja startuje z pustą bazą i nic nie dodaje sama. Dane demo ładujesz wyłącznie na własne żądanie:
+
+```bash
+.\dev.cmd fixtures         # ./dev.sh fixtures: dodaje rekordy z prefiksem "[demo] "
+.\dev.cmd fixtures-clean   # przenosi do kosza tylko rekordy z prefiksem "[demo] "
+```
+
+- Dane powstają przez publiczne API jako konto `DEV_ADMIN_*` z `.env`: zadania, listy zakupów, notatki (w tym z blokiem kodu) i wydarzenia z lokalizacją oraz bez niej. Hasła, konta, role i instancje nie są zmieniane.
+- Polecenie jest idempotentne (drugi raz niczego nie dubluje), a `fixtures-clean` ustawia rekordy w koszu na 30 dni, więc da się je przywrócić. Rekordów bez prefiksu `[demo] ` nie rusza.
+- Loader działa tylko wobec `localhost`, `127.0.0.1` i `nginx`; inny adres odrzuca.
+- Starsze `backend/helper-scripts/create-fixtures.sh`, `seed-sample-data.sh` i `app:load-fixtures --clear` są przestarzałe i ryzykowne (słabe hasła, kasowanie istniejących danych): nie używaj ich na bazie z cennymi danymi.
+
 ## CI
 
 `.github/workflows/ci.yml` uruchamia tylko joby dla zmienionych części (backend, frontend, mobile, infra).
 `smoke.yml` stawia cały stack przez `./dev.sh` i uruchamia testy E2E.
+
+## Integracje AI (Ustawienia)
+
+Klucze API dostawców AI (Gemini, OpenAI, Anthropic) zapisane z poziomu ustawień (`/dashboard/settings/ai-integrations`) są szyfrowane w bazie kluczem z **pliku** (compose secret `AI_KEYS_ENCRYPTION_KEY`, tylko kontener `dashboard-php`). `dev.sh` / `dev.ps1` tworzą go przy pierwszym uruchomieniu (`secrets/dev/AI_KEYS_ENCRYPTION_KEY`, poza gitem; ręcznie: `openssl rand -base64 32 > secrets/dev/AI_KEYS_ENCRYPTION_KEY`). Produkcja, rotacja i kopie zapasowe: `docs/deploy.md`, sekcja 2.2a.

@@ -1,0 +1,67 @@
+[package]
+name = "mydashboard-desktop"
+version = "0.1.0"
+description = "MyDashboard desktop shell (Tauri 2)"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+license = "UNLICENSED"
+
+[lib]
+# `_lib` suffix: on Windows a lib and a bin with the same name collide (cargo#8519).
+name = "mydashboard_desktop_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.1", features = [] }
+
+[dependencies]
+# D0 1.4: Tauri 2.13.x. The only plugin is single-instance (D1-01). No `devtools` feature: release builds have no devtools (SR-C42).
+# Default features minus `dynamic-acl` (no capabilities added at runtime) and the Linux-only x11/dbus.
+tauri = { version = "=2.13.1", default-features = false, features = ["wry", "compression", "common-controls-v6"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+# rustls (ring, webpki roots), no OpenSSL; no redirects, timeouts set in http.rs.
+reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls", "json", "http2"] }
+tokio = { version = "1.48", default-features = false, features = ["sync", "time"] }
+url = "2.5.7"
+zeroize = { version = "1.8", features = ["zeroize_derive"] }
+# D1-01: one instance (named mutex + message window on Windows). No commands, no JS permissions. Pinned exactly;
+# default features only (no deep-link integration before D3).
+tauri-plugin-single-instance = { version = "=2.5.5", default-features = false }
+# Opens validated https links in the default browser (ShellExecuteW "open"; no command line, no shell).
+opener = { version = "0.8.5", default-features = false }
+# D2 offline store (SR-C46): XChaCha20-Poly1305 (RustCrypto, pure Rust), random keys and nonces from the OS,
+# SHA-256 for file and key names. Pinned exactly; no default features (randomness comes from getrandom directly).
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+getrandom = "=0.3.4"
+sha2 = "=0.10.9"
+hex = "=0.4.3"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# D4: Secret Service only; without it there is no durable session (never a plain-text fallback, SR-C44).
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+wiremock = "0.6.5"
+tokio = { version = "1.48", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "warn"

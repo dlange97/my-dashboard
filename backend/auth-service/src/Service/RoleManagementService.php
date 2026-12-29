@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use App\Entity\RoleDefinition;
 use App\Repository\RoleDefinitionRepository;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class RoleManagementService
@@ -92,6 +92,10 @@ final class RoleManagementService
 
         if (isset($data['slug']) && !$role->isSystem()) {
             $slug = strtoupper(trim((string) $data['slug']));
+            // SEC-02: the platform role is reserved; a custom role must never shadow it.
+            if ($this->permissionService->isPlatformRole($slug)) {
+                throw new ConflictHttpException(sprintf("A role with slug '%s' already exists.", $slug));
+            }
             if ($this->roleRepo->slugExists($slug, $role->getId())) {
                 throw new ConflictHttpException(sprintf("A role with slug '%s' already exists.", $slug));
             }
@@ -106,12 +110,7 @@ final class RoleManagementService
 
         $errors = $this->validator->validate($role);
         if (count($errors) > 0) {
-            $messages = [];
-            foreach ($errors as $error) {
-                $messages[] = $error->getPropertyPath() . ': ' . $error->getMessage();
-            }
-
-            throw new UnprocessableEntityHttpException(implode(' | ', $messages));
+            throw new ValidationFailedException($role, $errors);
         }
 
         $this->roleRepo->save($role, true);

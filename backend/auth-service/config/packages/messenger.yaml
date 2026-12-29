@@ -1,22 +1,61 @@
+# Messenger (contract K5). Single source of truth for Messenger config in this service.
+# This service only PUBLISHES integration events; notification-service consumes them
+# (retry + failure transport live there).
 framework:
+  messenger:
+    # SEC-10: transports without an explicit serializer must not fall back to PHP unserialize().
+    serializer:
+      default_serializer: messenger.transport.symfony_serializer
+    # W5: stamps every dispatched message with the correlation ID (X-Request-Id).
+    buses:
+      messenger.bus.default:
+        middleware:
+          - MyDashboard\Shared\RequestId\RequestIdMiddleware
+    transports:
+      async:
+        dsn: "%env(MESSENGER_TRANSPORT_DSN)%"
+        # SEC-10: JSON + allow-list of message classes, never unserialize().
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+      # L2 (D-L2): live-change envelopes to the AMQP exchange `live`; consumed only by the live-publisher container.
+      live:
+        dsn: "%env(MESSENGER_LIVE_DSN)%"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+      # K33 / SR-L19: UserDeactivated to the fanout exchange `user_events`. auth only publishes; it declares (auto_setup)
+      # every consumer queue so that no service misses a deactivation because its worker has not started yet. auth
+      # itself needs no denylist: its JWT firewall loads the user and UserChecker refuses an inactive account.
+      user_events:
+        dsn: "%env(MESSENGER_USER_EVENTS_DSN)%"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+        options:
+          exchange: { name: user_events, type: fanout }
+          queues:
+            user_events.dashboard: ~
+            user_events.events: ~
+            user_events.notification: ~
+            user_events.translation: ~
+    routing:
+      'MyDashboard\Shared\Message\UserDeactivated': user_events
+      'MyDashboard\Shared\Message\LiveChange': live
+      'MyDashboard\Shared\Message\UserInvited': async
+
+# SEC-10: Messenger serializer. Messages travel as JSON; the allow-list holds what this service publishes.
+parameters:
+  env(MESSENGER_ACCEPT_LEGACY_PHP): "0"
+
+services:
+  MyDashboard\Shared\Messenger\AllowListedMessageSerializer:
+    arguments:
+      $serializer: "@serializer"
+      $allowedMessages:
+        - 'MyDashboard\Shared\Message\UserDeactivated'
+        - 'MyDashboard\Shared\Message\LiveChange'
+        - 'MyDashboard\Shared\Message\UserInvited'
+      $acceptLegacyPhp: "%env(bool:MESSENGER_ACCEPT_LEGACY_PHP)%"
+
+when@test:
+  framework:
     messenger:
-        # Uncomment this (and the failed transport below) to send failed messages to this transport for later handling.
-        # failure_transport: failed
-
-        transports:
-            # https://symfony.com/doc/current/messenger.html#transport-configuration
-            # async: '%env(MESSENGER_TRANSPORT_DSN)%'
-            # failed: 'doctrine://default?queue_name=failed'
-            sync: 'sync://'
-
-        routing:
-            # Route your messages to the transports
-            # 'App\Message\YourMessage': async
-
-# when@test:
-#    framework:
-#        messenger:
-#            transports:
-#                # replace with your transport name here (e.g., my_transport: 'in-memory://')
-#                # For more Messenger testing tools, see https://github.com/zenstruck/messenger-test
-#                async: 'in-memory://'
+      transports:
+        async: "in-memory://"
+        live: "in-memory://"
+        user_events: "in-memory://"

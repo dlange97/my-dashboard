@@ -10,7 +10,7 @@ security:
       security: false
 
     health:
-      pattern: ^/notification/health$
+      pattern: ^/notification/(health|ready)$
       security: false
 
     api:
@@ -21,13 +21,23 @@ security:
 
   access_control:
     - { path: ^/notification/health, roles: PUBLIC_ACCESS }
+    - { path: ^/notification/ready$, roles: PUBLIC_ACCESS }
     - { path: ^/notification/docs(?:\.json)?$, roles: ROLE_ADMIN }
-    - { path: ^/notification/admin/security-log, roles: ROLE_ADMIN }
-    - { path: ^/notification/internal, roles: PUBLIC_ACCESS }
+    # SEC-11: the log is global (all tenants): platform operator only.
+    - {
+        path: ^/notification/admin/security-log,
+        allow_if: "user and 'platform.manage' in user.getPermissions()",
+      }
     - {
         path: ^/notification/settings,
-        methods: [GET, PUT, PATCH],
+        methods: [GET],
         allow_if: "user and 'settings.view' in user.getPermissions()",
+      }
+    # SEC-02: notification templates are global (all tenants): writes need the platform permission.
+    - {
+        path: ^/notification/settings,
+        methods: [POST, PUT, PATCH, DELETE],
+        allow_if: "user and 'platform.manage' in user.getPermissions()",
       }
     - {
         path: ^/notification/inbox,
@@ -36,7 +46,5 @@ security:
       }
     - { path: ^/notification, roles: ROLE_USER }
 
-when@prod:
-  security:
-    access_control:
-      - { path: ^/, requires_channel: https }
+# HTTPS is enforced at the edge (nginx / load balancer: redirect + HSTS).
+# Do not add access_control under when@prod: Symfony rejects overriding it.

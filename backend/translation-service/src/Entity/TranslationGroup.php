@@ -7,11 +7,14 @@ namespace App\Entity;
 use App\Traits\HasInstanceId;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Doctrine\InstanceScope;
+use MyDashboard\Shared\Doctrine\InstanceScoped;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'translation_group')]
 #[ORM\UniqueConstraint(name: 'UNQ_TRANSLATION_GROUP_KEY', columns: ['translation_key'])]
+#[InstanceScoped(InstanceScope::Global, reason: 'Global translation catalogue (unique translation_key).')]
 #[ORM\HasLifecycleCallbacks]
 class TranslationGroup
 {

@@ -15,10 +15,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mydashboard.mobile",
-      "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "We need your location to show you on the map."
-      }
+      "bundleIdentifier": "com.mydashboard.mobile"
     },
     "android": {
       "adaptiveIcon": {
@@ -26,8 +23,10 @@
         "backgroundColor": "#2563eb"
       },
       "edgeToEdgeEnabled": true,
+      "allowBackup": false,
       "package": "com.mydashboard.mobile",
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+      "permissions": [],
+      "blockedPermissions": ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"]
     },
     "web": {
       "favicon": "./assets/favicon.png"

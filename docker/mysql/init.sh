@@ -1,5 +1,7 @@
 #!/bin/bash
-# Tworzy bazy wszystkich serwisów (+ warianty _test) i nadaje uprawnienia użytkownikowi aplikacji.
+# Tworzy bazy wszystkich serwisów (+ warianty _test) i nadaje uprawnienia użytkownikowi MYSQL_USER
+# (konto administracyjne/deweloperskie, np. dla klienta GUI). Serwisy łączą się WŁASNYMI użytkownikami
+# z dostępem tylko do swojej bazy: tworzy ich 20-service-users.sh (docker/mysql/service-users.sh).
 # Uruchamiany automatycznie przez obraz mysql przy pierwszym starcie (pusty wolumen).
 set -euo pipefail
 

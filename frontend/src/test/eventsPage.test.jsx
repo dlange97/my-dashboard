@@ -1,53 +1,21 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  render,
-  screen,
-  fireEvent,
-  waitFor,
-  act,
-} from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import EventsPage from "../pages/EventsPage";
+import { ToastProvider } from "../components/ui";
 
-const MY_USER_ID = "user-me";
-const OTHER_USER_ID = "user-other";
+import { QueryWrapper } from "./utils/queryClient";
 
+const ME = "user-me";
 const EVENTS = [
-  {
-    id: 1,
-    title: "Team meeting",
-    description: "",
-    startAt: "2030-06-10T10:00:00",
-    endAt: null,
-    location: null,
-    ownerId: MY_USER_ID,
-    sharedWithUserIds: [],
-  },
-  {
-    id: 2,
-    title: "Doctor appointment",
-    description: "",
-    startAt: "2030-06-11T14:00:00",
-    endAt: null,
-    location: null,
-    ownerId: OTHER_USER_ID,
-    sharedWithUserIds: [MY_USER_ID],
-  },
+  { id: 1, title: "Team meeting", description: "", startAt: "2030-06-10T10:00:00", endAt: null, location: null, ownerId: ME, sharedWithUserIds: [] },
+  { id: 2, title: "Doctor appointment", description: "", startAt: "2030-07-11T14:00:00", endAt: null, location: null, ownerId: "user-other", sharedWithUserIds: [ME] },
 ];
-
 const USERS = [
-  {
-    id: "user-alice",
-    firstName: "Alice",
-    lastName: "Smith",
-    email: "alice@example.com",
-  },
-  {
-    id: "user-bob",
-    firstName: "Bob",
-    lastName: "Jones",
-    email: "bob@example.com",
-  },
+  { id: "user-alice", firstName: "Alice", lastName: "Smith", email: "alice@example.com" },
+  { id: "user-bob", firstName: "Bob", lastName: "Jones", email: "bob@example.com" },
 ];
 
 const { apiMock, authMock } = vi.hoisted(() => ({
@@ -58,201 +26,160 @@ const { apiMock, authMock } = vi.hoisted(() => ({
     deleteEvent: vi.fn(),
     shareEvent: vi.fn(),
     getShareableUsers: vi.fn(),
+    getTrash: vi.fn(),
+    restoreItem: vi.fn(),
   },
-  authMock: {
-    hasPermission: vi.fn(),
-    user: { id: "user-me", instanceId: "instance-1" },
-  },
+  authMock: { hasPermission: vi.fn(), user: { id: "user-me", instanceId: "instance-1" } },
 }));
 
-vi.mock("../api/api", () => ({ default: apiMock }));
-
-vi.mock("../context/AuthContext", () => ({
-  useAuth: () => authMock,
-}));
-
-vi.mock("../context/TranslationContext", () => ({
-  useTranslation: () => ({
-    t: (_key, fallback) => fallback ?? _key,
-  }),
-}));
-
-vi.mock("../components/nav/NavBar", () => ({
-  default: () => <div data-testid="navbar" />,
-}));
-
-vi.mock("../components/notifications/InboxSidebar", () => ({
-  default: () => <div data-testid="inbox-sidebar" />,
-}));
-
-vi.mock("../components/events/EventCalendar", () => ({
-  default: () => <div data-testid="calendar" />,
-}));
-
+vi.mock("../api/api", async (importOriginal) => ({ ...(await importOriginal()), default: apiMock }));
+vi.mock("../context/AuthContext", () => ({ useAuth: () => authMock }));
 vi.mock("../components/events/LocationPicker", () => ({
-  default: ({ value, onChange }) => (
-    <input
-      data-testid="location-picker"
-      defaultValue={value?.display_name ?? ""}
-      onChange={(e) => onChange({ display_name: e.target.value })}
-    />
-  ),
+  default: ({ id }) => <input id={id} data-testid="location-picker" />,
 }));
 
-vi.mock("../components/ui/share-user-modal.css", () => ({}));
+let permissions;
+let lastSearch = "";
+function SearchSpy() {
+  lastSearch = useLocation().search;
+  return null;
+}
+
+function renderPage(path = "/events") {
+  return render(
+    <QueryWrapper>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route
+              path="/events"
+              element={
+                <>
+                  <EventsPage />
+                  <SearchSpy />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryWrapper>,
+  );
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
-  authMock.hasPermission.mockReturnValue(true);
+  permissions = new Set(["events.view", "events.manage", "map.view"]);
+  authMock.hasPermission.mockImplementation((p) => permissions.has(p));
   apiMock.getEvents.mockResolvedValue([...EVENTS]);
   apiMock.getShareableUsers.mockResolvedValue(USERS);
-  apiMock.shareEvent.mockResolvedValue({
-    ...EVENTS[0],
-    sharedWithUserIds: ["user-alice"],
-  });
-  apiMock.updateEvent.mockResolvedValue(EVENTS[0]);
-  apiMock.createEvent.mockResolvedValue({ ...EVENTS[0], id: 99 });
+  apiMock.shareEvent.mockResolvedValue({ ...EVENTS[0], sharedWithUserIds: ["user-alice"] });
+  apiMock.createEvent.mockResolvedValue({ ...EVENTS[0], id: 99, title: "Picnic" });
   apiMock.deleteEvent.mockResolvedValue(null);
+  apiMock.restoreItem.mockResolvedValue({});
 });
 
 describe("EventsPage", () => {
-  it("renders events fetched from the API", async () => {
-    render(<EventsPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText("Team meeting")).toBeInTheDocument();
-      expect(screen.getByText("Doctor appointment")).toBeInTheDocument();
-    });
+  it("shows events grouped by month under the section tabs", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: /june 2030/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /july 2030/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Team meeting" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: /events views/i });
+    expect(within(nav).getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+    // F8: the map has its own main menu item, not a tab of Events (even with map.view).
+    expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["List", "Calendar"]);
   });
 
-  it("shows share button only for events owned by the current user", async () => {
-    render(<EventsPage />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Team meeting")).toBeInTheDocument(),
-    );
-
-    const shareButtons = screen.queryAllByRole("button", {
-      name: /udostępnij event/i,
-    });
-    expect(shareButtons).toHaveLength(1);
+  it("hides management actions without events.manage", async () => {
+    permissions = new Set(["events.view"]);
+    renderPage();
+    await screen.findByRole("button", { name: "Team meeting" });
+    expect(screen.queryByRole("link", { name: "Map" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add event" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /actions for/i })).not.toBeInTheDocument();
   });
 
-  it("opens the share modal when the share button is clicked", async () => {
-    render(<EventsPage />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Team meeting")).toBeInTheDocument(),
-    );
-
-    const shareBtn = screen.getByRole("button", { name: /udostępnij event/i });
-    await act(async () => {
-      fireEvent.click(shareBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
-      expect(screen.getByText("Udostępnij event")).toBeInTheDocument();
-    });
+  it("offers Share only for events the user owns", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Actions for Team meeting" }));
+    expect(screen.getByRole("menuitem", { name: "Share" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Actions for Doctor appointment" }));
+    expect(screen.queryByRole("menuitem", { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
   });
 
-  it("loads shareable users when the share modal opens", async () => {
-    render(<EventsPage />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Team meeting")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: /udostępnij event/i }),
-      );
-    });
-
-    await waitFor(() => {
-      expect(apiMock.getShareableUsers).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1, perPage: 50 }),
-      );
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument();
-      expect(screen.getByText("Bob Jones")).toBeInTheDocument();
-    });
+  it("shares an event with the chosen user", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Actions for Team meeting" }));
+    await user.click(screen.getByRole("menuitem", { name: "Share" }));
+    const dialog = await screen.findByRole("dialog", { name: "Share event" });
+    await user.click(await within(dialog).findByText("Alice Smith"));
+    await user.click(within(dialog).getByRole("button", { name: /^share$/i }));
+    await waitFor(() => expect(apiMock.shareEvent).toHaveBeenCalledWith(1, "user-alice"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Share event" })).not.toBeInTheDocument());
+    expect(await screen.findByText("Shared with Alice Smith.")).toBeInTheDocument();
   });
 
-  it("calls api.shareEvent and closes the modal on confirm", async () => {
-    render(<EventsPage />);
+  it("filters by search text kept in the URL and offers clearing filters", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("button", { name: "Team meeting" });
+    await user.type(screen.getByRole("searchbox", { name: "Search events" }), "doctor");
+    expect(screen.queryByRole("button", { name: "Team meeting" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Doctor appointment" })).toBeInTheDocument();
+    expect(lastSearch).toContain("q=doctor");
 
-    await waitFor(() =>
-      expect(screen.getByText("Team meeting")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: /udostępnij event/i }),
-      );
-    });
-
-    await waitFor(() =>
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument(),
-    );
-
-    const aliceRadio = screen.getAllByRole("radio")[0];
-    await act(async () => {
-      fireEvent.click(aliceRadio);
-    });
-
-    const confirmBtn = screen.getByRole("button", { name: /^udostępnij$/i });
-    await act(async () => {
-      fireEvent.click(confirmBtn);
-    });
-
-    await waitFor(() => {
-      expect(apiMock.shareEvent).toHaveBeenCalledWith(1, "user-alice");
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
+    await user.type(screen.getByRole("searchbox", { name: "Search events" }), "xyz");
+    expect(screen.getByText("No results for these filters.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("button", { name: "Team meeting" })).toBeInTheDocument();
   });
 
-  it("closes the modal without calling shareEvent when cancel is clicked", async () => {
-    render(<EventsPage />);
-
-    await waitFor(() =>
-      expect(screen.getByText("Team meeting")).toBeInTheDocument(),
-    );
-
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: /udostępnij event/i }),
-      );
-    });
-
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /anuluj/i }));
-    });
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(apiMock.shareEvent).not.toHaveBeenCalled();
+  it("deletes an event after confirmation and lets the user undo", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Actions for Team meeting" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    const dialog = await screen.findByRole("dialog", { name: /delete event “team meeting”/i });
+    await user.click(within(dialog).getByRole("button", { name: "Delete event" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Team meeting" })).not.toBeInTheDocument());
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: "Team meeting" })).toBeInTheDocument();
+    expect(apiMock.deleteEvent).toHaveBeenCalledWith(1);
+    expect(apiMock.restoreItem).toHaveBeenCalledWith("/events", 1);
   });
 
-  it("shows Udostępnij button in the edit form for owned events", async () => {
-    render(<EventsPage />);
+  it("adds an event from the header button", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("button", { name: "Team meeting" });
+    await user.click(screen.getByRole("button", { name: "Add event" }));
+    const dialog = await screen.findByRole("dialog", { name: "New event" });
+    await user.type(within(dialog).getByLabelText(/^title/i), "Picnic");
+    await user.type(within(dialog).getByLabelText(/^start date/i), "2030-06-20");
+    await user.click(within(dialog).getByRole("button", { name: "Add event" }));
+    await waitFor(() => expect(apiMock.createEvent).toHaveBeenCalled());
+    expect(apiMock.createEvent.mock.calls[0][0]).toMatchObject({ title: "Picnic" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New event" })).not.toBeInTheDocument());
+    expect(await screen.findByText("Event saved.")).toBeInTheDocument();
+  });
 
-    await waitFor(() =>
-      expect(screen.getByText("Team meeting")).toBeInTheDocument(),
-    );
-
-    // click Edit on the owned event
-    const editButtons = screen.getAllByRole("button", { name: /^edit$/i });
-    await act(async () => {
-      fireEvent.click(editButtons[0]);
-    });
-
-    await waitFor(() => {
-      // EventForm renders a "Udostępnij" button when initial && canShare
-      const formUdostepnij = screen.getByRole("button", {
-        name: /^udostępnij$/i,
-      });
-      expect(formUdostepnij).toBeInTheDocument();
-    });
+  it("keeps the form open when saving fails", async () => {
+    const user = userEvent.setup();
+    apiMock.createEvent.mockRejectedValue(new Error("boom"));
+    renderPage();
+    await screen.findByRole("button", { name: "Team meeting" });
+    await user.click(screen.getByRole("button", { name: "Add event" }));
+    const dialog = await screen.findByRole("dialog", { name: "New event" });
+    await user.type(within(dialog).getByLabelText(/^title/i), "Picnic");
+    await user.type(within(dialog).getByLabelText(/^start date/i), "2030-06-20");
+    await user.click(within(dialog).getByRole("button", { name: "Add event" }));
+    expect(await screen.findByText("Couldn't save the event.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New event" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add event" })).toBeEnabled();
   });
 });

@@ -9,7 +9,7 @@ use App\Repository\JwtSessionSettingRepository;
 use App\Service\JwtSessionSettingService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -77,7 +77,7 @@ final class JwtSessionSettingServiceTest extends TestCase
 
     public function testCreateOrReplaceThrowsBadRequestWhenTtlMissing(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
 
         $this->service->createOrReplace(['name' => 'No TTL']);
     }

@@ -13,6 +13,7 @@ use App\Service\SharedResourceAccessService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -33,14 +34,17 @@ final class NoteServiceTest extends TestCase
 
         $this->actorIdResolver->method('resolve')->willReturn(789);
         $this->validator->method('validate')->willReturn(new ConstraintViolationList());
+        $sanitizer = $this->createMock(HtmlSanitizerInterface::class);
+        $sanitizer->method('sanitize')->willReturnArgument(0);
 
         $this->service = new NoteService(
             $this->repository,
             $this->em,
             $this->validator,
             $this->actorIdResolver,
-            new SharedResourceAccessService(),
+            new SharedResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
             $this->createMock(NotificationGateway::class),
+            $sanitizer,
         );
     }
 

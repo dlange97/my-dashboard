@@ -3,6 +3,9 @@ security:
     Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: auto
 
   providers:
+    # SEC-04: login only. Returns a decoy for unknown e-mails (equal timing and message); never used for JWT.
+    login_user_provider:
+      id: App\Security\LoginUserProvider
     app_user_provider:
       entity:
         class: App\Entity\User
@@ -14,15 +17,16 @@ security:
       security: false
 
     health:
-      pattern: ^/auth/health$
+      pattern: ^/auth/(health|ready)$
+      security: false
+
+    # Token refresh (K1): no JWT authentication, an expired access token must not block it.
+    token_refresh:
+      pattern: ^/auth/token/refresh$
       security: false
 
     logout:
       pattern: ^/auth/logout$
-      security: false
-
-    checkout:
-      pattern: ^/auth/checkout/
       security: false
 
     invite:
@@ -36,12 +40,13 @@ security:
     login:
       pattern: ^/auth/login$
       stateless: true
+      provider: login_user_provider
       user_checker: App\Security\UserChecker
       json_login:
         check_path: auth_login
         username_path: email
         password_path: password
-        success_handler: lexik_jwt_authentication.handler.authentication_success
+        success_handler: App\Security\Session\LoginSuccessHandler
         failure_handler: lexik_jwt_authentication.handler.authentication_failure
 
     api:
@@ -54,17 +59,26 @@ security:
 
   access_control:
     - { path: ^/auth/health, roles: PUBLIC_ACCESS }
+    - { path: ^/auth/ready$, roles: PUBLIC_ACCESS }
     - { path: ^/auth/docs(?:\.json)?$, roles: ROLE_ADMIN }
-    - { path: ^/auth/admin/security-log, roles: ROLE_ADMIN }
+    # SEC-11: platform.manage is checked in SecurityLogController (the user here is an entity, not a JwtUser).
+    - { path: ^/auth/admin/security-log, roles: ROLE_USER }
     - { path: ^/auth/login, roles: PUBLIC_ACCESS }
     - { path: ^/auth/logout, roles: PUBLIC_ACCESS }
-    - { path: ^/auth/request-access, roles: PUBLIC_ACCESS }
-    - { path: ^/auth/checkout, roles: PUBLIC_ACCESS }
+    - { path: ^/auth/token/refresh, roles: PUBLIC_ACCESS }
     - { path: ^/auth/invite, roles: PUBLIC_ACCESS }
     - { path: ^/auth/instances/resolve, roles: PUBLIC_ACCESS }
     - { path: ^/auth/, roles: ROLE_USER }
 
-when@prod:
+# HTTPS is enforced at the edge (nginx / load balancer: redirect + HSTS).
+# Do not add access_control under when@prod: Symfony rejects overriding it.
+
+when@test:
   security:
-    access_control:
-      - { path: ^/, requires_channel: https }
+    password_hashers:
+      # Fast hashing in tests only.
+      Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+        algorithm: auto
+        cost: 4
+        time_cost: 3
+        memory_cost: 10

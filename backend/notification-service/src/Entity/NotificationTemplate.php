@@ -7,16 +7,17 @@ namespace App\Entity;
 use App\Repository\NotificationTemplateRepository;
 use App\Traits\HasInstanceId;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Doctrine\InstanceScope;
+use MyDashboard\Shared\Doctrine\InstanceScoped;
 
 #[ORM\Entity(repositoryClass: NotificationTemplateRepository::class)]
 #[ORM\Table(name: 'notification_template')]
 #[ORM\UniqueConstraint(name: 'uniq_notification_template_key', columns: ['template_key'])]
+#[InstanceScoped(InstanceScope::Global, reason: 'One template per key (unique template_key) shared by all instances.')]
 #[ORM\HasLifecycleCallbacks]
 class NotificationTemplate
 {
     use HasInstanceId;
-
-    public const REQUEST_ACCESS_KEY = 'request-access';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -24,34 +25,34 @@ class NotificationTemplate
     private ?int $id = null;
 
     #[ORM\Column(name: 'template_key', type: 'string', length: 80)]
-    private string $templateKey = self::REQUEST_ACCESS_KEY;
+    private string $templateKey = '';
 
     #[ORM\Column(type: 'boolean', options: ['default' => true])]
     private bool $inboxEnabled = true;
 
     #[ORM\Column(type: 'string', length: 255)]
-    private string $inboxTitle = 'Nowy wniosek o dostęp do aplikacji';
+    private string $inboxTitle = '';
 
     #[ORM\Column(type: 'text')]
-    private string $inboxBody = "Użytkownik {{email}} poprosił o dostęp do aplikacji.\nImię i nazwisko: {{firstName}} {{lastName}}\nWiadomość: {{message}}";
+    private string $inboxBody = '';
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $emailEnabled = false;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    private ?string $emailTitle = 'Request access to My Dashboard';
+    private ?string $emailTitle = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $emailBody = "User {{email}} requested access.\nName: {{firstName}} {{lastName}}\nMessage: {{message}}";
+    private ?string $emailBody = null;
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $pushEnabled = false;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    private ?string $pushTitle = 'Nowy request access';
+    private ?string $pushTitle = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    private ?string $pushBody = 'Użytkownik {{email}} poprosił o dostęp.';
+    private ?string $pushBody = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
     private ?\DateTimeImmutable $updatedAt = null;

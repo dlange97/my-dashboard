@@ -10,7 +10,7 @@ use App\Security\PermissionService;
 use App\Service\UserRegistrationService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -62,7 +62,7 @@ final class UserRegistrationServiceTest extends TestCase
 
     public function testRegisterThrowsOnEmptyEmail(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Email and password are required.');
 
         $this->service->register(['email' => '', 'password' => 'SecurePass123']);
@@ -70,7 +70,7 @@ final class UserRegistrationServiceTest extends TestCase
 
     public function testRegisterThrowsOnEmptyPassword(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Email and password are required.');
 
         $this->service->register(['email' => 'test@example.com', 'password' => '']);
@@ -78,7 +78,7 @@ final class UserRegistrationServiceTest extends TestCase
 
     public function testRegisterThrowsOnShortPassword(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Password must be at least 8 characters.');
 
         $this->service->register(['email' => 'test@example.com', 'password' => 'short']);
@@ -116,7 +116,7 @@ final class UserRegistrationServiceTest extends TestCase
     {
         $this->permissionService->method('isRoleSupported')->willReturn(false);
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Unsupported role.');
 
         $this->service->createUser([
@@ -150,7 +150,7 @@ final class UserRegistrationServiceTest extends TestCase
 
     public function testCreateInvitedUserThrowsOnEmptyEmail(): void
     {
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Email is required.');
 
         $this->service->createInvitedUser(['email' => '', 'role' => 'ROLE_USER']);

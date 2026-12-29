@@ -22,6 +22,7 @@ final class EventViewSerializer
 
         return [
             'id'          => $event->getId(),
+            'version'     => $event->getVersion(),
             'title'       => $event->getTitle(),
             'description' => $event->getDescription(),
             'startAt'     => $event->getStartAt()?->format(\DateTimeInterface::ATOM),
@@ -31,6 +32,7 @@ final class EventViewSerializer
             'sharedWithUserIds' => $event->getSharedWithUserIds(),
             'createdAt'   => $event->getCreatedAt()?->format(\DateTimeInterface::ATOM),
             'updatedAt'   => $event->getUpdatedAt()?->format(\DateTimeInterface::ATOM),
+            'deletedAt'   => $event->getDeletedAt()?->format(\DateTimeInterface::ATOM),
         ];
     }
 }

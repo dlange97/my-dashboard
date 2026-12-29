@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-store-list-records"
+description = "Enables the store_list_records command without any pre-configured scope."
+commands.allow = ["store_list_records"]
+
+[[permission]]
+identifier = "deny-store-list-records"
+description = "Denies the store_list_records command without any pre-configured scope."
+commands.deny = ["store_list_records"]

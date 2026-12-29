@@ -2,7 +2,11 @@ nelmio_api_doc:
   documentation:
     info:
       title: Events Service API
-      description: Events, routes, and event-related health endpoints.
+      description: |
+        Events (calendar), map points and routes.
+        Errors: RFC 7807 `application/problem+json` (contract K2). Lists: plain array without `page`
+        (deprecated), `{items, pagination}` with `?page=N&perPage=M` (contract K3).
+        Changes are additive only; breaking changes are detected in CI (oasdiff).
       version: 1.0.0
     components:
       securitySchemes:
@@ -15,5 +19,4 @@ nelmio_api_doc:
   areas:
     default:
       path_patterns:
-        - ^/events
-        - ^/events/health$
+        - ^/events(?!/docs(\.json)?$)(/|$)

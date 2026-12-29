@@ -8,17 +8,21 @@ use App\Repository\RouteRepository;
 use App\Traits\HasInstanceId;
 use App\Traits\TimestampableTrait;
 use Doctrine\ORM\Mapping as ORM;
+use MyDashboard\Shared\Live\LiveVersionTrait;
+use MyDashboard\Shared\Live\LiveVersionedInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: RouteRepository::class)]
 #[ORM\Table(name: 'route')]
+#[ORM\Index(name: 'idx_route_instance', columns: ['instance_id'])]
 #[ORM\Index(columns: ['owner_id'])]
 #[ORM\Index(columns: ['event_id'])]
 #[ORM\HasLifecycleCallbacks]
-class Route
+class Route implements LiveVersionedInterface
 {
     use HasInstanceId;
     use TimestampableTrait;
+    use LiveVersionTrait;
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

@@ -1,6 +1,10 @@
 doctrine:
   dbal:
     url: "%env(resolve:DATABASE_URL)%"
+    # rate_limit_log is written by the shared RateLimitSubscriber via DBAL and has no entity:
+    # keep it out of schema diff/validate instead of letting Doctrine drop it. access_request and
+    # checkout_invite belong to removed features: the tables and their rows stay, Doctrine ignores them.
+    schema_filter: ~^(?!(rate_limit_log|access_request|checkout_invite)$)~
     charset: utf8mb4
     default_table_options:
       charset: utf8mb4
@@ -10,6 +14,8 @@ doctrine:
     auto_generate_proxy_classes: true
     enable_lazy_ghost_objects: true
     naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+    controller_resolver:
+      auto_mapping: false
     auto_mapping: true
     mappings:
       App:
@@ -18,3 +24,9 @@ doctrine:
         dir: "%kernel.project_dir%/src/Entity"
         prefix: 'App\Entity'
         alias: App
+
+when@test:
+  doctrine:
+    dbal:
+      # Functional tests run against <db>_test (e.g. auth_test), never the dev database.
+      dbname_suffix: "_test%env(default::TEST_TOKEN)%"

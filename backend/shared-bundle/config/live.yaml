@@ -1,0 +1,16 @@
+# L2: live updates, producer side (every service that sends LiveChange). Import from config/services.yaml:
+#   imports: [{ resource: '../vendor/mydashboard/shared-bundle/config/live.yaml' }]
+# The service routes MyDashboard\Shared\Message\LiveChange to its `live` transport (config/packages/messenger.yaml).
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+
+  MyDashboard\Shared\Live\LiveRequestContext: ~
+  MyDashboard\Shared\Live\LiveChangeFactory: ~
+  MyDashboard\Shared\Live\LiveChangeDispatcher:
+    arguments:
+      $logger: "@logger"
+  # SR-L10: staged changes leave only after the outermost commit, never after a rollback.
+  MyDashboard\Shared\Live\Doctrine\LiveTransactionMiddleware:
+    tags: [doctrine.middleware]

@@ -11,7 +11,7 @@ use App\Service\Locale\LanguagePolicy;
 use App\Service\UserProfileService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 final class UserProfileServiceTest extends TestCase
 {
@@ -45,7 +45,7 @@ final class UserProfileServiceTest extends TestCase
     {
         $user = $this->makeUser();
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Unsupported language');
 
         $this->service->updateProfile($user, ['language' => 'de']);
@@ -97,7 +97,7 @@ final class UserProfileServiceTest extends TestCase
     {
         $user = $this->makeUser();
 
-        $this->expectException(BadRequestHttpException::class);
+        $this->expectException(ValidationFailedException::class);
         $this->expectExceptionMessage('Invalid dashboardLayout payload.');
 
         $this->service->updateProfile($user, ['dashboardLayout' => 'bad-string']);

@@ -1,0 +1,143 @@
+/* Settings: AI integrations (F6). Tokens only: both themes come from tokens.css. */
+.ai-integrations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ai-integrations__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.ai-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.ai-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ai-card__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.ai-card__title:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+  border-radius: var(--radius-sm);
+}
+
+.ai-card__facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.ai-card__facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ai-card__facts dt {
+  color: var(--color-text-muted);
+}
+
+.ai-card__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-card__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.ai-card__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ai-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ai-card__muted {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.ai-card__status {
+  margin: 0;
+  min-height: 1.25em;
+  color: var(--color-success-text);
+  font-weight: 600;
+}
+
+.ai-audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ai-audit__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.ai-audit__description {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.ai-audit__table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.ai-audit__table th,
+.ai-audit__table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ai-audit__table thead th {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.ai-audit__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ai-audit__pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}

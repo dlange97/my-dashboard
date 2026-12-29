@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use MyDashboard\Shared\Validation\Violation;
 use App\Entity\JwtSessionSetting;
 use App\Repository\JwtSessionSettingRepository;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class JwtSessionSettingService
@@ -45,7 +45,7 @@ final class JwtSessionSettingService
     {
         $ttl = $this->extractTtlSeconds($data);
         if ($ttl === null) {
-            throw new BadRequestHttpException('ttlSeconds or ttlDays is required.');
+            throw Violation::exception('ttlDays', 'ttlSeconds or ttlDays is required.');
         }
 
         $setting = $this->settingRepository->findLatest() ?? new JwtSessionSetting();
@@ -139,12 +139,7 @@ final class JwtSessionSettingService
             return;
         }
 
-        $messages = [];
-        foreach ($errors as $error) {
-            $messages[] = $error->getPropertyPath() . ': ' . $error->getMessage();
-        }
-
-        throw new UnprocessableEntityHttpException(implode('; ', $messages));
+        throw new ValidationFailedException($setting, $errors);
     }
 
     /** @return array<string, mixed> */

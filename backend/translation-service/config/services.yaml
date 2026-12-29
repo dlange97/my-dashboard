@@ -4,14 +4,26 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+  env(MIN_CLIENT_VERSION): ""
   app.translation.supported_locales: ["en", "pl"]
   app.translation.default_locale: "en"
+  # Key prefixes served without JWT and instance by GET /translation/public/{locale} (pre-login screens).
+  app.translation.public_prefixes: ["auth.", "common.", "login.", "setPassword."]
+
+imports:
+  # K33 / SR-L19 (L2-03): refuse access JWTs of deactivated users (revoked_user, filled from user_events by the
+  # translation-worker), fail closed like dashboard, events and notification.
+  - { resource: "../vendor/mydashboard/shared-bundle/config/revocation.yaml" }
 
 services:
   # default configuration for services in *this* file
   _defaults:
     autowire: true # Automatically injects dependencies in your services.
-    autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+    autoconfigure: true
+
+  # Security log (rate_limit_log) shared by every service: /<service>/admin/security-log.
+  MyDashboard\Shared\SecurityLog\SecurityLogRepository: ~
+  MyDashboard\Shared\SecurityLog\SecurityLogService: ~ # Automatically registers your services as commands, event subscribers, etc.
 
   # makes classes in src/ available to be used as services
   # this creates a service per class whose id is the fully-qualified class name
@@ -29,17 +41,22 @@ services:
 
   App\Service\Locale\LocaleStrategyInterface: '@App\Service\Locale\ConfiguredLocaleStrategy'
 
+  App\Service\PublicTranslationCatalogue:
+    arguments:
+      $prefixes: "%app.translation.public_prefixes%"
+
   # add more service definitions when explicit configuration is needed
   # please note that last definitions always *replace* previous ones
 
   # ── Instance ID request listener ─────────────────────────
+  # Runs after the security firewall (priority 8): verifies X-Instance-Id against the JWT (K4).
   App\EventListener\InstanceRequestListener:
     tags:
       - {
           name: kernel.event_listener,
           event: kernel.request,
           method: onKernelRequest,
-          priority: 20,
+          priority: 4,
         }
 
   # ── Instance ID Doctrine listener ────────────────────────
@@ -54,3 +71,42 @@ services:
       $apiSensitiveLimiter: "@limiter.api_sensitive"
     tags:
       - { name: kernel.event_subscriber }
+
+  # W5: correlation ID. nginx sends X-Request-Id; it is echoed in the response, added to every
+  # log record (extra.request_id) and carried to Messenger consumers (RequestIdStamp).
+  MyDashboard\Shared\RequestId\RequestIdStorage: ~
+  MyDashboard\Shared\RequestId\RequestIdMiddleware: ~
+  MyDashboard\Shared\RequestId\RequestIdListener:
+    tags:
+      # Before the firewall (8) and the router (32): authentication logs already carry the ID.
+      - { name: kernel.event_listener, event: kernel.request, method: onKernelRequest, priority: 4096 }
+      - { name: kernel.event_listener, event: kernel.response, method: onKernelResponse, priority: -4096 }
+  MyDashboard\Shared\RequestId\RequestIdProcessor:
+    tags: [monolog.processor]
+
+  # W5: readiness probe /<service>/ready (liveness /<service>/health has no dependencies).
+  MyDashboard\Shared\Health\DatabaseCheck: ~
+  MyDashboard\Shared\Health\ReadinessChecker:
+    arguments:
+      $checks:
+        - '@MyDashboard\Shared\Health\DatabaseCheck'
+
+  # W4/K2: every exception as RFC 7807 problem+json (+ `requestId` from RequestIdListener).
+  # After the security firewall exception listener (1), before Symfony's ErrorListener (-128).
+  MyDashboard\Shared\EventListener\ExceptionListener:
+    arguments:
+      $debug: "%kernel.debug%"
+    tags:
+      - { name: kernel.event_listener, event: kernel.exception, method: onKernelException, priority: -64 }
+  # W4/K2: 401 from lexik (missing/invalid/expired JWT, failed login) as problem+json.
+  MyDashboard\Shared\Security\JwtProblemResponseSubscriber: ~
+
+  # C24: Cache-Control: no-store on every API response (except explicitly public ones).
+  MyDashboard\Shared\EventSubscriber\NoStoreResponseSubscriber: ~
+
+  # SR-C32 / F7a: minimum client version (`MIN_CLIENT_VERSION`, MAJOR.MINOR.PATCH, empty = none) announced as
+  # X-Min-Client-Version on every response; checklist sync/changes answer 426 client_outdated to older clients.
+  MyDashboard\Shared\ClientVersion\ClientVersionPolicy:
+    arguments:
+      $minClientVersion: "%env(string:MIN_CLIENT_VERSION)%"
+  MyDashboard\Shared\ClientVersion\MinClientVersionSubscriber: ~

@@ -45,6 +45,15 @@ class InboxNotificationRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
+    /** L2 (E8): unread count of one recipient in one instance, independent of the request's instance filter. */
+    public function countUnreadByUserInInstance(string $userId, string $instanceId): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM inbox_notification WHERE recipient_user_id = ? AND instance_id = ? AND is_read = 0',
+            [$userId, $instanceId],
+        );
+    }
+
     public function deleteAllByUser(string $userId): int
     {
         return $this->createQueryBuilder('n')

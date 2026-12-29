@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="vendor/autoload.php"
+         bootstrap="tests/bootstrap.php"
          cacheDirectory=".phpunit.cache"
          executionOrder="depends,defects"
          requireCoverageMetadata="false"
@@ -18,9 +18,33 @@
     <php>
         <ini name="display_errors" value="1"/>
         <ini name="error_reporting" value="-1"/>
-        <env name="APP_ENV" value="test"/>
+        <!-- force: the containers export APP_ENV=dev, tests must never boot the dev kernel / dev DB -->
+        <server name="APP_ENV" value="test" force="true"/>
+        <env name="APP_ENV" value="test" force="true"/>
         <env name="KERNEL_CLASS" value="App\Kernel"/>
         <env name="SYMFONY_DEPRECATIONS_HELPER" value="weak"/>
+
+        <!-- ###+ symfony/messenger ### -->
+        <!-- Choose one of the transports below -->
+        <!-- MESSENGER_TRANSPORT_DSN=amqp://guest:guest@localhost:5672/%2f/messages -->
+        <!-- MESSENGER_TRANSPORT_DSN=redis://localhost:6379/messages -->
+        <env name="MESSENGER_TRANSPORT_DSN" value="doctrine://default?auto_setup=0"/>
+        <!-- ###- symfony/messenger ### -->
+
+        <!-- G1: geocoding proxy under test (force: the container exports the dev values). Small limits so the
+             429 tests stay fast; the geocoder is NominatimFake (MockHttpClient), never the network. -->
+        <env name="GEOCODING_ENABLED" value="true" force="true"/>
+        <env name="GEOCODING_URL" value="https://nominatim.openstreetmap.org" force="true"/>
+        <env name="GEOCODING_ALLOWED_HOSTS" value="nominatim.openstreetmap.org" force="true"/>
+        <env name="GEOCODING_CACHE_KEY_SECRET" value="test-geocoding-cache-key-secret-0123456789" force="true"/>
+        <env name="GEOCODING_OPERATOR_CONTACT" value="" force="true"/>
+        <env name="GEOCODING_SEARCH_PER_MINUTE" value="8" force="true"/>
+        <env name="GEOCODING_SEARCH_PER_DAY" value="2000" force="true"/>
+        <env name="GEOCODING_REVERSE_PER_MINUTE" value="5" force="true"/>
+        <env name="GEOCODING_REVERSE_PER_DAY" value="500" force="true"/>
+        <env name="GEOCODING_INSTANCE_PER_DAY" value="20000" force="true"/>
+        <env name="GEOCODING_IP_PER_MINUTE" value="1000" force="true"/>
+        <env name="GEOCODING_CACHE_MAX_ENTRIES" value="200000" force="true"/>
     </php>
     <source>
         <include>

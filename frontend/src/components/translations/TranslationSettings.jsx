@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useConfirm } from "../ui/useConfirm";
 import api from "../../api/api";
 import { useTranslation } from "../../context/TranslationContext";
 import "./translations.css";
 
 export default function TranslationSettings() {
+  const [confirmDialog, confirm] = useConfirm();
   const { t } = useTranslation();
 
   const [rows, setRows] = useState([]);
@@ -76,12 +78,11 @@ export default function TranslationSettings() {
   }
 
   async function handleDelete(translationKey) {
-    if (
-      !window.confirm(
-        t("translations.confirmDelete", "Delete this translation?"),
-      )
-    )
-      return;
+    const confirmed = await confirm({
+      title: t("translations.confirmDelete", "Delete this translation?"),
+      confirmLabel: t("translations.delete", "Delete translation"),
+    });
+    if (!confirmed) return;
     try {
       await api.deleteTranslation(translationKey);
       setRows((prev) =>
@@ -135,6 +136,7 @@ export default function TranslationSettings() {
 
   return (
     <div className="transl-settings">
+      {confirmDialog}
       {/* Toolbar */}
       <div className="transl-toolbar">
         <input

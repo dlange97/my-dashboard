@@ -10,7 +10,7 @@ security:
       security: false
 
     health:
-      pattern: ^/events/health$
+      pattern: ^/events/(health|ready)$
       security: false
 
     api:
@@ -21,8 +21,20 @@ security:
 
   access_control:
     - { path: "^/events/health", roles: PUBLIC_ACCESS }
+    - { path: ^/events/ready$, roles: PUBLIC_ACCESS }
     - { path: "^/events/docs(?:\\.json)?$", roles: ROLE_ADMIN }
-    - { path: "^/events/admin/security-log", roles: ROLE_ADMIN }
+    # SEC-11: the log is global (all tenants): platform operator only.
+    - {
+        path: "^/events/admin/security-log",
+        allow_if: "user and 'platform.manage' in user.getPermissions()",
+      }
+    # G1 (GEO-02): geocoding proxy = write-side helper, events.manage only. BEFORE the general GET rule
+    # (first match wins). HEAD listed explicitly (the router serves GET routes for HEAD).
+    - {
+        path: "^/events/geocode/",
+        methods: [GET, HEAD],
+        allow_if: "user and 'events.manage' in user.getPermissions()",
+      }
     - {
         path: "^/events/routes",
         methods: [GET],
@@ -45,7 +57,5 @@ security:
       }
     - { path: "^/events(?:$|/)", roles: ROLE_USER }
 
-when@prod:
-  security:
-    access_control:
-      - { path: ^/, requires_channel: https }
+# HTTPS is enforced at the edge (nginx / load balancer: redirect + HSTS).
+# Do not add access_control under when@prod: Symfony rejects overriding it.

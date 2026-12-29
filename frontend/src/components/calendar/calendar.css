@@ -10,11 +10,62 @@
       rgba(16, 185, 129, 0.1),
       transparent 38%
     ),
-    #ffffff;
+    var(--color-surface);
   border-radius: 18px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.09);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text);
   padding: 0.9rem;
+}
+
+/* react-big-calendar hardcodes light colours; map them onto theme tokens. */
+.app-calendar-wrap .rbc-month-view,
+.app-calendar-wrap .rbc-time-view,
+.app-calendar-wrap .rbc-agenda-view table.rbc-agenda-table,
+.app-calendar-wrap .rbc-header,
+.app-calendar-wrap .rbc-month-row,
+.app-calendar-wrap .rbc-day-bg,
+.app-calendar-wrap .rbc-header + .rbc-header,
+.app-calendar-wrap .rbc-day-bg + .rbc-day-bg,
+.app-calendar-wrap .rbc-time-header-content,
+.app-calendar-wrap .rbc-time-content,
+.app-calendar-wrap .rbc-time-content > * + * > *,
+.app-calendar-wrap .rbc-timeslot-group,
+.app-calendar-wrap .rbc-day-slot .rbc-time-slot,
+.app-calendar-wrap .rbc-agenda-view table.rbc-agenda-table tbody > tr > td,
+.app-calendar-wrap .rbc-agenda-view table.rbc-agenda-table thead > tr > th {
+  border-color: var(--color-border);
+}
+
+.app-calendar-wrap .rbc-off-range-bg {
+  background: var(--color-surface-2);
+}
+
+.app-calendar-wrap .rbc-off-range {
+  color: var(--color-text-muted);
+}
+
+.app-calendar-wrap .rbc-date-cell,
+.app-calendar-wrap .rbc-date-cell > a,
+.app-calendar-wrap .rbc-label,
+.app-calendar-wrap .rbc-agenda-view table.rbc-agenda-table {
+  color: var(--color-text);
+}
+
+.app-calendar-wrap .rbc-show-more {
+  background: transparent;
+  color: var(--color-primary-text);
+}
+
+.app-calendar-wrap .rbc-toolbar .rbc-btn-group button {
+  background: transparent;
+}
+
+.app-calendar-wrap .rbc-toolbar .rbc-btn-group button:hover:not(.rbc-active),
+.app-calendar-wrap .rbc-toolbar .rbc-btn-group button:focus-visible:not(.rbc-active) {
+  background: var(--color-primary-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
 }
 
 .app-calendar-wrap .rbc-toolbar {
@@ -23,8 +74,8 @@
 
 .app-calendar-wrap .rbc-toolbar .rbc-btn-group button {
   border-radius: 9px;
-  border-color: #cbd5e1;
-  color: #334155;
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
   font-size: 0.82rem;
   font-weight: 600;
   padding: 4px 11px;
@@ -34,18 +85,18 @@
 .app-calendar-wrap .rbc-toolbar .rbc-btn-group button:active {
   background: #0ea5e9;
   border-color: #0ea5e9;
-  color: #fff;
+  color: var(--color-on-primary);
   box-shadow: none;
 }
 
 .app-calendar-wrap .rbc-toolbar-label {
   font-size: 1rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-text);
 }
 
 .app-calendar-wrap .rbc-event {
-  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  background: linear-gradient(135deg, #0ea5e9, var(--color-primary));
   border: none;
   border-radius: 8px;
   padding: 2px 7px;
@@ -55,11 +106,11 @@
 .app-calendar-wrap .rbc-day-bg.rbc-today,
 .app-calendar-wrap .rbc-time-column.rbc-today,
 .app-calendar-wrap .rbc-month-row .rbc-date-cell.rbc-now {
-  background: #eff6ff;
+  background: var(--color-primary-subtle);
 }
 
 .app-calendar-wrap .rbc-header {
-  color: #334155;
+  color: var(--color-text);
   font-weight: 700;
   padding: 6px 0;
 }
@@ -84,7 +135,7 @@
 }
 
 /* ── Mobile Adjustments ────────────────────────────────────── */
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   .app-calendar-wrap {
     padding: 0.55rem;
     border-radius: 12px;

@@ -29,7 +29,7 @@ final class RouteServiceTest extends TestCase
             $this->repo,
             new EntityValidator($this->validator),
             new RouteViewSerializer(),
-            new ResourceAccessService(),
+            new ResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
         );
     }
 

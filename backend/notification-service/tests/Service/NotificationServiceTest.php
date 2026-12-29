@@ -10,7 +10,7 @@ use App\Repository\InboxNotificationRepository;
 use App\Repository\NotificationTemplateRepository;
 use App\Service\NotificationService;
 use App\Service\NotificationTransportService;
-use App\Service\RequestAccessTemplateUpdater;
+use App\Service\TemplateUpdater;
 use App\Service\TemplateSerialization\EmailTemplateChannelSerializer;
 use App\Service\TemplateSerialization\InboxTemplateChannelSerializer;
 use App\Service\TemplateSerialization\PushTemplateChannelSerializer;
@@ -39,7 +39,7 @@ class NotificationServiceTest extends TestCase
         $this->service = new NotificationService(
             $this->templateRepository,
             $this->inboxRepository,
-            new RequestAccessTemplateUpdater(
+            new TemplateUpdater(
                 [],
                 new TemplatePayloadNormalizer([
                     new ChannelsPayloadNormalizerStrategy(),
@@ -52,7 +52,6 @@ class NotificationServiceTest extends TestCase
                 new PushTemplateChannelSerializer(),
             ],
             $this->notificationTransport,
-
         );
     }
 
@@ -77,64 +76,6 @@ class NotificationServiceTest extends TestCase
         $this->assertSame('Tytul', $notification->getTitle());
         $this->assertSame('Tresc', $notification->getBody());
         $this->assertSame(['a' => 1], $notification->getPayload());
-    }
-
-    public function testCreateRequestAccessNotificationsReturnsZeroWhenInboxDisabled(): void
-    {
-        $template = (new NotificationTemplate())
-            ->setInboxEnabled(false);
-
-        $this->templateRepository->expects($this->once())
-            ->method('findByKey')
-            ->with(NotificationTemplate::REQUEST_ACCESS_KEY)
-            ->willReturn($template);
-
-        $this->inboxRepository->expects($this->never())->method('save');
-        $this->inboxRepository->expects($this->never())->method('flush');
-
-        $created = $this->service->createRequestAccessNotifications(
-            [['id' => 'u-1', 'email' => 'owner@example.com']],
-            ['email' => 'requester@example.com', 'firstName' => 'Jan', 'lastName' => 'Nowak', 'message' => 'Prosze o dostep'],
-        );
-
-        $this->assertSame(0, $created);
-    }
-
-    public function testCreateRequestAccessNotificationsCreatesMessagesFromTemplate(): void
-    {
-        $template = (new NotificationTemplate())
-            ->setInboxEnabled(true)
-            ->setInboxTitle('Wniosek od {{email}}')
-            ->setInboxBody('Autor: {{firstName}} {{lastName}}. {{message}}');
-
-        $this->templateRepository->expects($this->once())
-            ->method('findByKey')
-            ->with(NotificationTemplate::REQUEST_ACCESS_KEY)
-            ->willReturn($template);
-
-        $this->inboxRepository->expects($this->exactly(2))
-            ->method('save')
-            ->with(
-                $this->callback(function (InboxNotification $notification): bool {
-                    return str_contains($notification->getTitle(), 'requester@example.com')
-                        && str_contains($notification->getBody(), 'Jan Nowak')
-                        && str_contains($notification->getBody(), 'Prosze o dostep')
-                        && is_array($notification->getPayload())
-                        && isset($notification->getPayload()['requester']);
-                }),
-            );
-
-        $this->inboxRepository->expects($this->once())->method('flush');
-
-        $created = $this->service->createRequestAccessNotifications(
-            [
-                ['id' => 'u-1', 'email' => 'owner-1@example.com'],
-                ['id' => 'u-2', 'email' => 'owner-2@example.com'],
-            ],
-            ['email' => 'requester@example.com', 'firstName' => 'Jan', 'lastName' => 'Nowak', 'message' => 'Prosze o dostep'],
-        );
-
-        $this->assertSame(2, $created);
     }
 
     public function testCreateUserInvitedNotificationRendersInviteLink(): void
@@ -183,6 +124,48 @@ class NotificationServiceTest extends TestCase
             'recipientUserId' => '',
             'recipientEmail' => '',
         ]));
+    }
+
+    /**
+     * SR-C29: a shared checklist template. Inbox: the title as plain text, cut to 100 characters (no markup is
+     * interpreted here, clients render text). Push (lock screen): generic, no title and no name, in text AND payload.
+     */
+    public function testChecklistShareIsGenericOnPushAndTruncatedInInbox(): void
+    {
+        $marker = '<img src=x onerror=alert(1)> https://evil.example SECRET-CHECKLIST-' . str_repeat('x', 150);
+        $this->templateRepository->method('findByKey')->willReturn(null);
+        $saved = null;
+        $this->inboxRepository->expects(self::once())->method('save')->willReturnCallback(static function (InboxNotification $n) use (&$saved): void {
+            $saved = $n;
+        });
+        $push = [];
+        $transport = $this->createMock(NotificationTransportService::class);
+        $transport->expects(self::once())->method('sendPush')->willReturnCallback(static function (string $user, string $title, string $body, array $payload) use (&$push): bool {
+            $push = ['title' => $title, 'body' => $body, 'payload' => $payload];
+
+            return true;
+        });
+        $transport->expects(self::never())->method('sendEmail');
+        $service = new NotificationService($this->templateRepository, $this->inboxRepository, new TemplateUpdater([], new TemplatePayloadNormalizer([new ChannelsPayloadNormalizerStrategy()])), [], $transport);
+
+        self::assertTrue($service->createResourceSharedNotification([
+            'resourceType' => 'checklist',
+            'resourceId' => '018f0000-0000-7000-8000-000000000001',
+            'resourceName' => $marker,
+            'recipientUserId' => 'user-b',
+            'sharedBy' => ['userId' => 'user-a'],
+        ], 'instance-a'));
+
+        self::assertInstanceOf(InboxNotification::class, $saved);
+        self::assertSame('resource-shared-checklist', $saved->getType());
+        self::assertStringContainsString('SECRET-CHECKLIST', (string) $saved->getTitle());
+        self::assertLessThanOrEqual(100, mb_strlen((string) $saved->getPayload()['resourceName']));
+        self::assertStringNotContainsString(str_repeat('x', 120), (string) $saved->getTitle());
+
+        $encoded = json_encode($push, JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString('SECRET-CHECKLIST', $encoded, 'push carries no title');
+        self::assertStringNotContainsString('user-a', $encoded, 'push carries no name of the sharer');
+        self::assertNotSame('', $push['title']);
     }
 
     public function testMarkAsReadSetsFlagAndPersists(): void

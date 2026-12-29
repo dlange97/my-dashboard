@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -13,41 +13,40 @@ import { useNavigation } from "@react-navigation/native";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import api from "../api/api";
+import { apiErrorMessage } from "../api/errors";
+import { SHOPPING_MANAGE } from "../auth/permissions";
+import { fillTemplate, useDeleteWithUndo } from "../hooks/useDeleteWithUndo";
 import { Button, ShareUserModal } from "../components/ui";
 import { colors, borderRadius, fontSize, spacing, shadows } from "../theme";
+import { useScreenInsets } from "../hooks/useScreenInsets";
 import type { ShoppingList } from "../types";
+import { useLiveResource } from "../live/useLiveResource";
+import { useRefetchOnFocus } from "../live/useRefetchOnFocus";
+import { LIVE } from "../live/invalidate";
+
+const NO_LISTS: ShoppingList[] = [];
+const LIST_KEYS = [LIVE.shoppingLists];
 
 export default function ShoppingScreen() {
+  const insets = useScreenInsets();
   const nav = useNavigation<any>();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  // K8: shopping.view sees lists and ticks products; the rest needs manage.
+  const canManage = hasPermission(SHOPPING_MANAGE);
+  const deleteWithUndo = useDeleteWithUndo();
   const { t } = useTranslation();
-  const [lists, setLists] = useState<ShoppingList[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  // L0: "Loading" on the first load only; focus and live refreshes are silent (useLiveResource)
+  const resource = useLiveResource<ShoppingList[]>({ keys: LIST_KEYS, fetch: async () => (await api.getLists()) ?? [] });
+  const lists = resource.data ?? NO_LISTS;
+  const { mutate, refreshing, refresh: handleRefresh, revalidate } = resource;
+  const setLists = useCallback((update: (prev: ShoppingList[]) => ShoppingList[]) => mutate((prev) => update(prev ?? [])), [mutate]);
+  const loading = resource.initialLoading;
   const [showNewForm, setShowNewForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [shareTarget, setShareTarget] = useState<ShoppingList | null>(null);
 
-  const load = async () => {
-    try {
-      const data = await api.getLists();
-      setLists(data ?? []);
-    } catch {
-      // silent
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
+  // Coming back from the detail view: bought counts follow, without any visible reload.
+  useRefetchOnFocus(revalidate);
 
   const createList = async () => {
     if (!newName.trim()) return;
@@ -57,7 +56,10 @@ export default function ShoppingScreen() {
       setNewName("");
       setShowNewForm(false);
     } catch (err: unknown) {
-      Alert.alert("Error", err instanceof Error ? err.message : "Failed");
+      Alert.alert(
+        t("common.error", "Error"),
+        apiErrorMessage(err, t("shopping.saveError", "Couldn't save the list.")),
+      );
     }
   };
 
@@ -71,13 +73,36 @@ export default function ShoppingScreen() {
           text: t("common.delete", "Delete"),
           style: "destructive",
           onPress: async () => {
+            // K6: to the trash, "Undo" restores the list.
             try {
-              await api.deleteList(list.id);
-              setLists((prev) => prev.filter((l) => l.id !== list.id));
+              await deleteWithUndo<ShoppingList>({
+                resource: "shoppingLists",
+                id: list.id,
+                remove: () => api.deleteList(list.id),
+                onRemoved: () =>
+                  setLists((prev) => prev.filter((l) => l.id !== list.id)),
+                onRestored: (restored) =>
+                  setLists((prev) =>
+                    prev.some((l) => l.id === restored.id)
+                      ? prev
+                      : [...prev, restored],
+                  ),
+                message: fillTemplate(
+                  t("shopping.delete.toast", "Deleted the list “{name}”."),
+                  { name: list.name },
+                ),
+                restoreErrorMessage: t(
+                  "shopping.restoreError",
+                  "Couldn't restore the list.",
+                ),
+              });
             } catch (err: unknown) {
               Alert.alert(
-                "Error",
-                err instanceof Error ? err.message : "Failed",
+                t("common.error", "Error"),
+                apiErrorMessage(
+                  err,
+                  t("shopping.deleteError", "Couldn't delete the list."),
+                ),
               );
             }
           },
@@ -93,7 +118,10 @@ export default function ShoppingScreen() {
       setLists((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
       setShareTarget(null);
     } catch (err: unknown) {
-      Alert.alert("Error", err instanceof Error ? err.message : "Failed");
+      Alert.alert(
+        t("common.error", "Error"),
+        apiErrorMessage(err, t("shopping.saveError", "Couldn't save the list.")),
+      );
     }
   };
 
@@ -101,25 +129,35 @@ export default function ShoppingScreen() {
 
   const renderItem = ({ item }: { item: ShoppingList }) => {
     const productCount = item.products?.length ?? 0;
-    const checkedCount = item.products?.filter((p) => p.checked).length ?? 0;
+    const checkedCount = item.products?.filter((p) => p.bought).length ?? 0;
 
     return (
       <TouchableOpacity
         style={styles.listCard}
-        onPress={() => nav.navigate("ShoppingDetail", { listId: item.id })}
+        onPress={() => nav.navigate("ShoppingDetail", {
+            listId: item.id,
+            listName: item.name,
+          })}
         activeOpacity={0.7}
       >
         <View style={styles.listHeader}>
           <Text style={styles.listName}>{item.name}</Text>
           <View style={styles.listActions}>
-            {item.ownerId === user?.id && (
+            {canManage && item.ownerId === user?.id && (
               <TouchableOpacity onPress={() => setShareTarget(item)}>
                 <Text style={styles.actionIcon}>👥</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity onPress={() => deleteList(item)}>
-              <Text style={styles.actionIcon}>🗑</Text>
-            </TouchableOpacity>
+            {canManage && item.ownerId === user?.id && (
+              <TouchableOpacity
+                onPress={() => deleteList(item)}
+                accessibilityRole="button"
+                accessibilityLabel={t("common.delete", "Delete")}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Text style={styles.actionIcon}>🗑</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
         <Text style={styles.listMeta}>
@@ -131,20 +169,23 @@ export default function ShoppingScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: spacing.lg + insets.top }]}>
         <Text style={styles.title}>{t("nav.shopping", "Shopping Lists")}</Text>
       </View>
 
-      <TouchableOpacity
-        style={styles.addBtnRow}
-        onPress={() => setShowNewForm((s) => !s)}
-      >
-        <Text style={styles.addBtnText}>
-          ＋ {t("shopping.newList", "New List")}
-        </Text>
-      </TouchableOpacity>
+      {canManage && (
+        <TouchableOpacity
+          style={styles.addBtnRow}
+          onPress={() => setShowNewForm((s) => !s)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.addBtnText}>
+            ＋ {t("shopping.newList", "New List")}
+          </Text>
+        </TouchableOpacity>
+      )}
 
-      {showNewForm && (
+      {canManage && showNewForm && (
         <View style={styles.form}>
           <TextInput
             style={styles.input}
@@ -172,7 +213,7 @@ export default function ShoppingScreen() {
 
       <FlatList
         data={activeLists}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
         refreshControl={

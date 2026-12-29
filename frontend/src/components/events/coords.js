@@ -1,6 +1,8 @@
 export const POLAND_CENTER = { lat: 52.0, lon: 19.0 };
 
+/** null, undefined, "" and booleans are "no coordinate" (Number(null) would be 0, a point in the Gulf of Guinea). */
 export function toNumber(value) {
+  if (value === null || value === undefined || value === "" || typeof value === "boolean") return NaN;
   return Number(value);
 }
 

@@ -1,0 +1,45 @@
+# Messenger (contract K5). Single source of truth for Messenger config in this service.
+# translation-service publishes nothing; it only consumes K33 user_events (L2-03) in the translation-worker container.
+# translation-php itself has no broker credentials: the transport is built lazily, only by `messenger:consume`.
+framework:
+  messenger:
+    # SEC-10: transports without an explicit serializer must not fall back to PHP unserialize().
+    serializer:
+      default_serializer: messenger.transport.symfony_serializer
+    # W5: stamps every dispatched message with the correlation ID (X-Request-Id).
+    buses:
+      messenger.bus.default:
+        middleware:
+          - MyDashboard\Shared\RequestId\RequestIdMiddleware
+    transports:
+      # K33 / SR-L19 (L2-03): UserDeactivated from auth on the fanout exchange `user_events`; this service reads only
+      # its own queue (declared here and by auth). Idempotent handler, so retries are safe.
+      user_events:
+        dsn: "%env(MESSENGER_USER_EVENTS_DSN)%"
+        serializer: MyDashboard\Shared\Messenger\AllowListedMessageSerializer
+        options:
+          exchange: { name: user_events, type: fanout }
+          queues:
+            user_events.translation: ~
+        retry_strategy:
+          max_retries: 5
+          delay: 1000
+          multiplier: 2
+
+# SEC-10: Messenger serializer. Messages travel as JSON; the allow-list holds what this service consumes.
+parameters:
+  env(MESSENGER_ACCEPT_LEGACY_PHP): "0"
+
+services:
+  MyDashboard\Shared\Messenger\AllowListedMessageSerializer:
+    arguments:
+      $serializer: "@serializer"
+      $allowedMessages:
+        - 'MyDashboard\Shared\Message\UserDeactivated'
+      $acceptLegacyPhp: "%env(bool:MESSENGER_ACCEPT_LEGACY_PHP)%"
+
+when@test:
+  framework:
+    messenger:
+      transports:
+        user_events: "in-memory://"
