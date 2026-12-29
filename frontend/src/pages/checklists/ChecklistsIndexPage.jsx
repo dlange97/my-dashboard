@@ -10,7 +10,7 @@ import RunTile from "../../components/checklists/RunTile";
 import StarterChips from "../../components/checklists/StarterChips";
 import TemplateRow from "../../components/checklists/TemplateRow";
 import OfflineWorkCard from "../../components/offline/OfflineWorkCard";
-import { Button, EmptyState, Input, ListSkeleton, PageHeader, Segmented } from "../../components/ui";
+import { Alert, Button, EmptyState, Input, ListSkeleton, PageHeader, Segmented } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useTranslation } from "../../context/TranslationContext";
 import "../../styles/checklists.css";
@@ -22,20 +22,20 @@ const TOOLBAR_FROM = 9;
 /** Start screen: new list in place, runs in progress, my lists with one-click start, ready-made lists. */
 export default function ChecklistsIndexPage() {
   useChecklistsPolling();
-  const { ready } = useChecklists();
+  const { ready, firstLoad } = useChecklists();
   const { user } = useAuth();
   const { t } = useTranslation();
   return (
     <div className="checklists-page">
       <PageHeader title={t("checklists.title", "Checklists")} actions={<Link to="/checklists/trash" className="btn btn--ghost btn--md">{t("checklists.trash.link", "Trash")}</Link>} />
-      {ready ? <StartScreen me={user?.id} /> : <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />}
+      {ready && !firstLoad ? <StartScreen me={user?.id} /> : <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />}
       <OfflineWorkCard userId={user?.id ?? null} eligible compact />
     </div>
   );
 }
 
 function StartScreen({ me }) {
-  const { state, canManage, moduleLost } = useChecklists();
+  const { state, canManage, moduleLost, loadFailed, syncNow } = useChecklists();
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const composer = useQuickComposer(me);
@@ -97,12 +97,19 @@ function StartScreen({ me }) {
         </h2>
         {total === 0 ? (
           <div className="checklists-empty">
-            <EmptyState
-              as="h3"
-              title={t("checklists.empty.title", "No checklists yet")}
-              body={canManage ? t("checklists.empty.body", "Save once, start with one click. Begin with a ready-made list or from scratch.") : t("checklists.empty.readOnly", "No one has shared a checklist with you yet.")}
-              action={canManage && !composer.open && <Button onClick={() => composer.begin()}>{t("checklists.new", "New checklist")}</Button>}
-            />
+            {loadFailed ? (
+              <Alert variant="warning" live="polite" title={t("checklists.loadFailed.title", "Your checklists could not be loaded")}>
+                <p>{t("checklists.loadFailed.body", "They are safe on the server. Try again in a moment.")}</p>
+                <Button variant="secondary" size="sm" onClick={() => syncNow()}>{t("common.retry", "Try again")}</Button>
+              </Alert>
+            ) : (
+              <EmptyState
+                as="h3"
+                title={t("checklists.empty.title", "No checklists yet")}
+                body={canManage ? t("checklists.empty.body", "Save once, start with one click. Begin with a ready-made list or from scratch.") : t("checklists.empty.readOnly", "No one has shared a checklist with you yet.")}
+                action={canManage && !composer.open && <Button onClick={() => composer.begin()}>{t("checklists.new", "New checklist")}</Button>}
+              />
+            )}
           </div>
         ) : (
           <>

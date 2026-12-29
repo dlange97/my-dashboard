@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   getNotes: vi.fn(),
   getEvents: vi.fn(),
 }));
-const auth = vi.hoisted(() => ({ permissions: null }));
+const auth = vi.hoisted(() => ({ permissions: null, layout: null, takeFreshProfile: undefined }));
 
 vi.mock("../api/api", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -27,7 +27,8 @@ vi.mock("../api/api", async (importOriginal) => ({
 vi.mock("../context/TranslationContext", () => import("./mocks/i18n"));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
-    user: { id: 7, firstName: "Anna", instanceId: 1, dashboardLayout: null },
+    user: { id: 7, firstName: "Anna", instanceId: 1, dashboardLayout: auth.layout },
+    takeFreshProfile: auth.takeFreshProfile,
     hasPermission: (p) => auth.permissions === null || auth.permissions.includes(p),
   }),
 }));
@@ -55,6 +56,8 @@ describe("DashboardPage", () => {
   beforeEach(() => {
     localStorage.clear();
     auth.permissions = null;
+    auth.layout = null;
+    auth.takeFreshProfile = undefined;
     api.me.mockResolvedValue({ user: { dashboardLayout: null } });
     api.updateMyDashboardLayout.mockResolvedValue({});
     api.getMyInstances.mockResolvedValue([{ id: 1, name: "Family" }]);
@@ -65,6 +68,28 @@ describe("DashboardPage", () => {
   });
 
   afterEach(() => vi.clearAllMocks());
+
+  it("takes the layout from the profile read at page load, and asks the server on the next visit", async () => {
+    auth.permissions = ["todos.view", "shopping.view"];
+    auth.layout = { order: ["shopping", "todos"], scales: {}, hidden: [] };
+    let fresh = true;
+    auth.takeFreshProfile = () => {
+      const was = fresh;
+      fresh = false;
+      return was;
+    };
+    const view = renderPage();
+    expect(await screen.findByText("Pay rent")).toBeInTheDocument();
+    expect(tileHeadings()).toEqual(["Shopping", "Tasks"]);
+    expect(api.me).not.toHaveBeenCalled();
+    expect(api.updateMyDashboardLayout).not.toHaveBeenCalled();
+    view.unmount();
+
+    api.me.mockResolvedValue({ user: { dashboardLayout: { order: ["todos", "shopping"], scales: {}, hidden: [] } } });
+    renderPage();
+    await waitFor(() => expect(tileHeadings()).toEqual(["Tasks", "Shopping"]));
+    expect(api.me).toHaveBeenCalledTimes(1);
+  });
 
   it("greets the user and shows one tile per allowed module", async () => {
     auth.permissions = ["todos.view", "shopping.view"];

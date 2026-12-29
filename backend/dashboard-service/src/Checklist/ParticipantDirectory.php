@@ -49,10 +49,23 @@ final class ParticipantDirectory
      */
     public function describe(string $instanceId, array $userIds): array
     {
-        $userIds = array_values(array_unique(array_filter($userIds, static fn(string $id): bool => $id !== '')));
-        if ($userIds === []) {
-            return [];
-        }
+        return $this->describeEach($instanceId, [$userIds])[0];
+    }
+
+    /**
+     * The same for many groups (one per template) with one lookup of the names.
+     *
+     * @template K of array-key
+     * @param array<K, list<string>> $groups
+     * @return array<K, list<array{userId: string, displayName: ?string, initials: ?string}>>
+     */
+    public function describeEach(string $instanceId, array $groups): array
+    {
+        $groups = array_map(
+            static fn(array $ids): array => array_values(array_unique(array_filter($ids, static fn(string $id): bool => $id !== ''))),
+            $groups,
+        );
+        $userIds = array_values(array_unique(array_merge(...array_values($groups))));
 
         $names = [];
         foreach (array_chunk($userIds, 500) as $chunk) {
@@ -66,11 +79,11 @@ final class ParticipantDirectory
             }
         }
 
-        return array_map(static fn(string $id): array => [
+        return array_map(static fn(array $ids): array => array_map(static fn(string $id): array => [
             'userId'      => $id,
             'displayName' => $names[$id] ?? null,
             'initials'    => self::initials($names[$id] ?? null),
-        ], $userIds);
+        ], $ids), $groups);
     }
 
     public static function clean(?string $name): ?string

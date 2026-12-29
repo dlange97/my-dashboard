@@ -952,6 +952,10 @@ export const api = {
   getChecklistRunTrash: ({ page = 1, perPage = 50 } = {}, instanceId) =>
     requireInstance(instanceId) ??
     request("GET", `/dashboard/checklists/runs?trash=1&page=${page}&perPage=${perPage}`, undefined, undefined, instanceId),
+  /** Runs in progress with their counts (dashboard tile, task badges): no feed, so no full download is used. */
+  getChecklistRunsInProgress: (instanceId) =>
+    requireInstance(instanceId) ??
+    request("GET", "/dashboard/checklists/runs?status=in_progress&page=1&perPage=100", undefined, undefined, instanceId),
   getChecklistTemplate: (id, instanceId) =>
     requireInstance(instanceId) ??
     request("GET", `/dashboard/checklists/templates/${encodeURIComponent(id)}`, undefined, undefined, instanceId),

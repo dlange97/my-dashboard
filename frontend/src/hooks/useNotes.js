@@ -103,15 +103,15 @@ export function useNotes() {
   return { query, notes, create, save, remove, share };
 }
 
-/** K6 trash view: `GET /dashboard/notes?trash=1` (envelope) + restore. */
-export function useNotesTrash() {
+/** K6 trash view: `GET /dashboard/notes?trash=1` (envelope, full note contents) + restore. */
+export function useNotesTrash({ enabled = true } = {}) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const supported = true;
   const query = useQuery({
     queryKey: queryKeys.notesTrash(user?.instanceId),
     queryFn: () => api.getTrash(TRASH_RESOURCES.notes).then(asList),
-    enabled: supported && Boolean(user?.instanceId),
+    enabled: supported && enabled && Boolean(user?.instanceId),
   });
   const restore = useCallback(
     async (note) => {

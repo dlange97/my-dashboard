@@ -52,6 +52,7 @@ export const queryKeys = {
   todos: (instanceId) => ["todos", instanceId],
   shoppingLists: (instanceId) => ["shopping-lists", instanceId],
   categorySuggestion: (instanceId, name) => ["category-suggestion", instanceId, name],
+  checklistRunsInProgress: (instanceId) => ["checklist-runs", instanceId, "in-progress"],
   notes: (instanceId) => ["notes", instanceId],
   notesTrash: (instanceId) => ["notes-trash", instanceId],
   events: (instanceId) => ["events", instanceId],

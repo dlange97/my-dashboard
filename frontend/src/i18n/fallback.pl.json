@@ -806,6 +806,8 @@
   "checklists.state.skipped": "Pominięte",
   "checklists.run.allDone.announce": "Wszystkie wymagane punkty zrobione. Możesz zakończyć listę.",
   "checklists.loading.download": "Pobieranie list na to urządzenie…",
+  "checklists.loadFailed.title": "Nie udało się wczytać checklist",
+  "checklists.loadFailed.body": "Są bezpieczne na serwerze. Spróbuj ponownie za chwilę.",
   "checklists.notFound.run": "Nie znaleziono. Mogła zostać usunięta albo nie masz już do niej dostępu.",
   "checklists.template.back": "Checklisty",
   "sync.queueLimit": "Na tym urządzeniu jest już 5000 niezapisanych zmian. Połącz się, żeby je zapisać. Przeglądanie nadal działa.",

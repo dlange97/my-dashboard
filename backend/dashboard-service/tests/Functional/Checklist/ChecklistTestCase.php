@@ -77,7 +77,7 @@ abstract class ChecklistTestCase extends DashboardWebTestCase
     }
 
     /**
-     * A log cursor at the current head: the helpers do not start a full download (limited to 10 per hour) on every call.
+     * A log cursor at the current head: the helpers do not start a full download (limited to 60 per hour) on every call.
      */
     protected function headCursor(string $token, string $instance = self::INSTANCE_A): string
     {

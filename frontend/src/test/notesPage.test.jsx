@@ -148,6 +148,18 @@ describe("NotesPage", () => {
     await waitFor(() => expect(apiMock.restoreItem).toHaveBeenCalledWith("/dashboard/notes", 10));
   });
 
+  it("loads the trash (full note contents) only after it is opened", async () => {
+    const user = userEvent.setup();
+    apiMock.getTrash.mockResolvedValue([{ id: 20, title: "Trashed note" }]);
+    renderAt("/notes/10");
+    await screen.findByDisplayValue("First note");
+    expect(apiMock.getTrash).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText("Trash (30 days)"));
+    expect(await screen.findByText("Trashed note")).toBeInTheDocument();
+    expect(apiMock.getTrash).toHaveBeenCalledTimes(1);
+  });
+
   it("autosaves 1 s after typing stops and announces the status", async () => {
     const user = userEvent.setup();
     renderAt("/notes/10");

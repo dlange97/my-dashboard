@@ -118,7 +118,7 @@ class ChecklistController extends AbstractController
     }
 
     #[Route('/changes', name: 'changes', methods: ['GET'])]
-    #[OA\Get(summary: 'Changes since a cursor (offline sync)', description: 'Requires `checklists.view`. Filtered by the CURRENT access of the user; a revoked recipient gets `access_revoked {templateId}` only. A page holds ≤ `limit` (≤ 500) records and ≤ 1 MiB and reads ≤ 5000 log rows: a page may be empty with `hasMore: true` and a cursor that moved on. Without a cursor: full download (≤ 10 per hour). A cursor more than 5000 rows behind is a catch-up (≤ 30 per 10 minutes, then 429); more than 100000 rows behind: `resetRequired`. Requires `X-Client-Version` (426 `client_outdated`).')]
+    #[OA\Get(summary: 'Changes since a cursor (offline sync)', description: 'Requires `checklists.view`. Filtered by the CURRENT access of the user; a revoked recipient gets `access_revoked {templateId}` only. A page holds ≤ `limit` (≤ 500) records and ≤ 1 MiB and reads ≤ 5000 log rows: a page may be empty with `hasMore: true` and a cursor that moved on. Without a cursor: full download (≤ 60 per hour). A cursor more than 5000 rows behind is a catch-up (≤ 30 per 10 minutes, then 429); more than 100000 rows behind: `resetRequired`. Requires `X-Client-Version` (426 `client_outdated`).')]
     #[OA\Parameter(name: 'cursor', in: 'query', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'limit', in: 'query', required: false, schema: new OA\Schema(type: 'integer', maximum: 500, minimum: 1))]
     #[OA\Parameter(name: 'X-Client-Version', in: 'header', required: false, schema: new OA\Schema(type: 'string'))]
@@ -158,10 +158,15 @@ class ChecklistController extends AbstractController
             return $this->json($this->checklists->templateTrash($userId, $instanceId, PageRequest::fromRequest($request)));
         }
 
-        return $this->json(PageRequest::listOrPage(
-            $request,
-            $this->checklists->templates($userId, $instanceId),
-            fn(array $row): array => $this->checklists->templateSummary($instanceId, $row, $userId),
+        $rows = $this->checklists->templates($userId, $instanceId);
+        $page = PageRequest::fromQuery($request);
+        if ($page === null) {
+            return $this->json($this->checklists->templateSummaries($instanceId, $rows, $userId));
+        }
+
+        return $this->json($page->envelope(
+            $this->checklists->templateSummaries($instanceId, array_slice($rows, $page->offset(), $page->perPage), $userId),
+            count($rows),
         ));
     }
 

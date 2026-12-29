@@ -29,10 +29,10 @@ export default function ChecklistTemplatePage() {
   const [confirmTrash, setConfirmTrash] = useState(false);
   const send = useSend();
   const startRun = useStartRun();
-  const { state, ready, canManage, takeBack, syncNow, scope, isQueued } = checklists;
+  const { state, ready, firstLoad, canManage, takeBack, syncNow, scope, isQueued } = checklists;
   const template = state.template.get(templateId);
 
-  if (!ready) return <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />;
+  if (!ready || firstLoad) return <ListSkeleton label={t("checklists.loading.download", "Downloading checklists to this device…")} />;
   if (!template) {
     if (checklists.moduleLost) return <NoAccess />;
     return (

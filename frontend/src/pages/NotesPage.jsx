@@ -27,12 +27,16 @@ import "../components/notes/notes.css";
 function NotesTrash() {
   const { t } = useTranslation();
   const toast = useToast();
-  const trash = useNotesTrash();
+  // Loaded on first open: the answer carries the full contents of every trashed note.
+  const [opened, setOpened] = useState(false);
+  const trash = useNotesTrash({ enabled: opened });
   if (!trash.supported) return null;
   return (
-    <details className="notes-trash">
+    <details className="notes-trash" onToggle={(event) => event.currentTarget.open && setOpened(true)}>
       <summary>{t("notes.trash.title", "Trash (30 days)")}</summary>
-      {trash.items.length === 0 ? (
+      {trash.query.isPending ? (
+        <p className="notes-trash__empty" role="status">{t("common.loading", "Loading…")}</p>
+      ) : trash.items.length === 0 ? (
         <p className="notes-trash__empty">{t("notes.trash.empty", "The trash is empty.")}</p>
       ) : (
         <ul>

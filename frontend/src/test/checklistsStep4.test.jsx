@@ -124,6 +124,7 @@ describe("F7b3-04: `current` is the server envelope", () => {
     const { factory } = gatedFactory(server);
     render(tree(factory));
     await untilReady();
+    await act(() => ctx.syncNow()); // what an opened checklist screen does
     await waitFor(() => expect(ctx.state.run_item.get("ri1")).toBeTruthy());
     server.serverEdit("inst-1", "ri1", { state: "skipped" });
     const item = ctx.state.run_item.get("ri1");
@@ -145,6 +146,7 @@ describe("F7b3-02: the attention list keeps only what its text needs", () => {
     const { factory } = gatedFactory(server);
     render(tree(factory));
     await untilReady();
+    await act(() => ctx.syncNow()); // what an opened checklist screen does
     await waitFor(() => expect(ctx.state.item.get("i1")).toBeTruthy());
     server.serverEdit("inst-1", "i1", { text: "SERVER-SIDE-TEXT-of-someone-else" });
     await act(async () => {
