@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 /**
- * Hostile and legitimate note HTML (W9R-01). The hostile ones must be rejected with 422 BEFORE the DOM based sanitizer
- * runs (a tolerant parser turns `<b <b <b` into one element per repetition, ~20 000 of them crash the PHP process).
+ * Hostile and legitimate note HTML (W9R-01). The hostile ones must be rejected with 422, BEFORE the DOM based sanitizer
+ * runs (a tolerant parser turns `<b <b <b` into one element per repetition, ~20 000 of them crash the PHP process);
+ * only the "unclosed block" ones pass the guard and are rejected by the depth of the sanitized output (native parser).
  */
 final class HtmlVectors
 {
@@ -37,6 +38,9 @@ final class HtmlVectors
             'table cells' => str_repeat('<table <tr <td ', 3900),
             'nul bytes' => str_repeat("<b\0 <b", 8500),
             'open tags without end' => str_repeat('<a', 29990),
+            'unclosed block in a closed inline' => str_repeat('<b><div></b>', 2490),
+            'unclosed block in a closed link' => str_repeat('<a href=x><div></a>', 2490),
+            'unclosed table in a closed inline' => str_repeat('<b><table><tr><td></b>', 1240),
         ];
     }
 

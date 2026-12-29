@@ -7,9 +7,11 @@ namespace App\Tests\Functional;
 use App\Sanitizer\HtmlNestingGuard;
 use App\Service\NoteService;
 use App\Tests\Support\HtmlVectors;
-use Masterminds\HTML5;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HtmlSanitizer\Parser\MastermindsParser;
+use Symfony\Component\HtmlSanitizer\Parser\NativeParser;
+use Symfony\Component\HtmlSanitizer\Parser\ParserInterface;
 
 /**
  * W9R-01 / W9R-02: no input of at most 60 000 bytes may crash the sanitizer or cost the guard more than a few ms.
@@ -103,18 +105,26 @@ final class HtmlSanitizerSafetyTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{ParserInterface}> */
+    public static function parsers(): iterable
+    {
+        yield 'native (used since PHP 8.4)' => [new NativeParser()];
+        yield 'masterminds (used before PHP 8.4)' => [new MastermindsParser()];
+    }
+
     /**
-     * Differential test against the parser the sanitizer really uses on PHP < 8.4 (Masterminds):
-     *  1. well formed input (no `<` inside tags): the guard never reports a depth lower than the DOM by more than the
-     *     margin (the parser may insert implied elements);
+     * Differential test against the parsers of symfony/html-sanitizer:
+     *  1. well formed input (no `<` inside tags), Masterminds: the guard never reports a depth lower than the DOM by more
+     *     than the margin (the parser may insert implied elements). Not true for the native parser: it ignores the closing
+     *     tag in `<b><div></b>`, so the DOM keeps growing (bounded by 2; the output fence of NoteService answers 422);
      *  2. ANY input, however broken: the DOM is never deeper than the number of raw `<letter` plus a small constant,
      *     so the raw count fence of the guard bounds what the parser can build.
      */
-    public function testGuardAgainstTheRealParser(): void
+    #[DataProvider('parsers')]
+    public function testGuardAgainstTheRealParser(ParserInterface $parser): void
     {
         mt_srand(20261222);
         $names = ['b', 'i', 'u', 'span', 'div', 'p', 'ul', 'li', 'a', 'em', 'strong', 'blockquote'];
-        $parser = new HTML5(['disable_html_ns' => true]);
         $checked = 0;
 
         for ($n = 0; $n < 400; ++$n) {
@@ -133,7 +143,10 @@ final class HtmlSanitizerSafetyTest extends TestCase
             }
             $guard = HtmlNestingGuard::maxDepth($html);
             $dom = self::domDepth($parser, $html);
-            self::assertGreaterThanOrEqual($dom - self::PARSER_MARGIN, $guard, 'guard below the parser for: ' . $html);
+            if ($parser instanceof MastermindsParser) {
+                self::assertGreaterThanOrEqual($dom - self::PARSER_MARGIN, $guard, 'guard below the parser for: ' . $html);
+            }
+            self::assertLessThanOrEqual(HtmlNestingGuard::rawTagStarts($html) + 3, $dom, 'DOM deeper than the raw count for: ' . $html);
             ++$checked;
         }
 
@@ -150,13 +163,39 @@ final class HtmlSanitizerSafetyTest extends TestCase
         self::assertSame(800, $checked);
     }
 
-    private static function domDepth(HTML5 $parser, string $html): int
+    /**
+     * The HTML5 algorithm reopens unclosed formatting elements in every following block, so this input would build O(n^2)
+     * nodes (17 KB = 500 000 nodes, 423 MB) at a depth the guard accepts. NativeParser prevents it; an update must not lose that.
+     */
+    public function testUnclosedFormattingElementsAreNotMultiplied(): void
     {
-        $fragment = $parser->loadHTMLFragment($html);
-        $depth = static function (\DOMNode $node) use (&$depth): int {
+        $html = '';
+        for ($n = 0; $n < 1000; ++$n) {
+            $html .= '<p><b id=' . $n . '></p>';
+        }
+        $root = (new NativeParser())->parse($html);
+
+        self::assertNotNull($root);
+        self::assertLessThanOrEqual(2 * 1000 + 10, self::countElements($root));
+    }
+
+    private static function countElements(\DOMNode|\Dom\Node $node): int
+    {
+        $count = 0;
+        foreach ($node->childNodes as $child) {
+            $count += $child->nodeType === XML_ELEMENT_NODE ? 1 + self::countElements($child) : 0;
+        }
+
+        return $count;
+    }
+
+    private static function domDepth(ParserInterface $parser, string $html): int
+    {
+        $root = $parser->parse($html);
+        $depth = static function (\DOMNode|\Dom\Node $node) use (&$depth): int {
             $max = 0;
             foreach ($node->childNodes as $child) {
-                if ($child instanceof \DOMElement) {
+                if ($child->nodeType === XML_ELEMENT_NODE) {
                     $max = max($max, 1 + $depth($child));
                 }
             }
@@ -164,6 +203,6 @@ final class HtmlSanitizerSafetyTest extends TestCase
             return $max;
         };
 
-        return $depth($fragment);
+        return $root === null ? 0 : $depth($root);
     }
 }

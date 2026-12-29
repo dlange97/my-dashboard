@@ -7,14 +7,15 @@
 #   docker build -f backend/docker/php/Dockerfile --build-arg SERVICE=dashboard --target prod backend
 #
 # Stages (the service-independent ones come first, so all five services share their layers):
-#   php-base   php-fpm + runtime extensions (intl, pdo_mysql, zip, opcache, amqp) + FastCGI healthcheck
+#   php-base   php-fpm + runtime extensions (intl, pdo_mysql, zip, amqp; OPcache is part of PHP since 8.5) + FastCGI healthcheck
 #   dev-tools  + xdebug, pcov, composer, dev entrypoint
 #   dev        dev-tools + SERVICE; code and vendor come from bind mounts / volumes
 #   build      composer install --no-dev, classmap-authoritative autoloader, warmed prod cache
 #   prod       php-base + /app and /shared-bundle from `build`, OPcache without timestamp checks
 #              + preload, runs as www-data, no composer / xdebug / pcov
 
-ARG PHP_VERSION=8.3
+# Not 8.6 yet: xdebug 3.5 and pcov 1.0 do not build on it, lcobucci/jwt 5.6 (composer.lock) does not allow it.
+ARG PHP_VERSION=8.5
 
 # ─── php-base ──────────────────────────────────────────────────────────────────
 FROM php:${PHP_VERSION}-fpm-alpine AS php-base
@@ -24,7 +25,7 @@ RUN set -eux; \
     apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev libzip-dev rabbitmq-c-dev linux-headers; \
     pecl install amqp; \
     docker-php-ext-enable amqp; \
-    docker-php-ext-install -j"$(nproc)" intl pdo_mysql zip opcache; \
+    docker-php-ext-install -j"$(nproc)" intl pdo_mysql zip; \
     apk del .build-deps; \
     rm -rf /tmp/pear /var/cache/apk/*
 
@@ -90,7 +91,7 @@ RUN set -eux; \
     # Warming the cache needs no real secrets: placeholder values exist only for this command
     # (Doctrine needs a DATABASE_URL with serverVersion, it does not connect). Runtime env wins.
     APP_SECRET=build-only \
-    DATABASE_URL="mysql://build:build@127.0.0.1:3306/build?serverVersion=8.4&charset=utf8mb4" \
+    DATABASE_URL="mysql://build:build@127.0.0.1:3306/build?serverVersion=9.7&charset=utf8mb4" \
     MESSENGER_TRANSPORT_DSN="in-memory://" \
     DEFAULT_URI="http://localhost" \
     php bin/console cache:warmup --env=prod --no-debug; \

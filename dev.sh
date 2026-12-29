@@ -144,7 +144,7 @@ cmd_mobile() {
     --cap-drop ALL --security-opt no-new-privileges \
     -v "$PWD/mobile:/src:ro" -v mydashboard_mobile_nm:/app/node_modules -w /app \
     -e CI=1 -e EXPO_NO_TELEMETRY=1 -e "EXPO_PUBLIC_API_URL=$api" -e "REACT_NATIVE_PACKAGER_HOSTNAME=$ip" \
-    node:20 sh -lc 'set -e; cd /src; tar --exclude=./node_modules --exclude=./.expo --exclude=./.shots -cf - . | tar -xf - -C /app; cd /app; cmp -s package-lock.json node_modules/.lock-copy || { npm ci --no-audit --no-fund; cp package-lock.json node_modules/.lock-copy; }; exec npx expo start --port 8081 --lan' >/dev/null
+    node:26 sh -lc 'set -e; cd /src; tar --exclude=./node_modules --exclude=./.expo --exclude=./.shots -cf - . | tar -xf - -C /app; cd /app; cmp -s package-lock.json node_modules/.lock-copy || { npm ci --no-audit --no-fund; cp package-lock.json node_modules/.lock-copy; }; exec npx expo start --port 8081 --lan' >/dev/null
   info "Czekam na Metro (pierwszy start: instalacja zależności, 1-2 min)"
   local i
   for i in $(seq 1 90); do

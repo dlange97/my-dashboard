@@ -435,7 +435,8 @@ final class OpHandler
         }
         $items = $this->store->items($c->instanceId, $templateId);
         // Default section first, then the sections in their order; items by position inside a section.
-        usort($items, static fn(array $a, array $b): int => [$sections[$a['section_id']]['order'] ?? 0, $a['position'], $a['id']] <=> [$sections[$b['section_id']]['order'] ?? 0, $b['position'], $b['id']]);
+        $sectionOrder = static fn(array $item): int => $item['section_id'] === null ? 0 : ($sections[$item['section_id']]['order'] ?? 0);
+        usort($items, static fn(array $a, array $b): int => [$sectionOrder($a), $a['position'], $a['id']] <=> [$sectionOrder($b), $b['position'], $b['id']]);
 
         $rows = [];
         foreach ($items as $index => $item) {

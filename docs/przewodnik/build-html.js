@@ -38,7 +38,7 @@ page("Architektura", "Klienci rozmawiają z jedną bramą (nginx). Za nią pię�
     [["auth", "konta, role"], ["dashboard", "zadania, listy"], ["events", "wydarzenia, mapa"], ["notification", "powiadomienia"], ["translation", "tłumaczenia"]]
       .map(([n, s], i) => line(`M${90 + i * 130} 162V210`) + box(30 + i * 130, 212, 120, 62, n, s) +
         line(`M${90 + i * 130} 274V320`) + box(40 + i * 130, 322, 100, 46, "baza", n === "notification" ? "notifications" : n === "translation" ? "translations" : n, "#fefce8", "#ca8a04")).join("") +
-    `<rect x="22" y="314" width="656" height="78" rx="10" fill="none" stroke="#ca8a04" stroke-dasharray="4 4"/>` + label(350, 386, "MySQL 8.4: osobna baza i osobny użytkownik dla każdego serwisu") +
+    `<rect x="22" y="314" width="656" height="78" rx="10" fill="none" stroke="#ca8a04" stroke-dasharray="4 4"/>` + label(350, 386, "MySQL 9.7: osobna baza i osobny użytkownik dla każdego serwisu") +
     box(30, 440, 200, 62, "RabbitMQ", "zdarzenia z serwisów", "#fff7ed", "#d97706") +
     box(250, 440, 200, 62, "workery i harmonogramy", "Messenger, sprzątanie", "#f8fafc", "#475569") +
     box(470, 440, 200, 62, "live-publisher", "zmiany na żywo", "#f0fdf4", "#16a34a") +

@@ -13,7 +13,7 @@ Validation scripts for API behavior and key business flows.
 - `performance.sh` — API performance regression checks with automatic cleanup of temporary users and test data.
 - `run-all-checks.sh` — single command orchestrator for endpoint verification, smoke, quality, performance and frontend checks.
 - `seed-sample-data.sh` — seeds sample data via API: to-do items, events, shopping lists and routes (with waypoints).
-- `mysql-service-users.sh` — creates/updates the per-service MySQL users (`<svc>_svc`) on an existing `mysql_data` volume and verifies that each user is denied access to the other databases (idempotent, W5).
+- `mysql-service-users.sh` — creates/updates the per-service MySQL users (`<svc>_svc`) on an existing `mysql97_data` volume and verifies that each user is denied access to the other databases (idempotent, W5).
 
 ## Run
 

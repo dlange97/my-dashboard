@@ -156,7 +156,7 @@ final class NoteLimitsTest extends DashboardWebTestCase
         self::assertSame(1, HtmlNestingGuard::maxDepth('<p')); // unterminated tag: over-estimate
     }
 
-    /** W9R-01: `<` inside a tag (the parser used on PHP 8.3 starts a new element there) must not slip past the guard. */
+    /** W9R-01: `<` inside a tag (the Masterminds parser starts a new element there) must not slip past the guard. */
     public function testRawTagStartsAreCappedBeforeTheSanitizer(): void
     {
         $owner = $this->token('owner');

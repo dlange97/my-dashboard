@@ -80,6 +80,8 @@ export default defineConfig(({ mode }) => ({
     setupFiles: "./src/test/setup.js",
     // Cold axe and WebCrypto runs take 5-6 s on a loaded host (F7b step 3): the 5 s default failed whole files.
     testTimeout: 15_000,
+    // Node 25+ defines its own global localStorage (undefined without --localstorage-file), which hides the one of jsdom.
+    poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
     include: ["src/**/*.{test,spec}.{js,jsx,ts,tsx}", "../packages/sync-core/src/**/*.test.ts"],
     coverage: {
       reporter: ["text", "lcov"],

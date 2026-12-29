@@ -5,7 +5,7 @@
   "license": "proprietary",
   "version": "1.0.0",
   "require": {
-    "php": ">=8.3",
+    "php": ">=8.5",
     "doctrine/dbal": "^4.2",
     "doctrine/orm": "^3.3",
     "doctrine/persistence": "^3.4 || ^4.0",
@@ -59,7 +59,7 @@
   },
   "config": {
     "platform": {
-      "php": "8.3.0"
+      "php": "8.5.0"
     }
   }
 }

@@ -87,7 +87,7 @@ jobs:
     # tests/bootstrap.php (MyDashboard\Shared\Testing\TestJwtKeyPair): no key material in CI.
     services:
       mysql:
-        image: mysql:8.4
+        image: mysql:9.7
         env:
           MYSQL_ROOT_PASSWORD: ci-root
         ports:
@@ -96,7 +96,7 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root"
           --health-interval=5s --health-timeout=5s --health-retries=30
       rabbitmq:
-        image: rabbitmq:3-management-alpine
+        image: rabbitmq:4.4-management-alpine
         ports:
           - 5672:5672
         options: >-
@@ -104,7 +104,7 @@ jobs:
           --health-interval=10s --health-timeout=10s --health-retries=12
     env:
       APP_SECRET: ci-only-app-secret
-      DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/${{ matrix.db }}?serverVersion=8.4&charset=utf8mb4
+      DATABASE_URL: mysql://root:ci-root@127.0.0.1:3306/${{ matrix.db }}?serverVersion=9.7&charset=utf8mb4
       MESSENGER_TRANSPORT_DSN: amqp://guest:guest@127.0.0.1:5672/%2f/messages
       # Same value as the default in docker-compose.yml: the CORS tests also cover the Tauri webview origins (D1).
       CORS_ALLOW_ORIGIN: '^(https?://(localhost|127\.0\.0\.1|[a-z0-9-]+\.mydashboard\.(local|com))(:[0-9]+)?|https://tauri\.localhost|tauri://localhost)$'
@@ -123,7 +123,7 @@ jobs:
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: "8.3"
+          php-version: "8.5"
           coverage: pcov
           extensions: ctype, iconv, intl, pdo_mysql, amqp, openssl
           tools: composer:v2
@@ -274,7 +274,7 @@ jobs:
           if docker run --rm "$image" php -m | grep -qiE '^(xdebug|pcov)$'; then echo "xdebug/pcov in prod image" >&2; exit 1; fi
           if docker run --rm --entrypoint sh "$image" -c 'command -v composer'; then echo "composer in prod image" >&2; exit 1; fi
           docker run --rm "$image" php -r 'exit((int) ini_get("opcache.validate_timestamps"));'
-          docker run --rm -e APP_SECRET=ci -e DATABASE_URL='mysql://u:p@127.0.0.1:3306/db?serverVersion=8.4' \
+          docker run --rm -e APP_SECRET=ci -e DATABASE_URL='mysql://u:p@127.0.0.1:3306/db?serverVersion=9.7' \
             "$image" php bin/console about --env=prod
 
       - name: Image size
@@ -291,7 +291,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20"
+          node-version: "26"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -323,7 +323,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "20"
+          node-version: "26"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
@@ -473,7 +473,7 @@ jobs:
         run: |
           set -eux
           docker run --rm -v "$PWD/docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro" \
-            -v "$PWD/docker/nginx/snippets:/etc/nginx/snippets:ro" nginx:1.27-alpine nginx -t
+            -v "$PWD/docker/nginx/snippets:/etc/nginx/snippets:ro" nginx:1.30-alpine nginx -t
           # prod.conf needs a certificate: throw-away self-signed one.
           mkdir -p "$RUNNER_TEMP/tls"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=ci" \
@@ -482,13 +482,13 @@ jobs:
             -v "$PWD/docker/nginx/snippets:/etc/nginx/snippets:ro" -v "$RUNNER_TEMP/tls:/etc/nginx/tls:ro" \
             -v "$PWD/docker/nginx/real-ip.off.conf:/etc/nginx/real-ip/real-ip.conf:ro" \
             -v "$PWD/docker/nginx/ready-allow.default.conf:/etc/nginx/ready-allow/allow.conf:ro" \
-            nginx:1.27-alpine nginx -t
+            nginx:1.30-alpine nginx -t
           # real_ip enabled (the example file lists a placeholder balancer address).
           docker run --rm -v "$PWD/docker/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro" \
             -v "$PWD/docker/nginx/snippets:/etc/nginx/snippets:ro" -v "$RUNNER_TEMP/tls:/etc/nginx/tls:ro" \
             -v "$PWD/docker/nginx/real-ip.example.conf:/etc/nginx/real-ip/real-ip.conf:ro" \
             -v "$PWD/docker/nginx/ready-allow.default.conf:/etc/nginx/ready-allow/allow.conf:ro" \
-            nginx:1.27-alpine nginx -t
+            nginx:1.30-alpine nginx -t
 
       # SEC-08/SEC-17: runs the real prod.conf in front of a stub PHP-FPM: /<svc>/ready ACL, forged X-Forwarded-For
       # never reaches PHP, real_ip only for the listed balancer, 1 MiB body limit, headers.

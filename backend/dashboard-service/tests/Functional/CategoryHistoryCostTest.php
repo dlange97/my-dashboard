@@ -42,7 +42,8 @@ final class CategoryHistoryCostTest extends DashboardWebTestCase
         self::assertStringNotContainsStringIgnoringCase('LIKE', $sql);
         self::assertStringContainsStringIgnoringCase('LIMIT 500', $sql);
         $values = [self::OWNER, self::INSTANCE_A, self::INSTANCE_A];
-        $explainSql = 'EXPLAIN ' . preg_replace_callback('/\?/', static function () use (&$values, $connection): string {
+        // FORMAT=TRADITIONAL: MySQL 9 returns a TREE by default.
+        $explainSql = 'EXPLAIN FORMAT=TRADITIONAL ' . preg_replace_callback('/\?/', static function () use (&$values, $connection): string {
             return $connection->quote((string) array_shift($values));
         }, $sql);
         self::assertSame([], $values, 'three bound parameters');

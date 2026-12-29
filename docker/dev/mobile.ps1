@@ -91,7 +91,7 @@ function Start-Metro([string]$target) {
         --cap-drop ALL --security-opt no-new-privileges `
         -v "${mobile}:/src:ro" -v "${syncCore}:/packages/sync-core:ro" -v mydashboard_mobile_nm:/app/node_modules -w /app `
         -e CI=1 -e EXPO_NO_TELEMETRY=1 -e "EXPO_PUBLIC_API_URL=$api" -e "REACT_NATIVE_PACKAGER_HOSTNAME=$ip" `
-        node:20 sh -lc $inner | Out-Null
+        node:26 sh -lc $inner | Out-Null
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Nie udało się uruchomić kontenera Metro.' }
     Write-Info 'Czekam na Metro (pierwszy start: instalacja zależności w wolumenie, 1-2 min)'
     for ($i = 0; $i -lt 90; $i++) {

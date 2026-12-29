@@ -15,8 +15,9 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
-$vectors = $argv[1] === 'hostile' ? HtmlVectors::hostile() : HtmlVectors::legitimate();
-$html = array_values($vectors)[(int) $argv[2]];
+[, $kind, $index] = $_SERVER['argv'];
+$vectors = $kind === 'hostile' ? HtmlVectors::hostile() : HtmlVectors::legitimate();
+$html = array_values($vectors)[(int) $index];
 
 $kernel = new Kernel('test', false);
 $kernel->boot();

@@ -13,7 +13,7 @@
 FROM scratch AS packages
 
 # ─── build ─────────────────────────────────────────────────────
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -29,7 +29,7 @@ RUN APP_VERSION="$APP_VERSION" APP_PWA_KILL_SWITCH="$APP_PWA_KILL_SWITCH" npm ru
  && node docker/csp-hash.mjs dist/index.html > /tmp/csp.conf
 
 # ─── prod ──────────────────────────────────────────────────────
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS prod
+FROM nginxinc/nginx-unprivileged:1.30-alpine AS prod
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /tmp/csp.conf /etc/nginx/snippets/csp.conf
 COPY --from=build /app/dist /usr/share/nginx/html
@@ -37,7 +37,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
 
 # ─── dev ───────────────────────────────────────────────────────
-FROM node:22-alpine AS dev
+FROM node:26-alpine AS dev
 
 WORKDIR /app
 
