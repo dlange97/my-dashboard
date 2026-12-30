@@ -11,11 +11,13 @@ use App\Security\Session\InvalidRefreshTokenException;
 use App\Security\Session\RefreshTokenManager;
 use App\Security\Session\SessionClientType;
 use App\Service\JwtSessionTtlResolver;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
 
+#[AllowMockObjectsWithoutExpectations]
 final class RefreshTokenManagerTest extends TestCase
 {
     private RefreshTokenRepository&MockObject $repository;
@@ -25,7 +27,7 @@ final class RefreshTokenManagerTest extends TestCase
     protected function setUp(): void
     {
         $this->repository = $this->createMock(RefreshTokenRepository::class);
-        $settings = $this->createMock(\App\Repository\JwtSessionSettingRepository::class);
+        $settings = self::createStub(\App\Repository\JwtSessionSettingRepository::class);
         $settings->method('findLatest')->willReturn(null);
         $ttl = new JwtSessionTtlResolver($settings, new NullLogger(), 3600);
         $this->clock   = new MockClock('2026-12-14 10:00:00');

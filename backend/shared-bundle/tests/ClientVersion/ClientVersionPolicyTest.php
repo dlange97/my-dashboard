@@ -68,7 +68,7 @@ final class ClientVersionPolicyTest extends TestCase
 
     public function testSubscriberAnnouncesTheMinimumOnMainResponses(): void
     {
-        $kernel = $this->createMock(HttpKernelInterface::class);
+        $kernel = self::createStub(HttpKernelInterface::class);
 
         $main = new ResponseEvent($kernel, new Request(), HttpKernelInterface::MAIN_REQUEST, new Response());
         (new MinClientVersionSubscriber(new ClientVersionPolicy('2.1.0')))->onKernelResponse($main);

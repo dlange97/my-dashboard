@@ -226,7 +226,7 @@ class TodoController extends AbstractController
         /** @var JwtUser $user */
         $user = $this->getUser();
 
-        return array_values($user->getPermissions());
+        return $user->getPermissions();
     }
 
     private function getOwnerId(): string

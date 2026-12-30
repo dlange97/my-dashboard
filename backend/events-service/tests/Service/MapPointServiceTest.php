@@ -10,27 +10,30 @@ use App\Service\Access\ResourceAccessService;
 use App\Service\MapPointService;
 use App\Service\Serialization\MapPointViewSerializer;
 use App\Validator\EntityValidator;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 class MapPointServiceTest extends TestCase
 {
     private MapPointRepository&MockObject $repo;
-    private ValidatorInterface&MockObject $validator;
+    private ValidatorInterface&Stub $validator;
     private MapPointService $service;
 
     protected function setUp(): void
     {
         $this->repo = $this->createMock(MapPointRepository::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
         $this->service = new MapPointService(
             $this->repo,
             new EntityValidator($this->validator),
             new MapPointViewSerializer(),
-            new ResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
+            new ResourceAccessService(self::createStub(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
         );
     }
 

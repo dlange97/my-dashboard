@@ -36,7 +36,7 @@ final class RevokedUserJwtListenerTest extends TestCase
     #[DataProvider('payloads')]
     public function testDecision(array $payload, bool $valid): void
     {
-        $connection = $this->createMock(Connection::class);
+        $connection = self::createStub(Connection::class);
         $connection->method('fetchOne')->willReturnCallback(static fn (string $sql, array $params): mixed => $params[0] === 'u-1' ? (string) self::AT : false);
         $event = new JWTDecodedEvent($payload);
 
@@ -59,7 +59,7 @@ final class RevokedUserJwtListenerTest extends TestCase
 
     public function testDatabaseErrorFailsClosed(): void
     {
-        $connection = $this->createMock(Connection::class);
+        $connection = self::createStub(Connection::class);
         $connection->method('fetchOne')->willThrowException(new \RuntimeException('db down'));
 
         $this->expectException(\RuntimeException::class);

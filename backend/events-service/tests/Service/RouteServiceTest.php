@@ -10,26 +10,29 @@ use App\Service\Access\ResourceAccessService;
 use App\Service\RouteService;
 use App\Service\Serialization\RouteViewSerializer;
 use App\Validator\EntityValidator;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class RouteServiceTest extends TestCase
 {
     private RouteRepository&MockObject $repo;
-    private ValidatorInterface&MockObject $validator;
+    private ValidatorInterface&Stub $validator;
     private RouteService $service;
 
     protected function setUp(): void
     {
         $this->repo = $this->createMock(RouteRepository::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
         $this->service = new RouteService(
             $this->repo,
             new EntityValidator($this->validator),
             new RouteViewSerializer(),
-            new ResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
+            new ResourceAccessService(self::createStub(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
         );
     }
 

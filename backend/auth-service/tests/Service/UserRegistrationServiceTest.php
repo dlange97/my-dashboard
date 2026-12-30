@@ -8,7 +8,9 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use App\Service\UserRegistrationService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -16,20 +18,21 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UserRegistrationServiceTest extends TestCase
 {
     private UserRepository&MockObject $userRepository;
     private UserPasswordHasherInterface&MockObject $passwordHasher;
-    private ValidatorInterface&MockObject $validator;
-    private PermissionService&MockObject $permissionService;
+    private ValidatorInterface&Stub $validator;
+    private PermissionService&Stub $permissionService;
     private UserRegistrationService $service;
 
     protected function setUp(): void
     {
         $this->userRepository = $this->createMock(UserRepository::class);
         $this->passwordHasher = $this->createMock(UserPasswordHasherInterface::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
-        $this->permissionService = $this->createMock(PermissionService::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
+        $this->permissionService = self::createStub(PermissionService::class);
 
         $this->service = new UserRegistrationService(
             $this->userRepository,

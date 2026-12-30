@@ -19,12 +19,12 @@ final class AuthSessionServiceTest extends TestCase
 {
     private function service(string $env): AuthSessionService
     {
-        $settings = $this->createMock(\App\Repository\JwtSessionSettingRepository::class);
+        $settings = self::createStub(\App\Repository\JwtSessionSettingRepository::class);
 
         return new AuthSessionService(
-            $this->createMock(JWTTokenManagerInterface::class),
+            self::createStub(JWTTokenManagerInterface::class),
             new RefreshTokenManager(
-                $this->createMock(\App\Repository\RefreshTokenRepository::class),
+                self::createStub(\App\Repository\RefreshTokenRepository::class),
                 new \App\Service\JwtSessionTtlResolver($settings, new \Psr\Log\NullLogger(), 3600),
                 new \Symfony\Component\Clock\MockClock(),
                 new \Psr\Log\NullLogger(),

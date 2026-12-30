@@ -16,15 +16,15 @@ final class PlatformRoleCommandTest extends AuthApiTestCase
         $this->member('admin@alpha.test', ['ROLE_ADMIN']);
         $this->tokenFor('admin@alpha.test'); // a live session
 
-        self::assertSame(0, $this->runCommand('app:platform:grant', 'admin@alpha.test'));
+        self::assertSame(0, $this->runConsoleCommand('app:platform:grant', 'admin@alpha.test'));
         self::assertSame(['ROLE_ADMIN', 'ROLE_PLATFORM'], $this->storedRoles('admin@alpha.test'));
         self::assertContains('platform.manage', $this->json($this->call($this->tokenFor('admin@alpha.test'), 'GET', '/auth/me'))['user']['permissions']);
 
         // idempotent
-        self::assertSame(0, $this->runCommand('app:platform:grant', 'admin@alpha.test'));
+        self::assertSame(0, $this->runConsoleCommand('app:platform:grant', 'admin@alpha.test'));
         self::assertSame(['ROLE_ADMIN', 'ROLE_PLATFORM'], $this->storedRoles('admin@alpha.test'));
 
-        self::assertSame(0, $this->runCommand('app:platform:revoke', 'admin@alpha.test'));
+        self::assertSame(0, $this->runConsoleCommand('app:platform:revoke', 'admin@alpha.test'));
         self::assertSame(['ROLE_ADMIN'], $this->storedRoles('admin@alpha.test'));
         // sessions ended: the refresh tokens of the account are revoked
         self::assertSame(0, (int) $this->em()->getConnection()->fetchOne(
@@ -37,12 +37,12 @@ final class PlatformRoleCommandTest extends AuthApiTestCase
     {
         $this->createUser('off@alpha.test', [$this->instance], 'ROLE_ADMIN', $this->instanceId(), User::STATUS_INACTIVE);
 
-        self::assertNotSame(0, $this->runCommand('app:platform:grant', 'ghost@alpha.test'));
-        self::assertNotSame(0, $this->runCommand('app:platform:grant', 'off@alpha.test'));
+        self::assertNotSame(0, $this->runConsoleCommand('app:platform:grant', 'ghost@alpha.test'));
+        self::assertNotSame(0, $this->runConsoleCommand('app:platform:grant', 'off@alpha.test'));
         self::assertSame(['ROLE_ADMIN'], $this->storedRoles('off@alpha.test'));
     }
 
-    private function runCommand(string $name, string $email): int
+    private function runConsoleCommand(string $name, string $email): int
     {
         $application = new Application(static::$kernel);
         $tester = new CommandTester($application->find($name));

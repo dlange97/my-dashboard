@@ -22,7 +22,8 @@ final class NoteContentAttributeSanitizer implements AttributeSanitizerInterface
         return null;
     }
 
-    public function getSupportedAttributes(): ?array
+    /** @return list<string> */
+    public function getSupportedAttributes(): array
     {
         return ['style', 'class', 'target'];
     }

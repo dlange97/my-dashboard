@@ -7,7 +7,9 @@ namespace App\Tests\Service;
 use App\Entity\JwtSessionSetting;
 use App\Repository\JwtSessionSettingRepository;
 use App\Service\JwtSessionSettingService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -15,16 +17,17 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class JwtSessionSettingServiceTest extends TestCase
 {
     private JwtSessionSettingRepository&MockObject $repo;
-    private ValidatorInterface&MockObject $validator;
+    private ValidatorInterface&Stub $validator;
     private JwtSessionSettingService $service;
 
     protected function setUp(): void
     {
         $this->repo      = $this->createMock(JwtSessionSettingRepository::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
         $this->service   = new JwtSessionSettingService($this->repo, $this->validator);
     }
 
@@ -47,7 +50,7 @@ final class JwtSessionSettingServiceTest extends TestCase
 
     public function testFindOrFailThrowsNotFoundForMissingId(): void
     {
-        $this->repo->method('find')->with(99)->willReturn(null);
+        $this->repo->expects($this->atLeastOnce())->method('find')->with(99)->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
 
@@ -58,7 +61,7 @@ final class JwtSessionSettingServiceTest extends TestCase
     {
         $setting = $this->makeSetting(1, 'Only', 7200);
 
-        $this->repo->method('find')->with(1)->willReturn($setting);
+        $this->repo->expects($this->atLeastOnce())->method('find')->with(1)->willReturn($setting);
         $this->repo->method('findAllOrdered')->willReturn([$setting]);
 
         $this->expectException(ConflictHttpException::class);
@@ -68,7 +71,7 @@ final class JwtSessionSettingServiceTest extends TestCase
 
     public function testDeleteThrowsNotFoundForMissingId(): void
     {
-        $this->repo->method('find')->with(5)->willReturn(null);
+        $this->repo->expects($this->atLeastOnce())->method('find')->with(5)->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
 
@@ -111,7 +114,7 @@ final class JwtSessionSettingServiceTest extends TestCase
 
     public function testUpdateThrowsNotFoundForMissingId(): void
     {
-        $this->repo->method('find')->with(7)->willReturn(null);
+        $this->repo->expects($this->atLeastOnce())->method('find')->with(7)->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
 
@@ -122,7 +125,7 @@ final class JwtSessionSettingServiceTest extends TestCase
     {
         $setting = $this->makeSetting(3, 'Old', 3600);
 
-        $this->repo->method('find')->with(3)->willReturn($setting);
+        $this->repo->expects($this->atLeastOnce())->method('find')->with(3)->willReturn($setting);
         $this->validator->method('validate')->willReturn(new ConstraintViolationList());
         $this->repo->expects($this->once())->method('save');
 

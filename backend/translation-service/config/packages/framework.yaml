@@ -3,6 +3,11 @@ framework:
   http_method_override: false
   handle_all_throwables: true
 
+  # Symfony 8.2 logs HTTP errors below 500 as warnings, which the fingers_crossed handler (error) would drop.
+  exceptions:
+    Symfony\Component\HttpKernel\Exception\HttpExceptionInterface:
+      log_level: error
+
   php_errors:
     log: true
 

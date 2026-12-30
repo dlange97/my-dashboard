@@ -48,7 +48,7 @@ Aplikacja jest przeznaczona dla małej grupy (2–5 osób). Duże wydanie: nowe 
 - Przy jednej instancji przełącznik instancji jest ukryty.
 - Mapa w aplikacji Android używa OpenStreetMap zamiast Google Maps.
 - API: błędy w formacie RFC 7807, opcjonalna paginacja, specyfikacja w `docs/openapi`.
-- Symfony 7.4 LTS we wszystkich serwisach.
+- Symfony 8.2 we wszystkich serwisach.
 
 ## Bezpieczeństwo
 

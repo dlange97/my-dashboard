@@ -88,7 +88,7 @@ final class RequestIdListenerTest extends TestCase
     {
         $storage = new RequestIdStorage();
         $storage->set('main-request-id');
-        $kernel = $this->createMock(HttpKernelInterface::class);
+        $kernel = self::createStub(HttpKernelInterface::class);
         $event = new RequestEvent($kernel, Request::create('/x'), HttpKernelInterface::SUB_REQUEST);
 
         (new RequestIdListener($storage))->onKernelRequest($event);
@@ -98,13 +98,13 @@ final class RequestIdListenerTest extends TestCase
 
     private function requestEvent(Request $request): RequestEvent
     {
-        return new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+        return new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
     }
 
     private function responseEvent(Request $request, Response $response): ResponseEvent
     {
         return new ResponseEvent(
-            $this->createMock(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             $request,
             HttpKernelInterface::MAIN_REQUEST,
             $response,

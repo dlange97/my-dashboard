@@ -95,7 +95,11 @@ final class AiIntegrationApiTest extends DashboardWebTestCase
         }
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @phpstan-impure
+     *
+     * @return list<array<string, mixed>>
+     */
     private function dbRows(string $table): array
     {
         return $this->em()->getConnection()->fetchAllAssociative('SELECT * FROM ' . $table);
@@ -363,9 +367,11 @@ final class AiIntegrationApiTest extends DashboardWebTestCase
             self::assertSame(415, $this->client->getResponse()->getStatusCode(), $type);
         }
         $this->client->request('PUT', self::URL . '/gemini', server: ['HTTP_AUTHORIZATION' => $auth, 'CONTENT_TYPE' => 'application/json'], content: $content);
-        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        $put = $this->client->getResponse();
+        self::assertSame(400, $put->getStatusCode());
         $this->client->request('DELETE', self::URL . '/gemini', server: ['HTTP_AUTHORIZATION' => $auth]);
-        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        $delete = $this->client->getResponse();
+        self::assertSame(400, $delete->getStatusCode());
         self::assertSame(0, $this->rowCount('ai_integration'));
 
         // A charset parameter is fine.

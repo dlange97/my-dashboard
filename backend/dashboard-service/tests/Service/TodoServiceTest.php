@@ -12,18 +12,21 @@ use App\Service\NotificationGateway;
 use App\Service\SharedResourceAccessService;
 use App\Service\TodoService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class TodoServiceTest extends TestCase
 {
     private TodoItemRepository&MockObject $repository;
     private EntityManagerInterface&MockObject $em;
     private ValidatorInterface&MockObject $validator;
-    private ActorIdResolver&MockObject $actorIdResolver;
+    private ActorIdResolver&Stub $actorIdResolver;
     private TodoService $service;
 
     protected function setUp(): void
@@ -31,7 +34,7 @@ final class TodoServiceTest extends TestCase
         $this->repository = $this->createMock(TodoItemRepository::class);
         $this->em         = $this->createMock(EntityManagerInterface::class);
         $this->validator  = $this->createMock(ValidatorInterface::class);
-        $this->actorIdResolver = $this->createMock(ActorIdResolver::class);
+        $this->actorIdResolver = self::createStub(ActorIdResolver::class);
 
         $this->actorIdResolver->method('resolve')->willReturn(123);
 
@@ -41,8 +44,8 @@ final class TodoServiceTest extends TestCase
             $this->validator,
             $this->actorIdResolver,
             new DateInputParser(),
-            new SharedResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
-            $this->createMock(NotificationGateway::class),
+            new SharedResourceAccessService(self::createStub(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
+            self::createStub(NotificationGateway::class),
         );
     }
 
@@ -96,7 +99,7 @@ final class TodoServiceTest extends TestCase
 
     public function testCreateThrowsOnValidationFailure(): void
     {
-        $violations = $this->createMock(ConstraintViolationList::class);
+        $violations = self::createStub(ConstraintViolationList::class);
         $violations->method('count')->willReturn(1);
 
         $this->validator->method('validate')->willReturn($violations);

@@ -71,7 +71,7 @@ final class ShoppingListService
     }
 
     /**
-     * @param array{name?: string, dueDate?: string|null, status?: string, categoryOrder?: list<string>|null, products?: array<array-key, array{name?: string, qty?: int, weight?: string|null, category?: string|null, bought?: bool}>} $data
+     * @param array{name?: string, dueDate?: string|null, status?: string, categoryOrder?: list<string>|null, products?: array<array-key, array{name?: string, qty?: int, weight?: string|null, category?: string|null, bought?: bool}>|null} $data
      * @throws ValidationFailedException
      */
     public function update(ShoppingList $list, array $data, string $ownerId): ShoppingList

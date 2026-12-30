@@ -9,12 +9,14 @@ use App\Repository\RoleDefinitionRepository;
 use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use App\Service\RoleManagementService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class RoleManagementServiceTest extends TestCase
 {
     private RoleDefinitionRepository&MockObject $roleRepository;

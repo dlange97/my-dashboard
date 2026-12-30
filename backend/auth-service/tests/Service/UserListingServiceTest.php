@@ -9,9 +9,11 @@ use App\Repository\UserRepository;
 use App\Security\PermissionService;
 use App\Service\UserListingService;
 use App\Service\UserSerializer;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
+#[AllowMockObjectsWithoutExpectations]
 final class UserListingServiceTest extends TestCase
 {
     private UserRepository&MockObject $userRepository;
@@ -20,7 +22,7 @@ final class UserListingServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->userRepository = $this->createMock(UserRepository::class);
-        $permissionService = $this->createMock(PermissionService::class);
+        $permissionService = self::createStub(PermissionService::class);
         $this->service = new UserListingService($this->userRepository, new UserSerializer($permissionService));
     }
 

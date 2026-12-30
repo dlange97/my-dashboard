@@ -9,7 +9,6 @@ use App\Service\NoteService;
 use App\Tests\Support\HtmlVectors;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HtmlSanitizer\Parser\MastermindsParser;
 use Symfony\Component\HtmlSanitizer\Parser\NativeParser;
 use Symfony\Component\HtmlSanitizer\Parser\ParserInterface;
 
@@ -19,9 +18,6 @@ use Symfony\Component\HtmlSanitizer\Parser\ParserInterface;
  */
 final class HtmlSanitizerSafetyTest extends TestCase
 {
-    /** Measured over thousands of random inputs: the parser (adoption agency, implied elements) never exceeded the guard by more than 7, whatever the length. */
-    private const PARSER_MARGIN = 8;
-
     /** @return iterable<string, array{int}> */
     public static function hostileVectors(): iterable
     {
@@ -105,24 +101,15 @@ final class HtmlSanitizerSafetyTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{ParserInterface}> */
-    public static function parsers(): iterable
-    {
-        yield 'native (used since PHP 8.4)' => [new NativeParser()];
-        yield 'masterminds (used before PHP 8.4)' => [new MastermindsParser()];
-    }
-
     /**
-     * Differential test against the parsers of symfony/html-sanitizer:
-     *  1. well formed input (no `<` inside tags), Masterminds: the guard never reports a depth lower than the DOM by more
-     *     than the margin (the parser may insert implied elements). Not true for the native parser: it ignores the closing
-     *     tag in `<b><div></b>`, so the DOM keeps growing (bounded by 2; the output fence of NoteService answers 422);
-     *  2. ANY input, however broken: the DOM is never deeper than the number of raw `<letter` plus a small constant,
-     *     so the raw count fence of the guard bounds what the parser can build.
+     * Differential test against the parser of symfony/html-sanitizer: for ANY input, however broken, the DOM is never
+     * deeper than the number of raw `<letter` plus a small constant, so the raw count fence of the guard bounds what the
+     * parser can build. (The guard itself may report less than the DOM: the native parser ignores the closing tag in
+     * `<b><div></b>`, so the DOM keeps growing; the output fence of NoteService answers 422.)
      */
-    #[DataProvider('parsers')]
-    public function testGuardAgainstTheRealParser(ParserInterface $parser): void
+    public function testGuardAgainstTheRealParser(): void
     {
+        $parser = new NativeParser();
         mt_srand(20261222);
         $names = ['b', 'i', 'u', 'span', 'div', 'p', 'ul', 'li', 'a', 'em', 'strong', 'blockquote'];
         $checked = 0;
@@ -141,11 +128,7 @@ final class HtmlSanitizerSafetyTest extends TestCase
                     default => "<$name/>",
                 };
             }
-            $guard = HtmlNestingGuard::maxDepth($html);
             $dom = self::domDepth($parser, $html);
-            if ($parser instanceof MastermindsParser) {
-                self::assertGreaterThanOrEqual($dom - self::PARSER_MARGIN, $guard, 'guard below the parser for: ' . $html);
-            }
             self::assertLessThanOrEqual(HtmlNestingGuard::rawTagStarts($html) + 3, $dom, 'DOM deeper than the raw count for: ' . $html);
             ++$checked;
         }

@@ -139,6 +139,12 @@ Konsument zdarzeń (notification) idzie pierwszy, żeby obsłużył każde zdarz
 Dla każdego serwisu: **najpierw migracje (jednorazowy kontener), potem przełączenie ruchu.**
 Migracje są addytywne, zgodne z rolling deploy (stara wersja działa na nowym schemacie), więc stare kontenery obsługują ruch do momentu podmiany.
 
+**Nowa instalacja** (host bez MySQL i RabbitMQ tego projektu): najpierw uruchom bazę i brokera, bo `deploy_service` sprawdza wersję działającego MySQL i bez niego się zatrzyma. Na istniejącym wdrożeniu pomiń ten krok; przy starszym MySQL obowiązuje rozdział 10.
+
+```bash
+dc up -d --wait mysql rabbitmq
+```
+
 ```bash
 deploy_service() {   # $1 = auth|dashboard|events|notification|translation, dalej: kontenery pomocnicze
   local svc=$1; shift
@@ -233,7 +239,7 @@ Kolejne osoby dodajesz w aplikacji (Użytkownicy, zaproszenie).
 ## 4. Monitoring
 
 - **Logi:** JSON na stderr, w każdym rekordzie `extra.request_id`. To samo ID jest w nagłówku odpowiedzi `X-Request-Id`, w access logu nginx (`request_id`) i w logach konsumenta (`notification-worker`). Śledzenie: `dc logs --since 1h | grep <request_id>`.
-- **Messenger:** `dc exec notification-php php bin/console messenger:failed:show` (alarm, gdy niepusta), ponowienie `messenger:failed:retry`, statystyki `messenger:stats`. Wiadomości z `failed` ponawiaj przed upływem 90 dni, bo po tym czasie znacznik idempotencji (`processed_message`) jest już usunięty.
+- **Messenger:** `dc exec notification-php php bin/console messenger:failed:show` (alarm, gdy niepusta; przeglądaj i czyść ją na bieżąco, bo nie ma limitu wielkości), ponowienie `messenger:failed:retry` dopiero po usunięciu przyczyny (rozdział „Messenger: serializer JSON”), statystyki `messenger:stats`. Wiadomości z `failed` ponawiaj przed upływem 90 dni, bo po tym czasie znacznik idempotencji (`processed_message`) jest już usunięty.
 - **Healthchecki:** `/<svc>/health` to liveness (bez zależności), a `/<svc>/ready` to readiness (DB + AMQP, 503 przy awarii). Z zewnątrz `/ready` jest niedostępny (403; tylko loopback i adresy z `NGINX_READY_ALLOW_CONF`, zob. 7.1).
 - **Harmonogram:** w logach `*-scheduler` i `notification-worker` widać wpisy „handled successfully” dla `RunCommandMessage`.
 
@@ -308,8 +314,8 @@ Wymagania dla operatora:
 
 Wszystkie transporty (`async` w auth/dashboard/events/notification i `failed` w notification) używają `MyDashboard\Shared\Messenger\AllowListedMessageSerializer`:
 - wiadomości są JSON-em (nagłówek `type` = klasa wiadomości, stemple retry/failure jako nagłówki JSON); `unserialize()` nie jest wołane;
-- klasa wiadomości musi być na liście dozwolonych danego serwisu (`messenger.yaml`: `ResourceShared`, `UserInvited`), nieznane stemple są odrzucane, a wiadomość z nieznaną klasą lub treścią w formacie PHP (`O:...`) jest odrzucana (`MessageDecodingFailedException`; broker kasuje taką wiadomość, a komenda `messenger:consume` kończy się i kontener startuje ponownie dzięki `restart: unless-stopped`). Alarmuj na powtarzające się restarty `notification-worker`;
-- **Broker i utrata wiadomości (W6-05):** wiadomość odrzucona przez serializer jest kasowana w RabbitMQ (reject bez requeue, brak kolejki martwych listów) i kończy proces konsumenta. Zagrożenie dotyczy tylko kogoś z poświadczeniami brokera (port niepublikowany w prod): może wielokrotnie restartować `notification-worker` (DoS powiadomień) i gubi zdarzenia. Wymagania operacyjne: dane RabbitMQ tylko w `.env.prod` i tylko dla serwisów, alert na powtarzające się restarty `notification-worker`, a ewentualny dead-letter exchange dla kolejki `messages` to osobne zadanie (backlog).
+- klasa wiadomości musi być na liście dozwolonych danego serwisu (`messenger.yaml`: `ResourceShared`, `UserInvited`), nieznane stemple są odrzucane, a wiadomość z nieznaną klasą lub treścią w formacie PHP (`O:...`) jest odrzucana (`MessageDecodingFailedException`, bez ponowień). Od Symfony 8.2 worker loguje to na poziomie CRITICAL i pracuje dalej (wcześniej proces się kończył). W notification surowa treść trafia do `failed`, w pozostałych serwisach wiadomość znika z kolejki;
+- **Broker i odrzucone wiadomości (W6-05):** zagrożenie dotyczy tylko kogoś z poświadczeniami brokera (port niepublikowany w prod). Odrzucona wiadomość nie zatrzymuje już konsumenta, ale w notification dopisuje wiersz do `failed` (tabela `messenger_messages`), więc zalew takich wiadomości powiększa tabelę. Treść pochodzi z zewnątrz: nie ponawiaj jej, obejrzyj (`messenger:failed:show <id>`) i usuń (`messenger:failed:remove <id>`). Dotyczy to wszystkich transportów notification (`async`, `live`, `user_events`). **`messenger:failed:retry` na wiadomości, która nadal jest odrzucana, kasuje ją z `failed` na stałe.** Jeśli to prawidłowa wiadomość (np. klasa nie była jeszcze na liście dozwolonych), najpierw usuń przyczynę, potem ponów. Wymagania operacyjne: dane RabbitMQ tylko w `.env.prod` i tylko dla serwisów, alert na niepuste `failed` i na `messenger.CRITICAL` w logach workerów.
 - `framework.messenger.serializer.default_serializer` też jest JSON-owy, więc nowy transport bez jawnego serializera nie wróci do PHP.
 
 Procedura przełączenia (wiadomości w kolejce z poprzedniego wydania są serializowane PHP-em):

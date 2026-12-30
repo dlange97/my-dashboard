@@ -14,7 +14,7 @@
 #   prod       php-base + /app and /shared-bundle from `build`, OPcache without timestamp checks
 #              + preload, runs as www-data, no composer / xdebug / pcov
 
-# Not 8.6 yet: xdebug 3.5 and pcov 1.0 do not build on it, lcobucci/jwt 5.6 (composer.lock) does not allow it.
+# Not 8.6 yet: xdebug 3.5 and pcov 1.0 do not build on it (the locked libraries already allow it).
 ARG PHP_VERSION=8.5
 
 # ─── php-base ──────────────────────────────────────────────────────────────────

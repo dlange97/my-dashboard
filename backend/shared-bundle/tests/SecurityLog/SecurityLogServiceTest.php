@@ -23,7 +23,7 @@ final class SecurityLogServiceTest extends TestCase
     public function testGetPaginatedListReturnsMappedItems(): void
     {
         $this->repository->method('countAll')->willReturn(5);
-        $this->repository->method('findPaginated')->with(50, 0)->willReturn([
+        $this->repository->expects($this->atLeastOnce())->method('findPaginated')->with(50, 0)->willReturn([
             ['id' => '2', 'ip' => '172.16.0.1', 'path' => '/dashboard/todos', 'method' => 'GET', 'instance_id' => 'inst-4', 'is_sensitive' => '0', 'user_agent' => 'curl', 'created_at' => '2026-01-04 00:00:00'],
         ]);
 

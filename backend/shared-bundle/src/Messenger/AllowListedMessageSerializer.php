@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyDashboard\Shared\Messenger;
 
 use MyDashboard\Shared\RequestId\RequestIdStamp;
+use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\ErrorHandler\Exception\FlattenException;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
@@ -26,7 +27,8 @@ use Symfony\Component\Serializer\SerializerInterface as SymfonySerializerInterfa
  *  - encode(): always JSON (the parent implementation, symfony/serializer);
  *  - decode(): the message class (`type` header) must be in an explicit allow-list, every stamp header must name
  *    an allowed stamp class (others are dropped), the body must be a JSON object; anything else is rejected
- *    with MessageDecodingFailedException (Messenger rejects such a message without retrying it);
+ *    with MessageDecodingFailedException. Messenger does not retry such a message: it logs it (CRITICAL), removes it
+ *    from the queue and, where a failure transport exists, stores its raw body there; the worker goes on;
  *  - a body that is not JSON (PHP-serialized, queued by a release that still used the native serializer) is
  *    rejected unless $acceptLegacyPhp is on. That switch exists only for the rollout (docs/deploy.md): the
  *    legacy path calls unserialize() with `allowed_classes` limited to the envelope, the known messages and the
@@ -52,7 +54,7 @@ class AllowListedMessageSerializer extends Serializer
     private readonly array $allowedMessages;
 
     /**
-     * @param list<class-string> $allowedMessages messages this service may publish or consume
+     * @param array<class-string> $allowedMessages messages this service may publish or consume
      */
     public function __construct(
         SymfonySerializerInterface $serializer,
@@ -100,7 +102,14 @@ class AllowListedMessageSerializer extends Serializer
         }
         $encodedEnvelope['headers'] = $headers;
 
-        return parent::decode($encodedEnvelope);
+        $envelope = parent::decode($encodedEnvelope);
+        // Since Messenger 8.1 the parent wraps a failure in the envelope, and such a message would be retried. A rejection
+        // is final here: a thrown exception makes the worker skip the retries.
+        if ($envelope->getMessage() instanceof MessageDecodingFailedException) {
+            throw $envelope->getMessage();
+        }
+
+        return $envelope;
     }
 
     private static function isIncomplete(object $value): bool
@@ -128,6 +137,7 @@ class AllowListedMessageSerializer extends Serializer
             FlattenException::class,
             \DateTimeImmutable::class,
             \DateTimeZone::class,
+            DatePoint::class,
             ...self::ALLOWED_STAMPS,
             ...$this->allowedMessages,
         ];
@@ -135,8 +145,19 @@ class AllowListedMessageSerializer extends Serializer
             $allowedClasses[] = \Symfony\Component\Messenger\Bridge\Amqp\Transport\AmqpStamp::class;
         }
 
-        $envelope = @unserialize(stripslashes($body), ['allowed_classes' => $allowedClasses]);
+        try {
+            return $this->checkLegacyEnvelope(@unserialize(stripslashes($body), ['allowed_classes' => $allowedClasses]));
+        } catch (MessageDecodingFailedException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            // e.g. TypeError: a class that is not allowed inside a typed property of an allowed one, or Error: a crafted
+            // envelope without its typed properties.
+            throw new MessageDecodingFailedException('Message rejected: unreadable legacy body.', 0, $e);
+        }
+    }
 
+    private function checkLegacyEnvelope(mixed $envelope): Envelope
+    {
         if (!$envelope instanceof Envelope || self::isIncomplete($envelope->getMessage())) {
             throw new MessageDecodingFailedException('Message rejected: legacy payload is not an envelope of an allowed message.');
         }

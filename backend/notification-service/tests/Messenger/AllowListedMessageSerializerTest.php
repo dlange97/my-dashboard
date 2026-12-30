@@ -12,8 +12,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\MessageDecodingFailedException;
+use Symfony\Component\Messenger\Exception\UnrecoverableExceptionInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\ErrorDetailsStamp;
+use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -166,6 +169,39 @@ final class AllowListedMessageSerializerTest extends KernelTestCase
                 self::assertFalse(WakeupSentinel::$woken, 'unserialize() must not instantiate classes outside the allow-list.');
             }
         }
+    }
+
+    public function testLegacyModeRejectsAForbiddenClassInsideATypedProperty(): void
+    {
+        $payload = serialize(new Envelope(new ResourceShared('note', '42', 'Plan', 'user-a', 'user-b', null), [new RedeliveryStamp(1, new \DateTime())]));
+
+        $this->expectException(MessageDecodingFailedException::class);
+
+        $this->serializer(true)->decode(['body' => addslashes($payload), 'headers' => []]);
+    }
+
+    /** What the receiver hands to the worker for a rejected message: the failure must skip the retries. */
+    public function testRejectedMessageIsNotRetried(): void
+    {
+        self::bootKernel();
+        $bus = static::getContainer()->get(MessageBusInterface::class);
+        foreach ([['type' => \ArrayObject::class], ['type' => ResourceShared::class], []] as $headers) {
+            $envelope = MessageDecodingFailedException::wrap(['body' => '{}', 'headers' => $headers], 'rejected')->with(new ReceivedStamp('async'));
+            try {
+                $bus->dispatch($envelope);
+                self::fail('A rejected message must not be handled.');
+            } catch (UnrecoverableExceptionInterface $e) {
+                self::assertStringNotContainsString('{}', $e->getMessage());
+            }
+        }
+    }
+
+    public function testLegacyModeRejectsAnEnvelopeWithoutItsProperties(): void
+    {
+        $body = addslashes(sprintf('O:%d:"%s":0:{}', strlen(Envelope::class), Envelope::class));
+
+        $this->expectException(MessageDecodingFailedException::class);
+        $this->serializer(true)->decode(['body' => $body]);
     }
 
     public function testLegacyModeStillReadsJson(): void

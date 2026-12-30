@@ -21,7 +21,7 @@ class AiIntegrationAuditRepository extends ServiceEntityRepository
     /** @return list<AiIntegrationAudit> newest first, only the given instance */
     public function findForInstance(string $instanceId, int $limit, int $offset): array
     {
-        return array_values($this->findBy(['instanceId' => $instanceId], ['occurredAt' => 'DESC', 'id' => 'DESC'], $limit, $offset));
+        return $this->findBy(['instanceId' => $instanceId], ['occurredAt' => 'DESC', 'id' => 'DESC'], $limit, $offset);
     }
 
     public function countForInstance(string $instanceId): int

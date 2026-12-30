@@ -29,6 +29,6 @@ class AiIntegrationRepository extends ServiceEntityRepository
     /** @return list<AiIntegration> */
     public function findAllForInstance(string $instanceId): array
     {
-        return array_values($this->findBy(['instanceId' => $instanceId]));
+        return $this->findBy(['instanceId' => $instanceId]);
     }
 }

@@ -9,6 +9,7 @@ use MyDashboard\Shared\EventListener\InstanceRequestListener;
 use MyDashboard\Shared\Http\ProblemHttpException;
 use MyDashboard\Shared\RequestId\RequestIdStorage;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -37,6 +38,7 @@ final readonly class ShareTargetVerifier implements ShareTargetVerifierInterface
     private const RETRY_AFTER_SECONDS = '5';
 
     public function __construct(
+        #[Target('auth.client')]
         private HttpClientInterface $authClient,
         private TokenExtractorInterface $tokenExtractor,
         private RequestStack $requestStack,
@@ -102,7 +104,7 @@ final readonly class ShareTargetVerifier implements ShareTargetVerifierInterface
             throw self::invalid();
         }
 
-        $name = is_array($data) ? ($data['displayName'] ?? null) : null;
+        $name = $data['displayName'] ?? null;
 
         return is_string($name) && $name !== '' ? mb_substr($name, 0, 200) : null;
     }

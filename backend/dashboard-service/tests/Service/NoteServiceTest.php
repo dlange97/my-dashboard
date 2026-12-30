@@ -11,30 +11,33 @@ use App\Service\NoteService;
 use App\Service\NotificationGateway;
 use App\Service\SharedResourceAccessService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class NoteServiceTest extends TestCase
 {
     private NoteRepository&MockObject $repository;
     private EntityManagerInterface&MockObject $em;
-    private ValidatorInterface&MockObject $validator;
-    private ActorIdResolver&MockObject $actorIdResolver;
+    private ValidatorInterface&Stub $validator;
+    private ActorIdResolver&Stub $actorIdResolver;
     private NoteService $service;
 
     protected function setUp(): void
     {
         $this->repository = $this->createMock(NoteRepository::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
-        $this->actorIdResolver = $this->createMock(ActorIdResolver::class);
+        $this->validator = self::createStub(ValidatorInterface::class);
+        $this->actorIdResolver = self::createStub(ActorIdResolver::class);
 
         $this->actorIdResolver->method('resolve')->willReturn(789);
         $this->validator->method('validate')->willReturn(new ConstraintViolationList());
-        $sanitizer = $this->createMock(HtmlSanitizerInterface::class);
+        $sanitizer = self::createStub(HtmlSanitizerInterface::class);
         $sanitizer->method('sanitize')->willReturnArgument(0);
 
         $this->service = new NoteService(
@@ -42,8 +45,8 @@ final class NoteServiceTest extends TestCase
             $this->em,
             $this->validator,
             $this->actorIdResolver,
-            new SharedResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
-            $this->createMock(NotificationGateway::class),
+            new SharedResourceAccessService(self::createStub(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
+            self::createStub(NotificationGateway::class),
             $sanitizer,
         );
     }

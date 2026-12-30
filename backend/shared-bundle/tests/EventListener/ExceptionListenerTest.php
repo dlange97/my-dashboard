@@ -7,7 +7,9 @@ namespace MyDashboard\Shared\Tests\EventListener;
 use MyDashboard\Shared\EventListener\ExceptionListener;
 use MyDashboard\Shared\Http\ProblemHttpException;
 use MyDashboard\Shared\Validation\Violation;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,7 +26,7 @@ final class ExceptionListenerTest extends TestCase
     private function handle(\Throwable $exception, bool $debug = false, ?Response &$response = null): array
     {
         $event = new ExceptionEvent(
-            $this->createMock(HttpKernelInterface::class),
+            self::createStub(HttpKernelInterface::class),
             new Request(),
             HttpKernelInterface::MAIN_REQUEST,
             $exception,
@@ -66,6 +68,35 @@ final class ExceptionListenerTest extends TestCase
         self::assertSame('auth_unavailable', $down['code']);
         self::assertArrayNotHasKey('violations', $down, 'violations only for 422');
         self::assertSame('5', $response?->headers->get('Retry-After'));
+    }
+
+    /** @return iterable<string, array{\Throwable, string}> */
+    public static function logLevels(): iterable
+    {
+        yield 'deliberate 503' => [new ProblemHttpException(503, 'Try later.', 'auth_unavailable'), 'critical'];
+        yield 'HttpException 500' => [new HttpException(500, 'Broken.'), 'critical'];
+        yield '403' => [new HttpException(403, 'No.'), 'info'];
+        yield 'unexpected' => [new \RuntimeException('Boom.'), 'error'];
+    }
+
+    #[DataProvider('logLevels')]
+    public function testLogLevel(\Throwable $exception, string $expected): void
+    {
+        $logger = new class () extends AbstractLogger {
+            /** @var list<mixed> */
+            public array $levels = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->levels[] = $level;
+            }
+        };
+        $kernel = self::createStub(HttpKernelInterface::class);
+        (new ExceptionListener($logger))->onKernelException(
+            new ExceptionEvent($kernel, new Request(), HttpKernelInterface::MAIN_REQUEST, $exception),
+        );
+
+        self::assertSame([$expected], $logger->levels);
     }
 
     public function testEmptyHttpMessageFallsBackToStatusText(): void

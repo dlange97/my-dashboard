@@ -8,12 +8,14 @@ use App\Entity\Instance;
 use App\Repository\InstanceRepository;
 use App\Repository\UserRepository;
 use App\Service\InstanceService;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 
+#[AllowMockObjectsWithoutExpectations]
 final class InstanceServiceTest extends TestCase
 {
     private InstanceRepository&MockObject $instanceRepository;
@@ -41,7 +43,7 @@ final class InstanceServiceTest extends TestCase
 
     public function testResolveThrowsWhenInstanceNotFound(): void
     {
-        $this->instanceRepository->method('findBySubdomain')->with('unknown')->willReturn(null);
+        $this->instanceRepository->expects($this->atLeastOnce())->method('findBySubdomain')->with('unknown')->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
         $this->expectExceptionMessage('Instance not found.');
@@ -52,7 +54,7 @@ final class InstanceServiceTest extends TestCase
     public function testResolveReturnsSerializedInstance(): void
     {
         $instance = $this->buildInstance('uuid-1', 'Acme Corp', 'acme');
-        $this->instanceRepository->method('findBySubdomain')->with('acme')->willReturn($instance);
+        $this->instanceRepository->expects($this->atLeastOnce())->method('findBySubdomain')->with('acme')->willReturn($instance);
 
         $result = $this->service->resolve('acme');
 
@@ -63,7 +65,7 @@ final class InstanceServiceTest extends TestCase
 
     public function testGetInstancesForEmailThrowsWhenUserNotFound(): void
     {
-        $this->userRepository->method('findIdByEmail')->with('unknown@test.com')->willReturn(null);
+        $this->userRepository->expects($this->atLeastOnce())->method('findIdByEmail')->with('unknown@test.com')->willReturn(null);
 
         $this->expectException(UnauthorizedHttpException::class);
 
@@ -72,8 +74,8 @@ final class InstanceServiceTest extends TestCase
 
     public function testGetInstancesForEmailReturnsRows(): void
     {
-        $this->userRepository->method('findIdByEmail')->with('user@test.com')->willReturn('user-uuid');
-        $this->instanceRepository->method('findByUserId')->with('user-uuid')->willReturn([
+        $this->userRepository->expects($this->atLeastOnce())->method('findIdByEmail')->with('user@test.com')->willReturn('user-uuid');
+        $this->instanceRepository->expects($this->atLeastOnce())->method('findByUserId')->with('user-uuid')->willReturn([
             ['id' => 'i1', 'name' => 'Alpha', 'subdomain' => 'alpha'],
             ['id' => 'i2', 'name' => 'Beta', 'subdomain' => 'beta'],
         ]);

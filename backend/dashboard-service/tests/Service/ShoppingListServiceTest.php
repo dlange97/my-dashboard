@@ -13,28 +13,31 @@ use App\Service\NotificationGateway;
 use App\Service\SharedResourceAccessService;
 use App\Service\ShoppingListService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[AllowMockObjectsWithoutExpectations]
 final class ShoppingListServiceTest extends TestCase
 {
     private ShoppingListRepository&MockObject $listRepository;
-    private ShoppingListProductRepository&MockObject $productRepository;
-    private EntityManagerInterface&MockObject $em;
-    private ValidatorInterface&MockObject $validator;
-    private ActorIdResolver&MockObject $actorIdResolver;
+    private ShoppingListProductRepository&Stub $productRepository;
+    private EntityManagerInterface&Stub $em;
+    private ValidatorInterface&Stub $validator;
+    private ActorIdResolver&Stub $actorIdResolver;
     private ShoppingListService $service;
 
     protected function setUp(): void
     {
         $this->listRepository    = $this->createMock(ShoppingListRepository::class);
-        $this->productRepository = $this->createMock(ShoppingListProductRepository::class);
-        $this->em                = $this->createMock(EntityManagerInterface::class);
-        $this->validator         = $this->createMock(ValidatorInterface::class);
-        $this->actorIdResolver   = $this->createMock(ActorIdResolver::class);
+        $this->productRepository = self::createStub(ShoppingListProductRepository::class);
+        $this->em                = self::createStub(EntityManagerInterface::class);
+        $this->validator         = self::createStub(ValidatorInterface::class);
+        $this->actorIdResolver   = self::createStub(ActorIdResolver::class);
 
         $this->actorIdResolver->method('resolve')->willReturn(456);
 
@@ -45,8 +48,8 @@ final class ShoppingListServiceTest extends TestCase
             $this->validator,
             $this->actorIdResolver,
             new DateInputParser(),
-            new SharedResourceAccessService($this->createMock(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
-            $this->createMock(NotificationGateway::class),
+            new SharedResourceAccessService(self::createStub(\MyDashboard\Shared\Sharing\ShareTargetVerifierInterface::class)),
+            self::createStub(NotificationGateway::class),
         );
     }
 
@@ -99,7 +102,7 @@ final class ShoppingListServiceTest extends TestCase
 
     public function testCreateThrowsOnValidationFailure(): void
     {
-        $violations = $this->createMock(ConstraintViolationList::class);
+        $violations = self::createStub(ConstraintViolationList::class);
         $violations->method('count')->willReturn(1);
 
         $this->validator->method('validate')->willReturn($violations);

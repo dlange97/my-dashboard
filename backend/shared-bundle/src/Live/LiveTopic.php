@@ -49,9 +49,9 @@ final class LiveTopic
         return self::checked('/i/' . $instanceId . '/perm/' . $permission);
     }
 
-    public static function isValid(string $topic): bool
+    public static function isValid(mixed $topic): bool
     {
-        return preg_match(self::PATTERN, $topic) === 1;
+        return is_string($topic) && preg_match(self::PATTERN, $topic) === 1;
     }
 
     public static function isValidId(string $id): bool

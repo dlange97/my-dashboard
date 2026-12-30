@@ -107,7 +107,7 @@ final class LiveChangeHandler
             return false;
         }
         foreach ($change->topics as $topic) {
-            if (!is_string($topic) || !LiveTopic::isValid($topic)) {
+            if (!LiveTopic::isValid($topic)) {
                 return false;
             }
         }
