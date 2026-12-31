@@ -28,7 +28,7 @@ beforeEach(async () => {
 
 it("uses the public catalog and stores it with the ETag, without the authenticated call", async () => {
   mocks.getPublicTranslations.mockResolvedValue({ data: { "login.email": "E-mail" }, etag: '"v1"' });
-  render(
+  await render(
     <TranslationProvider>
       <Probe />
     </TranslationProvider>,
@@ -49,7 +49,7 @@ it("sends the cached ETag and keeps cached text on 304", async () => {
     JSON.stringify({ etag: '"v1"', data: { "login.email": "Cached" } }),
   );
   mocks.getPublicTranslations.mockResolvedValue({ notModified: true });
-  render(
+  await render(
     <TranslationProvider>
       <Probe />
     </TranslationProvider>,
@@ -60,7 +60,7 @@ it("sends the cached ETag and keeps cached text on 304", async () => {
 
 it("falls back to bundled text when the request fails", async () => {
   mocks.getPublicTranslations.mockResolvedValue(null);
-  render(
+  await render(
     <TranslationProvider>
       <Probe />
     </TranslationProvider>,

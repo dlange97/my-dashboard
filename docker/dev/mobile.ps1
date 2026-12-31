@@ -155,14 +155,30 @@ function Start-AndroidEmulator {
         Invoke-Adb wait-for-device | Out-Null
         do { Start-Sleep 5 } until (((Invoke-Adb shell getprop sys.boot_completed) | Out-String).Trim() -eq '1')
     }
-    if (-not ((Invoke-Adb shell pm list packages host.exp.exponent) -match 'host.exp.exponent')) {
-        Write-Info 'Instaluję Expo Go dla SDK 54'
+    # Expo Go obsługuje tylko jedno SDK: wersja główna musi być taka jak pakietu expo w mobile\package.json.
+    $sdkMajor = [regex]::Match((Get-Content (Join-Path $mobile 'package.json') -Raw), '"expo":\s*"[~^]?(\d+)\.').Groups[1].Value
+    if (-not $sdkMajor) { Stop-WithError 'Nie odczytano wersji expo z mobile\package.json.' }
+    $installed = [regex]::Match((Invoke-Adb shell dumpsys package host.exp.exponent | Out-String), 'versionName=(\d+)\.').Groups[1].Value
+    if ($installed -ne $sdkMajor) {
+        Write-Info "Instaluję Expo Go dla SDK $sdkMajor"
         $v = Invoke-RestMethod 'https://api.expo.dev/v2/versions/latest'
-        $url = $v.data.sdkVersions.'54.0.0'.androidClientUrl
-        if (-not $url) { Stop-WithError 'Nie znaleziono Expo Go dla SDK 54. Pobierz APK z https://expo.dev/go' }
-        $apk = Join-Path $env:TEMP 'expo-go-54.apk'
+        $url = $v.data.sdkVersions."$sdkMajor.0.0".androidClientUrl
+        if (-not $url) { Stop-WithError "Nie znaleziono Expo Go dla SDK $sdkMajor. Pobierz APK z https://expo.dev/go" }
+        # Tylko oficjalne wydanie Expo na GitHubie, a plik musi mieć sumę SHA-256 podaną przez GitHub dla tego wydania.
+        $m = [regex]::Match($url, '\Ahttps://github\.com/expo/expo-go-releases/releases/download/(Expo-Go-\d+\.\d+\.\d+)/(Expo-Go-\d+\.\d+\.\d+\.apk)\z')
+        if (-not $m.Success) { Stop-WithError "Nieoczekiwany adres Expo Go: $url" }
+        $release = Invoke-RestMethod "https://api.github.com/repos/expo/expo-go-releases/releases/tags/$($m.Groups[1].Value)"
+        $digest = ($release.assets | Where-Object { $_.name -eq $m.Groups[2].Value }).digest
+        if ($digest -notmatch '\Asha256:[0-9a-f]{64}\z') { Stop-WithError 'GitHub nie podał sumy SHA-256 dla Expo Go. Pobierz APK z https://expo.dev/go' }
+        $apk = Join-Path $env:TEMP "expo-go-$sdkMajor.apk"
         Invoke-WebRequest $url -OutFile $apk
-        Invoke-Adb install -r $apk | Out-Null
+        if ("sha256:$((Get-FileHash $apk -Algorithm SHA256).Hash)" -ne $digest) {
+            Remove-Item $apk -ErrorAction SilentlyContinue
+            Stop-WithError 'Suma SHA-256 pobranego Expo Go się nie zgadza. Nie instaluję.'
+        }
+        $out = (Invoke-Adb install -r $apk | Out-String)
+        Remove-Item $apk -ErrorAction SilentlyContinue
+        if ($out -notmatch 'Success') { Stop-WithError "Instalacja Expo Go nie powiodła się: $($out.Trim())" }
     }
     Invoke-Adb shell am start -a android.intent.action.VIEW -d 'exp://10.0.2.2:8081' | Out-Null
     Write-Info 'Aplikacja ładuje się w Expo Go (pierwsza paczka ok. 1 min). Logowanie: konto z .env (DEV_ADMIN_*).'

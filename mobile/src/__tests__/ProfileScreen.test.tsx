@@ -108,7 +108,7 @@ describe("ProfileScreen", () => {
   beforeEach(() => mockLogout.mockClear());
 
   it("renders user full name and email", async () => {
-    const { findAllByText } = renderProfile();
+    const { findAllByText } = await renderProfile();
     const names = await findAllByText("Jan Kowalski");
     expect(names.length).toBeGreaterThanOrEqual(1);
     const emails = await findAllByText("jan@test.com");
@@ -116,35 +116,35 @@ describe("ProfileScreen", () => {
   });
 
   it("shows initials in avatar", async () => {
-    const { findByText } = renderProfile();
+    const { findByText } = await renderProfile();
     await findByText("JK");
   });
 
   it("displays role badge", async () => {
-    const { findAllByText } = renderProfile();
+    const { findAllByText } = await renderProfile();
     const badges = await findAllByText("ADMIN");
     expect(badges.length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows todo stats after load", async () => {
-    const { findByText } = renderProfile();
+    const { findByText } = await renderProfile();
     await findByText("1/3"); // done/total
   });
 
   it("shows shopping list count", async () => {
-    const { findByText } = renderProfile();
+    const { findByText } = await renderProfile();
     await findByText("2");
   });
 
   it("shows upcoming event title", async () => {
-    const { findByText } = renderProfile();
+    const { findByText } = await renderProfile();
     await findByText("Sprint Review");
   });
 
   it("calls logout when Sign out is pressed", async () => {
-    const { findByText } = renderProfile();
+    const { findByText } = await renderProfile();
     const btn = await findByText("Sign out");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     // no unsent checklist changes: signs out at once (after the async check of the offline queue)
     await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
   });

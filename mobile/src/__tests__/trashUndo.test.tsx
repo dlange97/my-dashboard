@@ -72,11 +72,11 @@ describe("Undo after delete (K6)", () => {
 
   it("moves the task to the trash and restores it with Undo", async () => {
     (api.restoreItem as jest.Mock).mockResolvedValue(todo);
-    renderWithSnackbar(<TodosScreen />);
+    await renderWithSnackbar(<TodosScreen />);
     await screen.findByText("Buy milk", {}, { timeout: 5000 });
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     });
 
     expect(api.deleteTodo).toHaveBeenCalledWith("7");
@@ -84,7 +84,7 @@ describe("Undo after delete (K6)", () => {
     expect(screen.getByText("Deleted “Buy milk”.")).toBeTruthy();
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
     });
 
     expect(api.restoreItem).toHaveBeenCalledWith("todos", "7");
@@ -95,14 +95,14 @@ describe("Undo after delete (K6)", () => {
     (api.restoreItem as jest.Mock).mockRejectedValue(
       new ApiError({ status: 404, message: "HTTP 404: Not Found" }),
     );
-    renderWithSnackbar(<TodosScreen />);
+    await renderWithSnackbar(<TodosScreen />);
     await screen.findByText("Buy milk", {}, { timeout: 5000 });
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     });
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
     });
 
     expect(await screen.findByText("Couldn't restore the task.", {}, { timeout: 5000 })).toBeTruthy();
@@ -114,11 +114,11 @@ describe("Undo after delete (K6)", () => {
     (api.deleteTodo as jest.Mock).mockRejectedValue(
       new ApiError({ status: 404, message: "Todo not found." }),
     );
-    renderWithSnackbar(<TodosScreen />);
+    await renderWithSnackbar(<TodosScreen />);
     await screen.findByText("Buy milk", {}, { timeout: 5000 });
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     });
 
     expect(alert).toHaveBeenCalledWith("Error", "Todo not found.");
@@ -149,13 +149,13 @@ describe("NotesTrashScreen (K6)", () => {
   it("lists trashed notes and restores one", async () => {
     mockPermissions = ["notes.view", "notes.manage"];
     (api.restoreItem as jest.Mock).mockResolvedValue({ ...trashed, deletedAt: null });
-    renderWithSnackbar(<NotesTrashScreen />);
+    await renderWithSnackbar(<NotesTrashScreen />);
 
     await screen.findByText("Old idea", {}, { timeout: 5000 });
     expect(api.getTrash).toHaveBeenCalledWith("notes");
 
     await act(async () => {
-      fireEvent.press(screen.getByRole("button", { name: "Restore" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Restore" }));
     });
 
     expect(api.restoreItem).toHaveBeenCalledWith("notes", 4);
@@ -165,7 +165,7 @@ describe("NotesTrashScreen (K6)", () => {
 
   it("is read-only without notes.manage", async () => {
     mockPermissions = ["notes.view"];
-    renderWithSnackbar(<NotesTrashScreen />);
+    await renderWithSnackbar(<NotesTrashScreen />);
     await screen.findByText("Old idea", {}, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
   });
@@ -176,7 +176,7 @@ describe("NotesTrashScreen (K6)", () => {
       items: [],
       pagination: { page: 1, perPage: 50, total: 0, totalPages: 0 },
     });
-    renderWithSnackbar(<NotesTrashScreen />);
+    await renderWithSnackbar(<NotesTrashScreen />);
     expect(await screen.findByText("The trash is empty.", {}, { timeout: 5000 })).toBeTruthy();
   });
 });

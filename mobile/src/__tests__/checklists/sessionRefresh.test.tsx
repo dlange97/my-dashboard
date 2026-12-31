@@ -46,7 +46,7 @@ function refreshAnswers(status: number) {
 }
 
 async function renderApp() {
-  const utils = render(
+  const utils = await render(
     <AuthProvider>
       <Probe />
     </AuthProvider>,

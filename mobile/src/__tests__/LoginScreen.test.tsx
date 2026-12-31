@@ -58,10 +58,10 @@ describe("LoginScreen – login flow", () => {
       <LoginScreen />,
     );
 
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(getByPlaceholderText("••••••••"), "secret123");
+    await fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
+    await fireEvent.changeText(getByPlaceholderText("••••••••"), "secret123");
     await act(async () => {
-      fireEvent.press(getByText("Sign In"));
+      await fireEvent.press(getByText("Sign In"));
     });
 
     expect(mockLogin).toHaveBeenCalledWith("a@b.com", "secret123");
@@ -73,10 +73,10 @@ describe("LoginScreen – login flow", () => {
       <LoginScreen />,
     );
 
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(getByPlaceholderText("••••••••"), "wrong");
+    await fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
+    await fireEvent.changeText(getByPlaceholderText("••••••••"), "wrong");
     await act(async () => {
-      fireEvent.press(getByText("Sign In"));
+      await fireEvent.press(getByText("Sign In"));
     });
 
     await findByText("Bad credentials");
@@ -90,10 +90,10 @@ describe("LoginScreen – login flow", () => {
       <LoginScreen />,
     );
 
-    fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(getByPlaceholderText("••••••••"), "pass");
+    await fireEvent.changeText(getByPlaceholderText("you@example.com"), "a@b.com");
+    await fireEvent.changeText(getByPlaceholderText("••••••••"), "pass");
     await act(async () => {
-      fireEvent.press(getByText("Sign In"));
+      await fireEvent.press(getByText("Sign In"));
     });
 
     await findByText(/Cannot reach server/);
@@ -104,10 +104,10 @@ describe("LoginScreen – uniform failures (W6, SEC-04)", () => {
   async function submit(error: unknown) {
     mockLogin.mockRejectedValue(error);
     const utils = await renderWithProviders(<LoginScreen />);
-    fireEvent.changeText(utils.getByPlaceholderText("you@example.com"), "a@b.com");
-    fireEvent.changeText(utils.getByPlaceholderText("••••••••"), "wrong");
+    await fireEvent.changeText(utils.getByPlaceholderText("you@example.com"), "a@b.com");
+    await fireEvent.changeText(utils.getByPlaceholderText("••••••••"), "wrong");
     await act(async () => {
-      fireEvent.press(utils.getByText("Sign In"));
+      await fireEvent.press(utils.getByText("Sign In"));
     });
     return utils;
   }

@@ -13,4 +13,4 @@ export const Easing = {
 };
 
 // Re-export Animated from react-native so components using Reanimated Animated still work
-export { default as default } from "react-native/Libraries/Animated/Animated";
+export { Animated as default } from "react-native";

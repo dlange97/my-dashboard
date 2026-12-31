@@ -36,13 +36,13 @@ describe("useCategorySuggestion", () => {
 
   it("waits 400 ms after the last keystroke and then asks once", async () => {
     suggest.mockResolvedValue(ok("dairy"));
-    const { result, rerender } = renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
+    const { result, rerender } = await renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
       initialProps: { name: "ml" },
     });
     await tick(300);
-    rerender({ name: "mle" });
+    await rerender({ name: "mle" });
     await tick(300);
-    rerender({ name: "mleko" });
+    await rerender({ name: "mleko" });
     await tick(SUGGEST_DEBOUNCE_MS - 1);
     expect(suggest).not.toHaveBeenCalled();
     await tick(1);
@@ -52,13 +52,13 @@ describe("useCategorySuggestion", () => {
   });
 
   it("does not call below 2 characters (trimmed)", async () => {
-    renderHook(() => useCategorySuggestion("  m ", true));
+    await renderHook(() => useCategorySuggestion("  m ", true));
     await tick(2000);
     expect(suggest).not.toHaveBeenCalled();
   });
 
   it("makes no request without permission (disabled)", async () => {
-    renderHook(() => useCategorySuggestion("mleko", false));
+    await renderHook(() => useCategorySuggestion("mleko", false));
     await tick(2000);
     expect(suggest).not.toHaveBeenCalled();
   });
@@ -76,12 +76,12 @@ describe("useCategorySuggestion", () => {
       signals.push(signal);
       return Promise.resolve(ok("meat"));
     });
-    const { result, rerender } = renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
+    const { result, rerender } = await renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
       initialProps: { name: "mleko" },
     });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(signals[0].aborted).toBe(false);
-    rerender({ name: "kurczak" });
+    await rerender({ name: "kurczak" });
     expect(signals[0].aborted).toBe(true);
     await tick(SUGGEST_DEBOUNCE_MS);
     await act(async () => {
@@ -92,14 +92,14 @@ describe("useCategorySuggestion", () => {
 
   it("caches the answer per normalised name", async () => {
     suggest.mockResolvedValue(ok("dairy"));
-    const { result, rerender } = renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
+    const { result, rerender } = await renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
       initialProps: { name: "Mleko" },
     });
     await tick(SUGGEST_DEBOUNCE_MS);
-    rerender({ name: "kefir" });
+    await rerender({ name: "kefir" });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(suggest).toHaveBeenCalledTimes(2);
-    rerender({ name: "  MLEKO  " });
+    await rerender({ name: "  MLEKO  " });
     await tick(0);
     expect(result.current.suggestion).toBe("dairy");
     expect(suggest).toHaveBeenCalledTimes(2);
@@ -108,13 +108,13 @@ describe("useCategorySuggestion", () => {
 
   it("treats source none and unknown keys as no suggestion", async () => {
     suggest.mockResolvedValueOnce(ok(null, "none"));
-    const { result, rerender } = renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
+    const { result, rerender } = await renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
       initialProps: { name: "xyz" },
     });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(result.current.suggestion).toBeNull();
     suggest.mockResolvedValueOnce(ok("<img src=x onerror=alert(1)>"));
-    rerender({ name: "abc" });
+    await rerender({ name: "abc" });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(result.current.suggestion).toBeNull();
     expect(result.current.problem).toBeNull();
@@ -122,18 +122,18 @@ describe("useCategorySuggestion", () => {
 
   it("pauses requests after 429 for Retry-After and reports it", async () => {
     suggest.mockRejectedValueOnce(new ApiError({ status: 429, message: "slow down", retryAfter: 20 }));
-    const { result, rerender } = renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
+    const { result, rerender } = await renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
       initialProps: { name: "mleko" },
     });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(result.current.problem).toBe("rate_limited");
     suggest.mockResolvedValue(ok("meat"));
-    rerender({ name: "kurczak" });
+    await rerender({ name: "kurczak" });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(suggest).toHaveBeenCalledTimes(1);
     expect(result.current.problem).toBe("rate_limited");
     await tick(20000);
-    rerender({ name: "szynka" });
+    await rerender({ name: "szynka" });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(suggest).toHaveBeenCalledTimes(2);
     expect(result.current.suggestion).toBe("meat");
@@ -141,12 +141,12 @@ describe("useCategorySuggestion", () => {
 
   it("stops asking after 403 and does not throw", async () => {
     suggest.mockRejectedValueOnce(new ApiError({ status: 403, message: "no" }));
-    const { result, rerender } = renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
+    const { result, rerender } = await renderHook(({ name }: { name: string }) => useCategorySuggestion(name, true), {
       initialProps: { name: "mleko" },
     });
     await tick(SUGGEST_DEBOUNCE_MS);
     expect(result.current.problem).toBe("unavailable");
-    rerender({ name: "kurczak" });
+    await rerender({ name: "kurczak" });
     await tick(2000);
     expect(suggest).toHaveBeenCalledTimes(1);
   });
@@ -154,7 +154,7 @@ describe("useCategorySuggestion", () => {
   it("does not log the typed name", async () => {
     const spies = (["log", "info", "error", "debug"] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => {}));
     suggest.mockRejectedValue(new ApiError({ status: 500, message: "boom" }));
-    renderHook(() => useCategorySuggestion("SENTINEL-name", true));
+    await renderHook(() => useCategorySuggestion("SENTINEL-name", true));
     await tick(SUGGEST_DEBOUNCE_MS);
     for (const spy of spies) {
       expect(JSON.stringify(spy.mock.calls)).not.toContain("SENTINEL");
@@ -167,20 +167,20 @@ describe("useCategorySuggestion", () => {
 
     it("stays in force after unmount and remount (form closed and reopened)", async () => {
       suggest.mockRejectedValueOnce(limited(20));
-      const first = renderHook(() => useCategorySuggestion("mleko", true));
+      const first = await renderHook(() => useCategorySuggestion("mleko", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       expect(first.result.current.problem).toBe("rate_limited");
-      first.unmount();
+      await first.unmount();
 
       suggest.mockResolvedValue(ok("meat"));
-      const second = renderHook(() => useCategorySuggestion("kurczak", true));
+      const second = await renderHook(() => useCategorySuggestion("kurczak", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       expect(suggest).toHaveBeenCalledTimes(1);
       expect(second.result.current.problem).toBe("rate_limited");
-      second.unmount();
+      await second.unmount();
 
       await tick(20_000);
-      const third = renderHook(() => useCategorySuggestion("szynka", true));
+      const third = await renderHook(() => useCategorySuggestion("szynka", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       expect(suggest).toHaveBeenCalledTimes(2);
       expect(third.result.current.suggestion).toBe("meat");
@@ -189,7 +189,7 @@ describe("useCategorySuggestion", () => {
     it("caps a huge Retry-After at 120 s", async () => {
       suggest.mockRejectedValueOnce(limited(86_400));
       const before = Date.now();
-      renderHook(() => useCategorySuggestion("mleko", true));
+      await renderHook(() => useCategorySuggestion("mleko", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       expect(getSuggestPausedUntil()).toBeLessThanOrEqual(Date.now() + MAX_RATE_LIMIT_PAUSE_S * 1000);
       expect(getSuggestPausedUntil()).toBeGreaterThan(before + 100_000);
@@ -197,7 +197,7 @@ describe("useCategorySuggestion", () => {
 
     it("uses 30 s without a usable Retry-After", async () => {
       suggest.mockRejectedValueOnce(limited(undefined));
-      renderHook(() => useCategorySuggestion("mleko", true));
+      await renderHook(() => useCategorySuggestion("mleko", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       const left = getSuggestPausedUntil() - Date.now();
       expect(left).toBeGreaterThan(29_000);
@@ -206,7 +206,7 @@ describe("useCategorySuggestion", () => {
 
     it("is cleared on logout and when the instance changes", async () => {
       suggest.mockRejectedValue(limited(60));
-      renderHook(() => useCategorySuggestion("mleko", true));
+      await renderHook(() => useCategorySuggestion("mleko", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       expect(getSuggestPausedUntil()).toBeGreaterThan(Date.now());
       await act(async () => {
@@ -215,7 +215,7 @@ describe("useCategorySuggestion", () => {
       expect(getSuggestPausedUntil()).toBe(0);
 
       suggest.mockRejectedValue(limited(60));
-      renderHook(() => useCategorySuggestion("ser", true));
+      await renderHook(() => useCategorySuggestion("ser", true));
       await tick(SUGGEST_DEBOUNCE_MS);
       expect(getSuggestPausedUntil()).toBeGreaterThan(Date.now());
       await act(async () => {

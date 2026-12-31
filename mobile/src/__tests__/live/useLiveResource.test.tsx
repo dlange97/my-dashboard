@@ -44,10 +44,13 @@ beforeEach(() => {
 });
 
 it("shows the loading UI only on the first load; a background refresh updates in place", async () => {
-  const fetch = jest.fn().mockResolvedValueOnce([{ id: 1, text: "one" }, { id: 2, text: "two" }]);
-  render(<Screen fetch={fetch} />);
+  let first: (v: Item[]) => void = () => {};
+  const fetch = jest.fn().mockImplementationOnce(() => new Promise<Item[]>((r) => (first = r)));
+  await render(<Screen fetch={fetch} />);
   expect(screen.getByText("Loading…")).toBeTruthy();
-  await flush();
+  await act(async () => {
+    first([{ id: 1, text: "one" }, { id: 2, text: "two" }]);
+  });
   expect(screen.getByText("one")).toBeTruthy();
 
   let resolve: (v: Item[]) => void = () => {};
@@ -69,9 +72,9 @@ it("shows the loading UI only on the first load; a background refresh updates in
 
 it("does not reset what the user is typing", async () => {
   const fetch = jest.fn().mockResolvedValue([{ id: 1, text: "one" }]);
-  render(<Screen fetch={fetch} />);
+  await render(<Screen fetch={fetch} />);
   await flush();
-  fireEvent.changeText(screen.getByTestId("draft"), "half-typed");
+  await fireEvent.changeText(screen.getByTestId("draft"), "half-typed");
   fetch.mockResolvedValue([{ id: 1, text: "one" }, { id: 2, text: "new" }]);
   await act(async () => {
     invalidateLive(["things"]);
@@ -83,7 +86,7 @@ it("does not reset what the user is typing", async () => {
 
 it("keeps the data when a background refresh fails; the error shows only without data", async () => {
   const fetch = jest.fn().mockResolvedValueOnce([{ id: 1, text: "one" }]).mockRejectedValueOnce(new Error("offline"));
-  render(<Screen fetch={fetch} />);
+  await render(<Screen fetch={fetch} />);
   await flush();
   await act(async () => {
     invalidateLive(["things"]);
@@ -93,7 +96,7 @@ it("keeps the data when a background refresh fails; the error shows only without
   expect(screen.queryByText("Error")).toBeNull();
 
   const failing = jest.fn().mockRejectedValue(new Error("down"));
-  render(<Screen fetch={failing} />);
+  await render(<Screen fetch={failing} />);
   await flush();
   expect(screen.getByText("Error")).toBeTruthy();
 });
@@ -101,11 +104,11 @@ it("keeps the data when a background refresh fails; the error shows only without
 it("pull-to-refresh is the only visible refresh; refreshes during a fetch collapse into one more", async () => {
   let resolve: (v: Item[]) => void = () => {};
   const fetch = jest.fn().mockResolvedValueOnce([{ id: 1, text: "one" }]);
-  render(<Screen fetch={fetch} />);
+  await render(<Screen fetch={fetch} />);
   await flush();
   fetch.mockImplementation(() => new Promise<Item[]>((r) => (resolve = r)));
   await act(async () => {
-    fireEvent.press(screen.getByTestId("pull"));
+    await fireEvent.press(screen.getByTestId("pull"));
   });
   expect(screen.getByText("pulling")).toBeTruthy();
   await act(async () => {

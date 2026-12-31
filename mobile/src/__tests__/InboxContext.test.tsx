@@ -46,7 +46,7 @@ afterEach(() => {
 
 describe('InboxProvider polling (mobile)', () => {
   it('pauses in the background and resumes when active', async () => {
-    render(<InboxProvider>{null}</InboxProvider>);
+    await render(<InboxProvider>{null}</InboxProvider>);
     await advance(0);
     expect(mockGetInbox).toHaveBeenCalledTimes(1);
 
@@ -64,7 +64,7 @@ describe('InboxProvider polling (mobile)', () => {
 
   it('stops polling after a 401', async () => {
     mockGetInbox.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }));
-    render(<InboxProvider>{null}</InboxProvider>);
+    await render(<InboxProvider>{null}</InboxProvider>);
     await advance(0);
     await advance(INBOX_POLL_INTERVAL_MS * 3);
     expect(mockGetInbox).toHaveBeenCalledTimes(1);
@@ -72,7 +72,7 @@ describe('InboxProvider polling (mobile)', () => {
 
   it('does not poll when signed out', async () => {
     mockAuth.isAuthenticated = false;
-    render(<InboxProvider>{null}</InboxProvider>);
+    await render(<InboxProvider>{null}</InboxProvider>);
     await advance(INBOX_POLL_INTERVAL_MS * 2);
     expect(mockGetInbox).not.toHaveBeenCalled();
   });

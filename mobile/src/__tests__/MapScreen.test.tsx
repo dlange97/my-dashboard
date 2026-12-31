@@ -97,7 +97,7 @@ describe("MapScreen", () => {
     mockGetRoutes.mockResolvedValue([
       { id: "r1", name: "Route A", eventId: null, coordinates: [] },
     ]);
-    const { findByTestId } = renderMap();
+    const { findByTestId } = await renderMap();
     await findByTestId("map-view");
   });
 
@@ -106,8 +106,8 @@ describe("MapScreen", () => {
       { id: "r2", name: "Route B", eventId: null, coordinates: null },
       { id: "r3", name: "Route C", eventId: null, coordinates: undefined },
     ]);
-    expect(() => renderMap()).not.toThrow();
-    const { findByTestId } = renderMap();
+    await expect(renderMap()).resolves.toBeTruthy();
+    const { findByTestId } = await renderMap();
     await findByTestId("map-view");
   });
 
@@ -123,7 +123,7 @@ describe("MapScreen", () => {
         ],
       },
     ]);
-    const { findByTestId } = renderMap();
+    const { findByTestId } = await renderMap();
     await findByTestId("map-view");
     await pageReady();
     expect(lastLayers().lines).toEqual([
@@ -154,7 +154,7 @@ describe("MapScreen", () => {
         },
       },
     ]);
-    const { findByTestId } = renderMap();
+    const { findByTestId } = await renderMap();
     await findByTestId("map-view");
     await pageReady();
     // GeoJSON is [lon, lat]; the page gets [lat, lon].
@@ -162,46 +162,46 @@ describe("MapScreen", () => {
   });
 
   it("shows FAB add-point button when user has permission", async () => {
-    const { findByTestId } = renderMap();
+    const { findByTestId } = await renderMap();
     const btn = await findByTestId("fab-add-point");
     expect(btn).toBeTruthy();
   });
 
   it("shows FAB add-event button when user has permission", async () => {
-    const { findByTestId } = renderMap();
+    const { findByTestId } = await renderMap();
     const btn = await findByTestId("fab-add-event");
     expect(btn).toBeTruthy();
   });
 
   it("pressing add-point FAB shows hint banner", async () => {
-    const { findByTestId, findByText } = renderMap();
+    const { findByTestId, findByText } = await renderMap();
     const btn = await findByTestId("fab-add-point");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     await findByText(/Tap map to place a point/i);
   });
 
   it("pressing add-event FAB shows hint banner", async () => {
-    const { findByTestId, findByText } = renderMap();
+    const { findByTestId, findByText } = await renderMap();
     const btn = await findByTestId("fab-add-event");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     await findByText(/Tap map to add an event/i);
   });
 
   it("pressing cancel in hint banner hides it", async () => {
-    const { findByTestId, findByText, queryByText } = renderMap();
+    const { findByTestId, findByText, queryByText } = await renderMap();
     const btn = await findByTestId("fab-add-point");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     const cancelBtn = await findByText("Cancel");
-    fireEvent.press(cancelBtn);
+    await fireEvent.press(cancelBtn);
     await waitFor(() => {
       expect(queryByText(/Tap map to place a point/i)).toBeNull();
     });
   });
 
   it("tapping map in add-point mode opens point form", async () => {
-    const { findByTestId, findByText, getByTestId } = renderMap();
+    const { findByTestId, findByText, getByTestId } = await renderMap();
     const btn = await findByTestId("fab-add-point");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     await findByText(/Tap map to place a point/i);
     await pageReady();
     await tapMap(52.22, 21.01);
@@ -219,17 +219,17 @@ describe("MapScreen", () => {
     mockCreatePoint.mockResolvedValue(newPoint);
 
     const { findByTestId, findByText, findByPlaceholderText, getByTestId } =
-      renderMap();
+      await renderMap();
     const btn = await findByTestId("fab-add-point");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     await findByText(/Tap map to place a point/i);
     await pageReady();
     await tapMap(52.22, 21.01);
     const nameInput = await findByPlaceholderText("Point name *");
-    fireEvent.changeText(nameInput, "Test Point");
+    await fireEvent.changeText(nameInput, "Test Point");
     const saveBtn = await findByText("Save");
     await act(async () => {
-      fireEvent.press(saveBtn);
+      await fireEvent.press(saveBtn);
     });
     await waitFor(() =>
       expect(mockCreatePoint).toHaveBeenCalledWith(
@@ -239,9 +239,9 @@ describe("MapScreen", () => {
   });
 
   it("tapping map in add-event mode opens event form", async () => {
-    const { findByTestId, findByText, getByTestId } = renderMap();
+    const { findByTestId, findByText, getByTestId } = await renderMap();
     const btn = await findByTestId("fab-add-event");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     await findByText(/Tap map to add an event/i);
     await pageReady();
     await tapMap(52.22, 21.01);
@@ -259,17 +259,17 @@ describe("MapScreen", () => {
     (api.getEvents as jest.Mock).mockResolvedValue([]);
 
     const { findByTestId, findByText, findByPlaceholderText, getByTestId } =
-      renderMap();
+      await renderMap();
     const btn = await findByTestId("fab-add-event");
-    fireEvent.press(btn);
+    await fireEvent.press(btn);
     await findByText(/Tap map to add an event/i);
     await pageReady();
     await tapMap(52.22, 21.01);
     const titleInput = await findByPlaceholderText("Title *");
-    fireEvent.changeText(titleInput, "Map Event");
+    await fireEvent.changeText(titleInput, "Map Event");
     const createBtn = await findByText("Create");
     await act(async () => {
-      fireEvent.press(createBtn);
+      await fireEvent.press(createBtn);
     });
     await waitFor(() =>
       expect(mockCreateEvent).toHaveBeenCalledWith(
@@ -288,7 +288,7 @@ describe("MapScreen", () => {
         lon: 21.0,
       },
     ]);
-    const { findByText } = renderMap();
+    const { findByText } = await renderMap();
     // marker for the point is rendered – we verify the point loaded via preview sheet accessible on marker press
     // The Marker's onPress fires with the component accessible from the tree
     await waitFor(() => {
@@ -300,15 +300,15 @@ describe("MapScreen", () => {
   it("names the event after the tapped point via the proxy (reverse), else coordinates", async () => {
     mockReverse.mockResolvedValue({ item: { lat: 52.22, lon: 21.01, displayName: "Plac Zbawiciela", type: "square" } });
     mockCreateEvent.mockResolvedValue({ id: "e2", title: "T", description: "", startAt: "2025-06-01T10:00:00.000Z" });
-    const { findByTestId, findByText, findByPlaceholderText } = renderMap();
-    fireEvent.press(await findByTestId("fab-add-event"));
+    const { findByTestId, findByText, findByPlaceholderText } = await renderMap();
+    await fireEvent.press(await findByTestId("fab-add-event"));
     await pageReady();
     await tapMap(52.22, 21.01);
     await findByText("📍 Plac Zbawiciela");
     expect(mockReverse).toHaveBeenCalledWith({ lat: 52.22, lon: 21.01 }, expect.any(AbortSignal));
-    fireEvent.changeText(await findByPlaceholderText("Title *"), "T");
+    await fireEvent.changeText(await findByPlaceholderText("Title *"), "T");
     await act(async () => {
-      fireEvent.press(await findByText("Create"));
+      await fireEvent.press(await findByText("Create"));
     });
     expect(mockCreateEvent).toHaveBeenCalledWith(
       expect.objectContaining({ location: { lat: 52.22, lon: 21.01, display_name: "Plac Zbawiciela" } }),
@@ -317,8 +317,8 @@ describe("MapScreen", () => {
 
   it("falls back to coordinates when reverse geocoding is disabled", async () => {
     mockReverse.mockRejectedValue(Object.assign(new Error("off"), { status: 503, code: "geocoding_disabled" }));
-    const { findByTestId, findByText } = renderMap();
-    fireEvent.press(await findByTestId("fab-add-event"));
+    const { findByTestId, findByText } = await renderMap();
+    await fireEvent.press(await findByTestId("fab-add-event"));
     await pageReady();
     await tapMap(52.22, 21.01);
     await findByText("📍 52.22000, 21.01000");
@@ -328,7 +328,7 @@ describe("MapScreen", () => {
     (api.getEvents as jest.Mock).mockResolvedValue([
       { id: 3, title: "<img src=x onerror=alert(1)>", description: "", startAt: "2025-06-01T10:00:00.000Z", location: { lat: 52.2, lon: 21, display_name: "X" } },
     ]);
-    const { findByTestId, queryByText, findByText } = renderMap();
+    const { findByTestId, queryByText, findByText } = await renderMap();
     await findByTestId("map-view");
     await pageReady();
     await tapMap(52.2, 21);
@@ -369,7 +369,7 @@ describe("MapScreen permissions (G23-02)", () => {
 
   it("hides add, edit and delete actions with events.view only", async () => {
     mockPermissions = ["events.view", "map.view"];
-    const { findByTestId, queryByTestId, findByText, queryByText } = renderMap();
+    const { findByTestId, queryByTestId, findByText, queryByText } = await renderMap();
     await findByTestId("map-view");
     await pageReady();
     expect(queryByTestId("fab-add-point")).toBeNull();
@@ -385,7 +385,7 @@ describe("MapScreen permissions (G23-02)", () => {
 
   it("shows add, edit and delete actions with events.manage", async () => {
     mockPermissions = ["events.view", "events.manage", "map.view"];
-    const { findByTestId, findByText } = renderMap();
+    const { findByTestId, findByText } = await renderMap();
     await findByTestId("map-view");
     await findByTestId("fab-add-point");
     await findByTestId("fab-add-event");

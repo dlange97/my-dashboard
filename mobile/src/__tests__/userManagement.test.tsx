@@ -46,12 +46,12 @@ describe("UserManagementScreen (F3b)", () => {
   it("offers resend only for invited users and confirms the result", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     mocks.resendInvite.mockResolvedValue({ message: "ok" });
-    render(<UserManagementScreen />);
+    await render(<UserManagementScreen />);
     await screen.findByText("new@x.test");
     expect(screen.getAllByText("Resend invitation")).toHaveLength(1);
 
     await act(async () => {
-      fireEvent.press(screen.getByText("Resend invitation"));
+      await fireEvent.press(screen.getByText("Resend invitation"));
     });
     expect(mocks.resendInvite).toHaveBeenCalledWith("u2");
     expect(alert).toHaveBeenCalledWith("Invitation sent", expect.stringContaining("new@x.test"));
@@ -59,33 +59,33 @@ describe("UserManagementScreen (F3b)", () => {
 
   it("explains 409 and 429 on resend", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    render(<UserManagementScreen />);
+    await render(<UserManagementScreen />);
     await screen.findByText("new@x.test");
 
     mocks.resendInvite.mockRejectedValueOnce(new ApiError({ status: 409, message: "conflict" }));
     await act(async () => {
-      fireEvent.press(screen.getByText("Resend invitation"));
+      await fireEvent.press(screen.getByText("Resend invitation"));
     });
     expect(alert).toHaveBeenLastCalledWith("Error", "This user is no longer waiting for an invitation.");
 
     mocks.resendInvite.mockRejectedValueOnce(new ApiError({ status: 429, message: "x", code: "rate_limited", retryAfter: 1800 }));
     await act(async () => {
-      fireEvent.press(screen.getByText("Resend invitation"));
+      await fireEvent.press(screen.getByText("Resend invitation"));
     });
     expect(alert).toHaveBeenLastCalledWith("Error", expect.stringContaining("30 min"));
   });
 
   it("sends the status and role filters to the API", async () => {
-    render(<UserManagementScreen />);
+    await render(<UserManagementScreen />);
     await screen.findByText("new@x.test");
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Status: Invited"));
+      await fireEvent.press(screen.getByLabelText("Status: Invited"));
     });
     await waitFor(() =>
       expect(mocks.getUsers).toHaveBeenLastCalledWith(expect.objectContaining({ status: "invited" })),
     );
     await act(async () => {
-      fireEvent.press(screen.getByLabelText("Role: ROLE_ADMIN"));
+      await fireEvent.press(screen.getByLabelText("Role: ROLE_ADMIN"));
     });
     await waitFor(() =>
       expect(mocks.getUsers).toHaveBeenLastCalledWith(
@@ -105,12 +105,12 @@ describe("UserManagementScreen roles (W6, SEC-01)", () => {
         { slug: "ROLE_FAMILY", permissions: ["users.create"] },
       ],
     });
-    render(<UserManagementScreen />);
+    await render(<UserManagementScreen />);
     await screen.findByText("new@x.test");
     // list filter still knows every role
     await screen.findByLabelText("Role: ROLE_ADMIN");
     await act(async () => {
-      fireEvent.press(screen.getByText("+ Add"));
+      await fireEvent.press(screen.getByText("+ Add"));
     });
     await screen.findByText("Create New User");
     // ROLE_FAMILY: filter chip + create-form chip; ROLE_ADMIN: filter chip only (not grantable)
@@ -121,7 +121,7 @@ describe("UserManagementScreen roles (W6, SEC-01)", () => {
 
 describe("UserManagementScreen live refresh (L0)", () => {
   it("a new search keeps the list on screen (no spinner) and a late older answer does not win", async () => {
-    render(<UserManagementScreen />);
+    await render(<UserManagementScreen />);
     await screen.findByText("new@x.test");
     let resolveOld: (v: unknown) => void = () => {};
     let resolveNew: (v: unknown) => void = () => {};
@@ -130,10 +130,10 @@ describe("UserManagementScreen live refresh (L0)", () => {
       .mockImplementationOnce(() => new Promise((r) => (resolveNew = r)));
     const search = screen.getByPlaceholderText("Search by email or name");
     await act(async () => {
-      fireEvent.changeText(search, "a");
+      await fireEvent.changeText(search, "a");
     });
     await act(async () => {
-      fireEvent.changeText(search, "ac");
+      await fireEvent.changeText(search, "ac");
     });
     // while both searches run, the current rows stay
     expect(screen.getByText("new@x.test")).toBeTruthy();

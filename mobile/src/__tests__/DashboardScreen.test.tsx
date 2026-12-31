@@ -117,53 +117,53 @@ describe("DashboardScreen", () => {
   });
 
   it("renders greeting with user first name", async () => {
-    const { findByText } = renderDashboard();
+    const { findByText } = await renderDashboard();
     await findByText(/Hello.*Admin/);
   });
 
   it("shows Todos summary card", async () => {
-    const { findByText } = renderDashboard();
+    const { findByText } = await renderDashboard();
     await findByText("Todos");
   });
 
   it("shows Shopping summary card", async () => {
-    const { findByText } = renderDashboard();
+    const { findByText } = await renderDashboard();
     await findByText("Shopping");
   });
 
   it("shows Events summary card", async () => {
-    const { findByText } = renderDashboard();
+    const { findByText } = await renderDashboard();
     await findByText("Events");
   });
 
   it("shows Inbox card with unread count", async () => {
-    const { findByText } = renderDashboard();
+    const { findByText } = await renderDashboard();
     await findByText("Inbox");
     await findByText("3");
   });
 
   it("shows notes section on home", async () => {
-    const { findByText } = renderDashboard();
+    const { findByText } = await renderDashboard();
     await findByText(/View all/);
     await findByText("Create note");
   });
 
   it("K7: notes.view without notes.manage shows notes but not the create form", async () => {
     mockPermissions = ["dashboard.view", "notes.view"];
-    const { findByText, queryByText } = renderDashboard();
+    const { findByText, queryByText } = await renderDashboard();
     await findByText(/View all/);
     expect(queryByText("Create note")).toBeNull();
   });
 
   it("K7: dashboard.view alone no longer shows notes", async () => {
     mockPermissions = ["dashboard.view", "todos.view"];
-    const { findByText, queryByText } = renderDashboard();
+    const { findByText, queryByText } = await renderDashboard();
     await findByText("Todos");
     expect(queryByText(/View all/)).toBeNull();
   });
 
   it("shows 1 pending todo (not done)", async () => {
-    const { findAllByText } = renderDashboard();
+    const { findAllByText } = await renderDashboard();
     // 1 pending todo — value appears in the Todos card
     const ones = await findAllByText("1");
     expect(ones.length).toBeGreaterThanOrEqual(1);

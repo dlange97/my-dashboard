@@ -48,7 +48,7 @@ describe("SettingsScreen (W6)", () => {
   it("without platform.manage: roles are read-only, session and translations hidden (even for ROLE_ADMIN)", async () => {
     auth.permissions = ["settings.view", "settings.manage"];
     auth.roles = ["ROLE_ADMIN"];
-    render(<SettingsScreen />);
+    await render(<SettingsScreen />);
     await screen.findByText(/requires the platform permission \(platform\.manage\)/);
     await screen.findByText("ROLE_CUSTOM");
     expect(screen.queryByText("Remove")).toBeNull();
@@ -59,7 +59,7 @@ describe("SettingsScreen (W6)", () => {
   it("with platform.manage: roles are editable and global sections are shown", async () => {
     auth.permissions = ["settings.view", "platform.manage"];
     auth.roles = ["ROLE_USER"];
-    render(<SettingsScreen />);
+    await render(<SettingsScreen />);
     await screen.findByText("ROLE_CUSTOM");
     await waitFor(() => expect(screen.getByText("Remove")).toBeTruthy());
     expect(screen.queryByText(/requires the platform permission/)).toBeNull();

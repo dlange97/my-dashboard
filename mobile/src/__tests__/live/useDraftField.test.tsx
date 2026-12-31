@@ -17,28 +17,28 @@ function Field({ server }: { server: string }) {
   );
 }
 
-it("a clean field shows the new server value in place", () => {
-  const { rerender } = render(<Field server="a" />);
-  rerender(<Field server="b" />);
+it("a clean field shows the new server value in place", async () => {
+  const { rerender } = await render(<Field server="a" />);
+  await rerender(<Field server="b" />);
   expect(screen.getByTestId("field").props.value).toBe("b");
   expect(screen.queryByText("changed elsewhere")).toBeNull();
 });
 
-it("a focused or edited field keeps the draft and shows the notice; after saving it follows again", () => {
-  const { rerender } = render(<Field server="a" />);
-  fireEvent(screen.getByTestId("field"), "focus");
-  rerender(<Field server="b" />);
+it("a focused or edited field keeps the draft and shows the notice; after saving it follows again", async () => {
+  const { rerender } = await render(<Field server="a" />);
+  await fireEvent(screen.getByTestId("field"), "focus");
+  await rerender(<Field server="b" />);
   expect(screen.getByTestId("field").props.value).toBe("a");
   expect(screen.getByText("changed elsewhere")).toBeTruthy();
 
-  fireEvent.changeText(screen.getByTestId("field"), "mine");
-  fireEvent(screen.getByTestId("field"), "blur");
-  rerender(<Field server="c" />);
+  await fireEvent.changeText(screen.getByTestId("field"), "mine");
+  await fireEvent(screen.getByTestId("field"), "blur");
+  await rerender(<Field server="c" />);
   expect(screen.getByTestId("field").props.value).toBe("mine"); // edited, not saved: kept
 
-  fireEvent.press(screen.getByTestId("settle"));
-  rerender(<Field server="mine" />);
+  await fireEvent.press(screen.getByTestId("settle"));
+  await rerender(<Field server="mine" />);
   expect(screen.queryByText("changed elsewhere")).toBeNull();
-  rerender(<Field server="d" />);
+  await rerender(<Field server="d" />);
   expect(screen.getByTestId("field").props.value).toBe("d");
 });

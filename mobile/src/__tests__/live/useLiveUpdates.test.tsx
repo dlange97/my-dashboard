@@ -108,7 +108,7 @@ afterEach(() => {
 });
 
 it("refetches once per event, ignoring replays", async () => {
-  render(<Host />);
+  await render(<Host />);
   await tick();
   expect(isLiveConnected()).toBe(true);
   const once = event({});
@@ -121,7 +121,7 @@ it("refetches once per event, ignoring replays", async () => {
 });
 
 it("closes at once when leaving the foreground, reconnects with the same token and catches up once", async () => {
-  render(<Host />);
+  await render(<Host />);
   await tick();
   await act(async () => appState("background"));
   expect(hubs[0].signal.aborted).toBe(true);
@@ -139,13 +139,13 @@ it("closes at once when leaving the foreground, reconnects with the same token a
 
 it("does not connect when started in the background", async () => {
   Object.defineProperty(AppState, "currentState", { configurable: true, value: "background" });
-  render(<Host />);
+  await render(<Host />);
   await tick(1000);
   expect(expoFetch).not.toHaveBeenCalled();
 });
 
 it("a burst of permission changes: one refresh, one profile read, one new token", async () => {
-  render(<Host />);
+  await render(<Host />);
   await tick();
   await act(async () => {
     for (let i = 0; i < 5; i += 1) hubs[0].push(event({ event: "PermissionsChanged", resourceType: "permissions", resourceId: null, version: null, instanceId: null }));
@@ -167,17 +167,17 @@ it("a burst of permission changes: one refresh, one profile read, one new token"
 });
 
 it("E12 only asks the API", async () => {
-  render(<Host />);
+  await render(<Host />);
   await tick();
   await act(async () => hubs[0].push(event({ event: "UserDeactivated", resourceType: "account", resourceId: null, version: null, instanceId: null })));
   expect(api.me).toHaveBeenCalledTimes(1);
 });
 
 it("sign-out closes the stream; without a stream the safety poll runs every 5 minutes", async () => {
-  const view = render(<Host />);
+  const view = await render(<Host />);
   await tick();
   mockAuth = { ...mockAuth, user: null, isAuthenticated: false };
-  view.rerender(<Host />);
+  await view.rerender(<Host />);
   await tick();
   expect(hubs[0].signal.aborted).toBe(true);
   await tick(10 * 60_000);
@@ -185,7 +185,7 @@ it("sign-out closes the stream; without a stream the safety poll runs every 5 mi
 
   (expoFetch as jest.Mock).mockRejectedValue(new Error("down"));
   mockAuth = { ...mockAuth, user: { id: "u1", instanceId: "inst-1" }, isAuthenticated: true };
-  view.rerender(<Host />);
+  await view.rerender(<Host />);
   await tick(5 * 60_000 + 1_000);
   expect(todos).toHaveBeenCalledTimes(1);
 });

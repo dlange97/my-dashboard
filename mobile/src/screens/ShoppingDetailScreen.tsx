@@ -421,7 +421,7 @@ export default function ShoppingDetailScreen() {
             {editing && (
               <CategoryPicker
                 value={categoryKeyOf(editing.category)}
-                onSelect={(key) => changeCategory(editing, key)}
+                onSelect={(key) => void changeCategory(editing, key)}
                 t={t}
                 locale={locale}
                 groupLabel={tr('shopping.category.label', 'Category', 'Kategoria')}

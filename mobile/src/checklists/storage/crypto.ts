@@ -1,7 +1,7 @@
 // Record encryption of the offline checklist store (threat model SR-C39, fallback for Expo Go).
 //
 // SQLCipher does not run in Expo Go (expo-sqlite docs: "SQLCipher is not supported on Expo Go"; without it
-// `PRAGMA key` silently does nothing) and expo-crypto of SDK 54 has no AES. So every stored value is sealed
+// `PRAGMA key` silently does nothing) and expo-crypto got AES only in SDK 55. So every stored value is sealed
 // here: AES-256-GCM (@noble/ciphers, pure JS, audited, no dependencies), a fresh random 96-bit IV per write
 // (expo-crypto getRandomValues = the OS CSPRNG) and AAD = "store|id|userId|instanceId", so a value moved to
 // another row, table or scope fails to open. The 256-bit key is random, one per (user, instance), and lives in
@@ -10,8 +10,8 @@
 // What it gives: crypto-shredding (delete the key = the file and any leftover pages are unreadable), no plain
 // text in the database file, its journal or a copied file. What it does NOT give: protection against code
 // running inside the app (it can call open()) or against a rooted device that reads the Keystore.
-import { gcm } from "@noble/ciphers/aes";
-import { bytesToUtf8, utf8ToBytes } from "@noble/ciphers/utils";
+import { gcm } from "@noble/ciphers/aes.js";
+import { bytesToUtf8, utf8ToBytes } from "@noble/ciphers/utils.js";
 import type { RandomPort, Scope } from "@mydashboard/sync-core";
 
 export const KEY_BYTES = 32;

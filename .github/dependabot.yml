@@ -124,11 +124,41 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Expo SDK upgrades (expo, react-native) are coordinated manually.
+      # Expo SDK upgrades (expo, react-native) are coordinated manually. Expo Go carries the native side of these
+      # packages, so their versions come from the SDK (npx expo install --check). Patch releases still arrive.
       - dependency-name: "expo*"
         update-types: [version-update:semver-major]
+      - dependency-name: "jest-expo"
+        update-types: [version-update:semver-major]
+      - dependency-name: "react"
+        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: "react-native"
         update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "@react-native/jest-preset"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react-native-gesture-handler"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react-native-reanimated"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react-native-safe-area-context"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react-native-screens"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react-native-webview"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react-native-worklets"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "@react-native-async-storage/async-storage"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "@react-native-community/netinfo"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # TypeScript as recommended by the SDK; eslint-plugin-react does not support ESLint 10 yet.
+      - dependency-name: "typescript"
+        update-types: [version-update:semver-major]
+      - dependency-name: "eslint"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
 
   # Base images in Dockerfiles.
   - package-ecosystem: docker

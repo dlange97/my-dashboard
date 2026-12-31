@@ -220,7 +220,7 @@ export default function ChecklistRunScreen() {
         windowSize={7}
         contentContainerStyle={listStyles.content}
         ListHeaderComponent={header}
-        ListFooterComponent={footerList}
+        ListFooterComponent={footerList ?? undefined}
         renderSectionHeader={({ section }) =>
           section.title ? (
             <Text style={styles.section} accessibilityRole="header">

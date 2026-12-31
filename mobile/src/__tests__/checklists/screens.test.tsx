@@ -89,7 +89,7 @@ function Providers({ children }: { children: React.ReactNode }) {
 }
 
 async function renderIn(ui: React.ReactElement) {
-  const utils = render(<Providers>{ui}</Providers>);
+  const utils = await render(<Providers>{ui}</Providers>);
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
@@ -165,13 +165,13 @@ describe("run screen", () => {
     );
     const row = await screen.findByTestId(`run-item-${uuid(20)}`);
     expect(row.props.accessibilityState).toEqual(expect.objectContaining({ checked: false }));
-    fireEvent.press(row);
+    await fireEvent.press(row);
     await waitFor(() => expect(screen.getByTestId(`run-item-${uuid(20)}`).props.accessibilityState).toEqual(expect.objectContaining({ checked: true })));
     expect(queueProbe?.ops.map((o) => o.type)).toEqual(["run_item.set_state"]);
 
     const skip = screen.getByTestId(`run-skip-${uuid(21)}`);
     expect(skip.props.accessibilityLabel).toBe(`Skip: ${XSS}`);
-    fireEvent.press(skip);
+    await fireEvent.press(skip);
     await waitFor(() => expect(screen.getByTestId(`run-skip-${uuid(21)}`).props.accessibilityState).toEqual({ selected: true }));
     // view only: no ad hoc input
     expect(screen.queryByLabelText("Add an ad hoc item")).toBeNull();
@@ -185,14 +185,14 @@ describe("run screen", () => {
         <ChecklistRunScreen />
       </>,
     );
-    fireEvent.press(await screen.findByTestId("run-finish"));
+    await fireEvent.press(await screen.findByTestId("run-finish"));
     expect(await screen.findByText("2 required items are not done")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("missing-finish"));
+    await fireEvent.press(screen.getByTestId("missing-finish"));
     expect(await screen.findByText("Run finished.")).toBeTruthy();
     await waitFor(() => expect(queueProbe?.ops.map((o) => o.type)).toEqual(["run.complete"]));
     expect(await screen.findByText(/This run is finished/)).toBeTruthy();
 
-    fireEvent.press(screen.getByText("Undo"));
+    await fireEvent.press(screen.getByText("Undo"));
     await waitFor(() => expect(queueProbe?.ops).toEqual([]));
     expect(await screen.findByTestId("run-finish")).toBeTruthy();
   });
@@ -236,7 +236,7 @@ describe("template screen", () => {
   it("start a run: the snapshot is queued and the run opens", async () => {
     await setup();
     await renderIn(<ChecklistTemplateScreen />);
-    fireEvent.press(await screen.findByTestId("template-start"));
+    await fireEvent.press(await screen.findByTestId("template-start"));
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("ChecklistRun", expect.objectContaining({ runId: expect.any(String) })));
   });
 });
@@ -274,7 +274,7 @@ describe("sign-out with unsent changes", () => {
     await setup();
     const logout = jest.fn(async () => {});
     await renderIn(<Guard logout={logout} />);
-    fireEvent.press(screen.getByText("Sign out"));
+    await fireEvent.press(screen.getByText("Sign out"));
     await waitFor(() => expect(logout).toHaveBeenCalled());
   });
 
@@ -285,19 +285,19 @@ describe("sign-out with unsent changes", () => {
     await act(async () => {
       await queueProbe?.enqueue({ type: "run_item.set_state", entityId: uuid(20), payload: { state: "checked" }, expected: { state: "unchecked" }, rootId: TPL });
     });
-    fireEvent.press(screen.getByText("Sign out"));
+    await fireEvent.press(screen.getByText("Sign out"));
     expect(await screen.findByText("You have 1 unsynced change")).toBeTruthy();
     expect(screen.getByTestId("logout-send")).toBeTruthy();
     expect(logout).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByTestId("logout-cancel"));
+    await fireEvent.press(screen.getByTestId("logout-cancel"));
 
     await act(async () => {
       NetInfoMock.__setState({ isConnected: false, isInternetReachable: false });
     });
-    fireEvent.press(screen.getByText("Sign out"));
+    await fireEvent.press(screen.getByText("Sign out"));
     expect(await screen.findByText("Sign out and discard changes")).toBeTruthy();
     expect(screen.queryByTestId("logout-send")).toBeNull();
-    fireEvent.press(screen.getByTestId("logout-discard"));
+    await fireEvent.press(screen.getByTestId("logout-discard"));
     await waitFor(() => expect(logout).toHaveBeenCalled());
   });
 });
