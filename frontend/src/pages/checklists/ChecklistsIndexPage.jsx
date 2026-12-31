@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { useChecklists, useChecklistsPolling } from "../../checklists/ChecklistsContext";
 import { runsInProgress, templates as allTemplates } from "../../checklists/model";
 import { useQuickComposer } from "../../checklists/useQuickComposer";

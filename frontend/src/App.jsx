@@ -1,5 +1,6 @@
-import React, { Suspense, lazy } from "react";
-import { Routes, Route, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import React, { Suspense } from "react";
+import { Routes, Route, Navigate, useLocation, useSearchParams } from "react-router";
+import { lazyChunk } from "./app/lazyChunk";
 import { safeReturnTo } from "./utils/returnTo";
 import { useAuth } from "./context/AuthContext";
 import {
@@ -17,25 +18,25 @@ import NotFoundPage from "./pages/NotFoundPage";
 import SetPasswordPage from "./pages/SetPasswordPage";
 import InstancePickerPage from "./pages/InstancePickerPage";
 
-const DashboardPage = lazy(() => import("./pages/DashboardPage"));
-const TodoPage = lazy(() => import("./pages/TodoPage"));
-const ShoppingPage = lazy(() => import("./pages/ShoppingPage"));
-const EventsPage = lazy(() => import("./pages/EventsPage"));
-const CalendarPage = lazy(() => import("./pages/CalendarPage"));
-const MapPage = lazy(() => import("./pages/MapPage"));
-const UsersPage = lazy(() => import("./pages/UsersPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const NotesPage = lazy(() => import("./pages/NotesPage"));
+const DashboardPage = lazyChunk(() => import("./pages/DashboardPage"));
+const TodoPage = lazyChunk(() => import("./pages/TodoPage"));
+const ShoppingPage = lazyChunk(() => import("./pages/ShoppingPage"));
+const EventsPage = lazyChunk(() => import("./pages/EventsPage"));
+const CalendarPage = lazyChunk(() => import("./pages/CalendarPage"));
+const MapPage = lazyChunk(() => import("./pages/MapPage"));
+const UsersPage = lazyChunk(() => import("./pages/UsersPage"));
+const SettingsPage = lazyChunk(() => import("./pages/SettingsPage"));
+const NotesPage = lazyChunk(() => import("./pages/NotesPage"));
 // S05: "this is my device" (any signed-in user; personal, per browser profile).
-const DevicePage = lazy(() => import("./pages/DevicePage"));
-const ChecklistsIndexPage = lazy(() => import("./pages/checklists/ChecklistsIndexPage"));
-const ChecklistTemplatePage = lazy(() => import("./pages/checklists/ChecklistTemplatePage"));
-const ChecklistRunPage = lazy(() => import("./pages/checklists/ChecklistRunPage"));
-const ChecklistTrashPage = lazy(() => import("./pages/checklists/ChecklistTrashPage"));
-const TrackingPage = lazy(() => import("./pages/tracking/TrackingPage"));
+const DevicePage = lazyChunk(() => import("./pages/DevicePage"));
+const ChecklistsIndexPage = lazyChunk(() => import("./pages/checklists/ChecklistsIndexPage"));
+const ChecklistTemplatePage = lazyChunk(() => import("./pages/checklists/ChecklistTemplatePage"));
+const ChecklistRunPage = lazyChunk(() => import("./pages/checklists/ChecklistRunPage"));
+const ChecklistTrashPage = lazyChunk(() => import("./pages/checklists/ChecklistTrashPage"));
+const TrackingPage = lazyChunk(() => import("./pages/tracking/TrackingPage"));
 // Dev-only component gallery; tree-shaken from production builds.
 const UiGalleryPage = import.meta.env.DEV
-  ? lazy(() => import("./pages/UiGalleryPage"))
+  ? lazyChunk(() => import("./pages/UiGalleryPage"))
   : null;
 
 function PublicRoute({ children }) {

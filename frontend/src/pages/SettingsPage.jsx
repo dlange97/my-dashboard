@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
+import { Navigate, NavLink, useNavigate, useParams } from "react-router";
 import AccessSettings from "../components/auth/AccessSettings";
 import AiIntegrationsSettings from "../components/settings/AiIntegrationsSettings";
 import JwtSessionSettings from "../components/auth/JwtSessionSettings";

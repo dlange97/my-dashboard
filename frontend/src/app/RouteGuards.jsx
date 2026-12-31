@@ -1,11 +1,21 @@
-import React from "react";
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import React, { Suspense } from "react";
+import { Navigate, Outlet, useLocation } from "react-router";
 import { SESSION_NOTICE_EXPIRED, useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
-import AppShell from "../components/shell/AppShell";
+import ChunkBoundary from "../components/pwa/ChunkBoundary";
 import { EmptyState } from "../components/ui/Feedback";
 import NotFoundPage from "../pages/NotFoundPage";
+import { lazyChunk } from "./lazyChunk";
 import { firstAllowedPath, isKnownAppPath } from "./routeConfig";
+
+// The signed-in app (navigation, inbox, checklist sync) is not part of the sign-in page.
+const loadShell = () => import("../components/shell/AppShell");
+const AppShell = lazyChunk(loadShell);
+
+/** Starts the download of the shell while /auth/me is still on its way (main.jsx, returning user). */
+export function preloadShell() {
+  loadShell().catch(() => {}); // the lazy component reports it
+}
 
 export function FullPageLoading() {
   const { t } = useTranslation();
@@ -38,10 +48,14 @@ export function ProtectedLayout() {
     return <Navigate to="/select-instance" replace />;
   }
   return (
-    <AppShell>
-      {/* key: switching the instance remounts the page and refetches its data */}
-      <Outlet key={user.instanceId} />
-    </AppShell>
+    <ChunkBoundary as="h1">
+      <Suspense fallback={<FullPageLoading />}>
+        <AppShell>
+          {/* key: switching the instance remounts the page and refetches its data */}
+          <Outlet key={user.instanceId} />
+        </AppShell>
+      </Suspense>
+    </ChunkBoundary>
   );
 }
 

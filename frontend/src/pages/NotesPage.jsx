@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "../context/TranslationContext";
 import { useAuth } from "../context/AuthContext";
 import { useNotes, useNotesTrash } from "../hooks/useNotes";
@@ -21,8 +21,12 @@ import {
 } from "../components/ui";
 import ShareUserModal from "../components/ui/ShareUserModal";
 import NotesList from "../components/notes/NotesList";
-import NoteEditor from "../components/notes/NoteEditor";
+import ChunkBoundary from "../components/pwa/ChunkBoundary";
+import { lazyChunk } from "../app/lazyChunk";
 import "../components/notes/notes.css";
+
+// TipTap + ProseMirror: only once a note is open, the list does not wait for them.
+const NoteEditor = lazyChunk(() => import("../components/notes/NoteEditor"));
 
 function NotesTrash() {
   const { t } = useTranslation();
@@ -78,6 +82,7 @@ export default function NotesPage() {
   const [confirmDialog, confirm] = useConfirm();
   const [search, setSearch] = useState("");
   const [pendingLeave, setPendingLeave] = useState(null);
+  const [newNoteId, setNewNoteId] = useState(null); // its editor starts with the title focused
   const statusRef = useRef("idle");
   const autosaveRef = useRef(null);
   const canManage = hasPermission("notes.manage");
@@ -106,9 +111,8 @@ export default function NotesPage() {
   const handleNew = async () => {
     const created = await notesApi.create().catch(() => null);
     if (!created) return;
+    setNewNoteId(created.id);
     navigate(`/notes/${created.id}`);
-    // Focus the title right away (no intermediate form).
-    requestAnimationFrame(() => document.querySelector("[data-note-title]")?.focus());
   };
 
   const handleDelete = async (note) => {
@@ -185,21 +189,26 @@ export default function NotesPage() {
             {showEditor && (
               <div className="notes-layout__editor">
                 {active ? (
-                  <NoteEditor
-                    key={active.id}
-                    note={active}
-                    removed={Boolean(removedNote)}
-                    draftScope={draftScopeOf(user?.id, user?.instanceId)}
-                    currentUserId={user?.id ?? null}
-                    onAccessLost={() => queryClient.invalidateQueries({ queryKey: ["notes"] })}
-                    canManage={canManage}
-                    canShare={canManage && !removedNote && active.ownerId === user?.id}
-                    onSave={notesApi.save}
-                    onShare={share.openShareModal}
-                    onDelete={handleDelete}
-                    onStatusChange={onStatusChange}
-                    autosaveRef={autosaveRef}
-                  />
+                  <ChunkBoundary resetKey={active.id}>
+                    <Suspense fallback={<CardSkeleton lines={6} />}>
+                      <NoteEditor
+                        key={active.id}
+                        note={active}
+                        removed={Boolean(removedNote)}
+                        draftScope={draftScopeOf(user?.id, user?.instanceId)}
+                        currentUserId={user?.id ?? null}
+                        onAccessLost={() => queryClient.invalidateQueries({ queryKey: ["notes"] })}
+                        canManage={canManage}
+                        canShare={canManage && !removedNote && active.ownerId === user?.id}
+                        onSave={notesApi.save}
+                        onShare={share.openShareModal}
+                        onDelete={handleDelete}
+                        onStatusChange={onStatusChange}
+                        autosaveRef={autosaveRef}
+                        focusTitle={active.id === newNoteId}
+                      />
+                    </Suspense>
+                  </ChunkBoundary>
                 ) : (
                   <ErrorState
                     error={{ status: 404 }}

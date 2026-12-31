@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { asList } from "../../api/lists";
 import { useShoppingListsQuery } from "../../api/queries";
 import { ShoppingIcon } from "../icons/FeatureIcons";

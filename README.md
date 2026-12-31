@@ -43,7 +43,7 @@ backend/
   translation-service/   tłumaczenia
   shared-bundle/         wspólny kod (composer path repository)
   helper-scripts/        smoke testy, quality gates, seed danych
-frontend/                React 18 + Vite
+frontend/                React 19 + Vite 8
 mobile/                  React Native + Expo
 docker/                  konfiguracja nginx (API gateway) i MySQL
 docker-compose.yml       cały stack lokalny

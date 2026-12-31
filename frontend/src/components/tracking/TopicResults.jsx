@@ -1,7 +1,9 @@
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "../../api/api";
+import { lazyChunk } from "../../app/lazyChunk";
+import ChunkBoundary from "../pwa/ChunkBoundary";
 import { queryKeys } from "../../api/queryClient";
 import { MQ, useMediaQuery } from "../../hooks/useMediaQuery";
 import { useAuth } from "../../context/AuthContext";
@@ -16,8 +18,8 @@ import ResultCard from "./ResultCard";
 import ResultsTable from "./ResultsTable";
 import ResultsToolbar from "./ResultsToolbar";
 
-const PlanEvent = lazy(() => import("./PlanDialogs").then((m) => ({ default: m.PlanEvent })));
-const PlanTodo = lazy(() => import("./PlanDialogs").then((m) => ({ default: m.PlanTodo })));
+const PlanEvent = lazyChunk(() => import("./PlanDialogs").then((m) => ({ default: m.PlanEvent })));
+const PlanTodo = lazyChunk(() => import("./PlanDialogs").then((m) => ({ default: m.PlanTodo })));
 
 /** Only the layout is remembered on the device (SR-ZA09). */
 const LAYOUT_KEY = "tracking_layout";
@@ -204,10 +206,12 @@ export default function TopicResults({ topic, instanceId, act, onShown }) {
       {dialog?.kind === "compare" && <CompareDialog items={compared} property={property} onClose={close} />}
       {dialog?.kind === "annotate" && <AnnotationDialog item={dialog.item} property={property} instanceId={instanceId} onReload={() => reload(dialog.item.id)} onClose={close} />}
       {dialog?.kind === "prices" && <PriceHistoryDialog item={dialog.item} instanceId={instanceId} onClose={close} />}
-      <Suspense fallback={null}>
-        {dialog?.kind === "event" && <PlanEvent item={dialog.item} property={property} onClose={close} />}
-        {dialog?.kind === "todo" && <PlanTodo item={dialog.item} property={property} onClose={close} />}
-      </Suspense>
+      <ChunkBoundary key={dialog?.kind ?? "none"} onClose={close}>
+        <Suspense fallback={null}>
+          {dialog?.kind === "event" && <PlanEvent item={dialog.item} property={property} onClose={close} />}
+          {dialog?.kind === "todo" && <PlanTodo item={dialog.item} property={property} onClose={close} />}
+        </Suspense>
+      </ChunkBoundary>
     </section>
   );
 }

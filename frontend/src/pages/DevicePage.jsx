@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate } from "react-router";
 import DisableTrustedDialog from "../components/offline/DisableTrustedDialog";
 import TrustedDeviceDialog from "../components/offline/TrustedDeviceDialog";
 import { Alert, Button, PageHeader, Switch } from "../components/ui";

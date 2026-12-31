@@ -1,5 +1,6 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import React, { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
+import ChunkBoundary from "../components/pwa/ChunkBoundary";
 import EventForm from "../components/events/EventForm";
 import EventPreviewModal from "../components/events/EventPreviewModal";
 import EventRow from "../components/events/EventRow";
@@ -9,9 +10,10 @@ import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import { useEvents } from "../hooks/useEvents";
 import { findLive } from "../live/useLiveDraft";
+import { lazyChunk } from "../app/lazyChunk";
 import "../components/events/events.css";
 
-const MapModal = lazy(() => import("../components/events/MapModal"));
+const MapModal = lazyChunk(() => import("../components/events/MapModal"));
 
 const WHEN = ["upcoming", "past", "all"];
 
@@ -194,9 +196,11 @@ export default function EventsPage() {
       )}
 
       {mapEvent && (
-        <Suspense fallback={null}>
-          <MapModal location={mapEvent.location} title={mapEvent.title} eventId={mapEvent.id} onClose={() => setMapEvent(null)} />
-        </Suspense>
+        <ChunkBoundary onClose={() => setMapEvent(null)}>
+          <Suspense fallback={null}>
+            <MapModal location={mapEvent.location} title={mapEvent.title} eventId={mapEvent.id} onClose={() => setMapEvent(null)} />
+          </Suspense>
+        </ChunkBoundary>
       )}
     </div>
   );

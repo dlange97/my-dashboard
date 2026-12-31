@@ -19,7 +19,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      # Symfony 8.2 is not an LTS release: minors arrive in the group above, majors are planned work.
       - dependency-name: "symfony/*"
         update-types: [version-update:semver-major]
   - package-ecosystem: composer
@@ -33,7 +33,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      # Symfony 8.2 is not an LTS release: minors arrive in the group above, majors are planned work.
       - dependency-name: "symfony/*"
         update-types: [version-update:semver-major]
   - package-ecosystem: composer
@@ -47,7 +47,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      # Symfony 8.2 is not an LTS release: minors arrive in the group above, majors are planned work.
       - dependency-name: "symfony/*"
         update-types: [version-update:semver-major]
   - package-ecosystem: composer
@@ -61,7 +61,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      # Symfony 8.2 is not an LTS release: minors arrive in the group above, majors are planned work.
       - dependency-name: "symfony/*"
         update-types: [version-update:semver-major]
   - package-ecosystem: composer
@@ -75,7 +75,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      # Symfony 8.2 is not an LTS release: minors arrive in the group above, majors are planned work.
       - dependency-name: "symfony/*"
         update-types: [version-update:semver-major]
   - package-ecosystem: composer
@@ -89,7 +89,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # Symfony stays on the 7.4 LTS line; majors are planned work.
+      # Symfony 8.2 is not an LTS release: minors arrive in the group above, majors are planned work.
       - dependency-name: "symfony/*"
         update-types: [version-update:semver-major]
 
@@ -99,9 +99,22 @@ updates:
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 10
     groups:
+      # react and react-dom must have the same version; the @tiptap packages pin each other exactly.
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+        update-types: [minor, patch]
+      tiptap:
+        patterns: ["@tiptap/*"]
+        update-types: [minor, patch]
       dev-tools:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # eslint-plugin-react and eslint-plugin-jsx-a11y do not support ESLint 10 yet: remove these two when they do.
+      - dependency-name: "eslint"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
   - package-ecosystem: npm
     directory: /mobile
     schedule: { interval: weekly, day: monday }

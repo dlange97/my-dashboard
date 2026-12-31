@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useTranslation } from "../../context/TranslationContext";
 import { useTheme } from "../../theme/ThemeContext";
 import Menu from "../ui/Menu";

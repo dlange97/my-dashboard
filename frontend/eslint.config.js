@@ -30,7 +30,7 @@ export default [
       parserOptions: { ecmaFeatures: { jsx: true } },
       globals: { ...globals.browser },
     },
-    settings: { react: { version: "18" } },
+    settings: { react: { version: "19" } },
     plugins: {
       react,
       "react-hooks": reactHooks,

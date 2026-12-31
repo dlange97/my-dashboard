@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import NotesPage from "../pages/NotesPage";
 import { ToastProvider } from "../components/ui";
 import { QueryWrapper, createTestQueryClient } from "./utils/queryClient";
@@ -37,7 +37,7 @@ vi.mock("@tiptap/react", () => ({
   },
   EditorContent: () => <div data-testid="notes-editor" />,
 }));
-vi.mock("@tiptap/starter-kit", () => ({ default: {} }));
+vi.mock("@tiptap/starter-kit", () => ({ default: { configure: () => ({}) } }));
 vi.mock("@tiptap/extension-color", () => ({ Color: {} }));
 vi.mock("@tiptap/extension-text-style", () => ({ TextStyle: {} }));
 vi.mock("@tiptap/extension-link", () => ({ default: { configure: () => ({}) } }));

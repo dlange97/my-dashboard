@@ -1,14 +1,16 @@
-import React, { Suspense, lazy, useState } from "react";
+import React, { Suspense, useState } from "react";
 import EventCalendar from "../components/events/EventCalendar";
+import ChunkBoundary from "../components/pwa/ChunkBoundary";
 import EventForm from "../components/events/EventForm";
 import { EventsSectionHeader } from "../components/events/EventsSection";
 import { CalendarSkeleton, QueryBoundary } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../context/TranslationContext";
 import { useEvents } from "../hooks/useEvents";
+import { lazyChunk } from "../app/lazyChunk";
 import "../components/events/events.css";
 
-const MapModal = lazy(() => import("../components/events/MapModal"));
+const MapModal = lazyChunk(() => import("../components/events/MapModal"));
 
 export default function CalendarPage() {
   const { hasPermission } = useAuth();
@@ -41,9 +43,11 @@ export default function CalendarPage() {
       )}
 
       {mapEvent && (
-        <Suspense fallback={null}>
-          <MapModal location={mapEvent.location} title={mapEvent.title} eventId={mapEvent.id} onClose={() => setMapEvent(null)} />
-        </Suspense>
+        <ChunkBoundary onClose={() => setMapEvent(null)}>
+          <Suspense fallback={null}>
+            <MapModal location={mapEvent.location} title={mapEvent.title} eventId={mapEvent.id} onClose={() => setMapEvent(null)} />
+          </Suspense>
+        </ChunkBoundary>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../../context/AuthContext";
 import { useTranslation } from "../../context/TranslationContext";
 import api from "../../api/api";
@@ -20,6 +20,7 @@ import InboxPanel, { InboxAnnouncer, InboxButton } from "./InboxPanel";
 import OfflineBanner from "./OfflineBanner";
 import { useUnsentChangesGuard } from "../../offline/useUnsentChangesGuard";
 import ClientOutdatedBanner from "../pwa/ClientOutdatedBanner";
+import ChunkBoundary from "../pwa/ChunkBoundary";
 import { offlineData } from "../../offline/offlineData";
 import { ChecklistsProvider } from "../../checklists/ChecklistsContext";
 import { SyncStatusChip } from "../checklists/SyncStatus";
@@ -237,7 +238,9 @@ function AppShellLayout({ children }) {
         <OfflineBanner userId={user?.id ?? null} />
         <ClientOutdatedBanner />
         <main id="main" ref={mainRef} tabIndex={-1} className="app-shell__main">
-          <Suspense fallback={<CardSkeleton />}>{children}</Suspense>
+          <ChunkBoundary resetKey={location.pathname} as="h1">
+            <Suspense fallback={<CardSkeleton />}>{children}</Suspense>
+          </ChunkBoundary>
         </main>
       </div>
 

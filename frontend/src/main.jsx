@@ -1,7 +1,7 @@
 import "./styles/tokens.css";
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./api/queryClient";
 import { AuthProvider } from "./context/AuthContext.jsx";
@@ -10,10 +10,13 @@ import { InboxProvider } from "./context/InboxContext.jsx";
 import { ThemeProvider } from "./theme/ThemeContext.jsx";
 import { ToastProvider } from "./components/ui/Toast.jsx";
 import App from "./App.jsx";
+import { preloadShell } from "./app/RouteGuards.jsx";
+import { SESSION_USER_KEY } from "./offline/offlineData";
 import PwaNotifications from "./components/pwa/PwaNotifications.jsx";
 import { serviceWorkerController } from "./pwa/serviceWorker";
 import { onClientOutdated } from "./pwa/clientVersion";
 import { initPlatform } from "./platform";
+import { detectInitialLocale, loadFallbackMessages } from "./i18n/locale";
 import { LiveUpdates } from "./live/useLiveUpdates";
 import "./index.css";
 
@@ -31,7 +34,9 @@ function render() {
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <BrowserRouter>
+          {/* useTransitions={false}: a navigation renders at once together with the state set next to it (instance
+              switch, sign-out), as in router 6; a transition would first show the old page with the new state. */}
+          <BrowserRouter useTransitions={false}>
             <AuthProvider>
               <TranslationProvider>
                 <ToastProvider>
@@ -50,9 +55,15 @@ function render() {
   );
 }
 
+try {
+  if (localStorage.getItem(SESSION_USER_KEY)) preloadShell(); // a returning user: next to /auth/me, not after it
+} catch {
+  // storage unavailable
+}
+
 // Desktop (D1): adapters (session over IPC, external links) are installed before anything renders. A failure
 // leaves a static message instead of a web build that would talk to the wrong origin.
-initPlatform().then(render, () => {
+Promise.all([initPlatform(), loadFallbackMessages(detectInitialLocale())]).then(render, () => {
   const root = document.getElementById("root");
   if (root) root.textContent = "MyDashboard could not start. Please restart the application.";
 });
