@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import api from "../../api/api";
 import { asList } from "../../api/lists";
 import { useQueryClient } from "@tanstack/react-query";

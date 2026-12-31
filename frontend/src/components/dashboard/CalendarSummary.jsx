@@ -1,12 +1,16 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { asList } from "../../api/lists";
 import { useEventsQuery } from "../../api/queries";
-import EventCalendar from "../events/EventCalendar";
+import { lazyChunk } from "../../app/lazyChunk";
 import { useTranslation } from "../../context/TranslationContext";
 import { useAuth } from "../../context/AuthContext";
 import { CalendarSkeleton } from "../ui";
+import ChunkBoundary from "../pwa/ChunkBoundary";
 import DashboardTile from "./DashboardTile";
 import { EventIcon } from "../icons/FeatureIcons";
+
+// The calendar library is the largest part of the start page: the other tiles do not wait for it.
+const EventCalendar = lazyChunk(() => import("../events/EventCalendar"));
 
 export default function CalendarSummary({ frame }) {
   const { t } = useTranslation();
@@ -25,12 +29,16 @@ export default function CalendarSummary({ frame }) {
       className="dash-tile--calendar"
     >
       {(events) => (
-        <EventCalendar
-          events={asList(events)}
-          canManageEvents={canManageEvents}
-          compact
-          className="calendar-summary-calendar"
-        />
+        <ChunkBoundary compact>
+          <Suspense fallback={<CalendarSkeleton />}>
+            <EventCalendar
+              events={asList(events)}
+              canManageEvents={canManageEvents}
+              compact
+              className="calendar-summary-calendar"
+            />
+          </Suspense>
+        </ChunkBoundary>
       )}
     </DashboardTile>
   );

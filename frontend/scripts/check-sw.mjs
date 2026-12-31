@@ -8,7 +8,7 @@
 //   - the worker never requests the refresh endpoint and never sends credentials beyond same-origin.
 //   - N4: pwa.config.js has no runtimeCaching; generated API URLs and non-precached files are never answered.
 // Usage: node scripts/check-sw.mjs [distDir]   (exit code 1 on any failure)
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import vm from "node:vm";
 import { API_PATH_PREFIXES, pwaOptions } from "../pwa.config.js";
@@ -157,6 +157,20 @@ for (const cache of cacheStore.values()) for (const url of cache.entries.keys())
 check(precached.length > 0, `install precached ${precached.length} build files`);
 check(precached.every((path) => !API.test(path)), "precache has no API path");
 check(precached.includes("/index.html"), "precache has the app shell (index.html)");
+// Code split: a lazy file outside the precache would be missing offline.
+const lazyFiles = readdirSync(join(dist, "assets")).filter((name) => /\.(js|css)$/.test(name));
+check(lazyFiles.length > 0 && lazyFiles.every((name) => precached.includes(`/assets/${name}`)), `precache has all ${lazyFiles.length} JS/CSS files of the build`);
+// The start (entry and everything it imports statically) has neither a message catalog nor the note editor.
+const startFiles = new Set();
+const followStatic = (name) => {
+  if (startFiles.has(name)) return;
+  startFiles.add(name);
+  const source = readFileSync(join(dist, "assets", name), "utf8");
+  for (const [, dep] of source.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) followStatic(dep);
+};
+const html = readFileSync(join(dist, "index.html"), "utf8");
+for (const [, name] of html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)) followStatic(name);
+check(startFiles.size > 0 && ![...startFiles].some((name) => /^(fallback\.|NoteEditor)/.test(name)), `start = ${[...startFiles].join(", ")}: no catalog, no note editor`);
 
 const before = network.length;
 const cacheSizeBefore = precached.length;

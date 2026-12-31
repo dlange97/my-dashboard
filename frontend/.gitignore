@@ -9,6 +9,7 @@
 /.DS_Store
 /.idea
 /coverage
+/.vitest
 *.swp
 *.swo
 *.bak

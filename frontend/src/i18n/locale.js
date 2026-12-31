@@ -1,11 +1,25 @@
-import pl from "./fallback.pl.json";
-import en from "./fallback.en.json";
-
 export const SUPPORTED_LOCALES = ["pl", "en"];
 export const LOCALE_STORAGE_KEY = "dashboard_lang";
 
-/** Bundled translations used before login and whenever the service is down. */
-export const FALLBACK_MESSAGES = { pl, en };
+/**
+ * Bundled translations used before login and whenever the service is down. One chunk per language: only the
+ * language in use is downloaded (both are precached by the service worker, so switching works offline).
+ */
+export const FALLBACK_MESSAGES = {};
+const FALLBACK_LOADERS = {
+  pl: () => import("./fallback.pl.json"),
+  en: () => import("./fallback.en.json"),
+};
+
+/** Loads the bundled messages of `locale` once. Never rejects: without them the call-site fallbacks are shown. */
+export async function loadFallbackMessages(locale) {
+  if (FALLBACK_MESSAGES[locale] || !SUPPORTED_LOCALES.includes(locale)) return;
+  try {
+    FALLBACK_MESSAGES[locale] = (await FALLBACK_LOADERS[locale]()).default;
+  } catch {
+    // offline without a cached copy, or a replaced release: translation-service still has the messages
+  }
+}
 
 /** Stored choice → browser language (pl/en) → en. Mirrors index.html script. */
 export function detectInitialLocale() {

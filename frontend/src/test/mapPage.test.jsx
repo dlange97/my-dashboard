@@ -7,7 +7,7 @@ import {
   waitFor,
   act,
 } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router";
 import MapPage from "../pages/MapPage";
 import { ToastProvider } from "../components/ui";
 import { QueryWrapper } from "./utils/queryClient";

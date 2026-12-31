@@ -99,8 +99,9 @@ function LinkDialog({ open, onClose, onSubmit }) {
  * `draftScope` (`{userId}:{instanceId}`) binds the stored draft to this session
  * (L0W-01); a restored draft carries the server version it was based on and
  * shows the notice when the note changed meanwhile (L0W-02).
+ * `focusTitle`: a note just created starts in its title (no intermediate form).
  */
-export default function NoteEditor({ note, removed = false, draftScope = null, currentUserId = null, onAccessLost, canManage, canShare, onSave, onShare, onDelete, onStatusChange, autosaveRef }) {
+export default function NoteEditor({ note, removed = false, draftScope = null, currentUserId = null, onAccessLost, canManage, canShare, onSave, onShare, onDelete, onStatusChange, autosaveRef, focusTitle = false }) {
   const { t } = useTranslation();
   const toast = useToast();
   // Without a session scope the key is never in the active scope: nothing is stored.
@@ -117,6 +118,7 @@ export default function NoteEditor({ note, removed = false, draftScope = null, c
   colorRef.current = color;
   const markDirtyRef = useRef(() => {});
   const articleRef = useRef(null);
+  const titleInputRef = useRef(null);
   const noteRef = useRef(note);
   noteRef.current = note;
   // The server version this editor is based on (updated by our own saves too).
@@ -124,7 +126,8 @@ export default function NoteEditor({ note, removed = false, draftScope = null, c
   const [remoteChanged, setRemoteChanged] = useState(restoredConflict);
 
   const editor = useEditor({
-    extensions: [StarterKit, TextStyle, Color, Link.configure({ openOnClick: false })],
+    // StarterKit 3 has its own link extension: ours replaces it.
+    extensions: [StarterKit.configure({ link: false }), TextStyle, Color, Link.configure({ openOnClick: false })],
     content: sanitizeRichText(restored?.content ?? note.content ?? ""),
     editable: canManage,
     editorProps: {
@@ -193,6 +196,11 @@ export default function NoteEditor({ note, removed = false, draftScope = null, c
   useEffect(() => {
     onStatusChange?.(autosave.status);
   }, [autosave.status, onStatusChange]);
+
+  useEffect(() => {
+    if (focusTitle) titleInputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A draft from a failed save / forced logout came back: keep it dirty and say so.
   useEffect(() => {
@@ -273,6 +281,7 @@ export default function NoteEditor({ note, removed = false, draftScope = null, c
           <Field label={t("notes.titleLabel", "Title")} className="note-editor__title">
             <Input
               value={title}
+              ref={titleInputRef}
               data-note-title
               onChange={(e) => {
                 setTitle(e.target.value);

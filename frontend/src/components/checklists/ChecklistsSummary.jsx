@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { useChecklistsPolling, useOptionalChecklists } from "../../checklists/ChecklistsContext";
 import { progress, runItemsOf, runsInProgress } from "../../checklists/model";
 import { countsOf, useRunsInProgressQuery } from "../../checklists/useRunsInProgress";

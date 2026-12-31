@@ -241,7 +241,7 @@ describe("DevicePage texts (G6) and the desktop app (G7, D1-07)", () => {
   });
 
   it("a direct visit of /device in the desktop app goes to the dashboard: no switch, no IndexedDB", async () => {
-    const { MemoryRouter, Route, Routes } = await import("react-router-dom");
+    const { MemoryRouter, Route, Routes } = await import("react-router");
     vi.stubEnv("VITE_PLATFORM", "desktop");
     try {
       render(

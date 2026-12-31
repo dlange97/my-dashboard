@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useTranslation } from "../context/TranslationContext";
 import { ops } from "./model";
 import { useSend } from "./useSend";

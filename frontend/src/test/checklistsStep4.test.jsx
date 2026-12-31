@@ -3,7 +3,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import { FakeServer } from "../../../packages/sync-core/src/test/fakes";
 import { ATTENTION_META, ChecklistsProvider, useChecklists } from "../checklists/ChecklistsContext";
 import { createChecklistSync } from "../offline/webSync";

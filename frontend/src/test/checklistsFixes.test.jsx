@@ -4,7 +4,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { FakeServer } from "../../../packages/sync-core/src/test/fakes";
 import { ApiError, REFRESH_EXPIRED, REFRESH_OFFLINE, REFRESH_OK } from "../api/api";
 import { ChecklistsProvider } from "../checklists/ChecklistsContext";

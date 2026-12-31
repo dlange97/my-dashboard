@@ -7,6 +7,10 @@ service worker nie jest budowany ani rejestrowany. Build desktopowy (`--mode des
 
 - Plik `/sw.js` (generuje `vite-plugin-pwa` 2.0.0, Workbox `generateSW`, konfiguracja `frontend/pwa.config.js`).
 - Precache wyłącznie zasobów statycznych z builda: `assets/*`, `index.html`, ikony, `manifest.webmanifest`.
+- Kod jest podzielony (`src/app/lazyChunk.js`): strony, powłoka po zalogowaniu, kalendarz pulpitu, edytor notatek i słowniki
+  `src/i18n/fallback.*.json` to osobne pliki. Wszystkie są w precache, więc działają offline.
+- Stara karta po wydaniu nowej wersji może nie znaleźć swojego pliku (404). `ChunkBoundary` pokazuje wtedy komunikat
+  z przyciskiem „Odśwież”, nigdy nie przeładowuje sam: zapisuje szkice, pyta przy niezapisanych zmianach i wysyła kolejkę.
 - **Brak `runtimeCaching`**: odpowiedzi API (`/auth`, `/dashboard`, `/events`, `/notification`, `/translation`)
   nigdy nie trafiają do Cache Storage. SW nie wysyła żadnych żądań do API, w tym refresh tokena (SR-C31).
 - Nawigacje do `/auth`, `/dashboard`, `/notification`, `/translation`, `/api` nie dostają powłoki SPA
@@ -151,7 +155,8 @@ precache bez ścieżek API, komunikat `CACHE_URLS` z adresami API (obsługa Work
 w `generateSW`) niczego nie zapisuje, `fetch` i nawigacje do API idą do sieci, trasy SPA dostają powłokę
 z precache, a worker nie wywołuje refresh i nie wysyła `credentials: include`. Od F7b (N4) sprawdza też, że
 `pwa.config.js` nie ma reguł `runtimeCaching`, a wygenerowane adresy API, pliki spoza precache i żądania do innych
-domen nie dostają odpowiedzi od workera. Nie zastępuje to testu
+domen nie dostają odpowiedzi od workera. Sprawdza też, że każdy plik JS i CSS builda jest w precache, a kod startowy
+nie zawiera słowników ani edytora notatek. Nie zastępuje to testu
 w prawdziwych przeglądarkach.
 
 ## 6. Checklisty na webie (C-web, 2026-12-24)

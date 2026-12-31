@@ -156,6 +156,22 @@ describe("QueryBoundary", () => {
     );
     expect(screen.getByText("Nothing here")).toBeInTheDocument();
   });
+
+  it("shows the network error for a query paused offline before its first load, and keeps data loaded earlier", () => {
+    const { rerender } = render(
+      <QueryBoundary query={{ isLoading: false, error: null, fetchStatus: "paused", data: undefined }}>
+        {(data) => <p>{data.items.length} users</p>}
+      </QueryBoundary>,
+    );
+    expect(screen.getByRole("heading", { name: "Can't reach the server" })).toBeInTheDocument();
+
+    rerender(
+      <QueryBoundary query={{ isLoading: false, error: null, fetchStatus: "paused", data: { items: [1, 2] } }}>
+        {(data) => <p>{data.items.length} users</p>}
+      </QueryBoundary>,
+    );
+    expect(screen.getByText("2 users")).toBeInTheDocument();
+  });
 });
 
 describe("ErrorState", () => {

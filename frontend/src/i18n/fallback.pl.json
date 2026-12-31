@@ -724,6 +724,8 @@
   "pwa.install.menu": "Zainstaluj aplikację",
   "pwa.install.ios": "Stuknij Udostępnij, a potem „Do ekranu początkowego”.",
   "pwa.installed": "Zainstalowano MyDashboard.",
+  "pwa.chunk.title": "Nie udało się wczytać tej części aplikacji",
+  "pwa.chunk.body": "Mogła pojawić się nowa wersja albo nie ma połączenia. Odśwież, aby kontynuować.",
   "pwa.update.available": "Dostępna jest nowa wersja aplikacji.",
   "pwa.update.reload": "Odśwież",
   "pwa.update.unsaved.title": "Masz niezapisane zmiany",

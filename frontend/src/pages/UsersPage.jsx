@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import InviteUserDialog from "../components/users/InviteUserDialog";
 import UserDetail from "../components/users/UserDetail";
 import { Avatar, StatusBadge, displayName, primaryRole, roleLabel } from "../components/users/userFormat";

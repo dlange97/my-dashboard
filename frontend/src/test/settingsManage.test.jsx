@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import SettingsPage from "../pages/SettingsPage";
 import { ToastProvider } from "../components/ui";
 import { apiErrorMessage, FORBIDDEN_MESSAGE } from "../utils/apiErrorMessage";

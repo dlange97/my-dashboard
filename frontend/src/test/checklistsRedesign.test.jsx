@@ -4,7 +4,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { FakeServer } from "../../../packages/sync-core/src/test/fakes";
 import { ChecklistsProvider } from "../checklists/ChecklistsContext";
 import { createChecklistSync } from "../offline/webSync";

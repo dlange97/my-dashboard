@@ -143,6 +143,7 @@ describe("K4/F6b: instance sync between tabs (SEC-01b)", () => {
   it("ignores the same value, unrelated keys, and does nothing when signed out", async () => {
     await signedIn();
     const clear = vi.spyOn(queryClient, "clear");
+    clear.mockClear(); // the spy may outlive the previous test: count from here, after the sign-in
     fireStorage("dashboard_instance_id", "inst-1");
     fireStorage("something_else", "x");
     expect(clear).not.toHaveBeenCalled();

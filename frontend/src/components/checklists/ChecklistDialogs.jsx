@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router";
 import { useOptionalChecklists } from "../../checklists/ChecklistsContext";
 import { useTranslation } from "../../context/TranslationContext";
 import { Alert, Button, Dialog, useToast } from "../ui";

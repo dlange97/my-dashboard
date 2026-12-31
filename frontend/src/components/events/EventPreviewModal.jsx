@@ -1,10 +1,12 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense } from "react";
 import { useTranslation } from "../../context/TranslationContext";
 import { Button, Dialog } from "../ui";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
+import { lazyChunk } from "../../app/lazyChunk";
+import ChunkBoundary from "../pwa/ChunkBoundary";
 import { hasValidCoords } from "./coords";
 import { useFullMapHref } from "./fullMapLink";
-const EventLocationMap = lazy(() => import("./EventLocationMap"));
+const EventLocationMap = lazyChunk(() => import("./EventLocationMap"));
 
 function formatDateTime(value, locale) {
   if (!value) return "–";
@@ -75,9 +77,11 @@ export default function EventPreviewModal({ event, locale, canManageEvents = fal
       </dl>
       {hasLocation && (
         <div className="event-preview__map">
-          <Suspense fallback={<div className="event-preview__map-placeholder" aria-hidden="true" />}>
-            <EventLocationMap location={event.location} title={event.title} />
-          </Suspense>
+          <ChunkBoundary compact>
+            <Suspense fallback={<div className="event-preview__map-placeholder" aria-hidden="true" />}>
+              <EventLocationMap location={event.location} title={event.title} />
+            </Suspense>
+          </ChunkBoundary>
         </div>
       )}
     </Dialog>

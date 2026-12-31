@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { groupedItems, lastRunOf, runsOf } from "../../checklists/model";
 import { participantName } from "../../checklists/people";
 import { useCalmPending } from "../../checklists/useCalm";

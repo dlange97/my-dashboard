@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { ToastProvider } from "../components/ui";
 import { QueryWrapper } from "./utils/queryClient";
 import { axeComponent } from "./utils/axe";

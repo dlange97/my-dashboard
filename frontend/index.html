@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <!-- CSP is sent as an HTTP header by nginx (docker/nginx.conf, hash of the inline theme script); no <meta> CSP so Vite dev/HMR keeps working. -->
-    <meta http-equiv="X-Frame-Options" content="DENY" />
+    <!-- CSP is sent as an HTTP header by nginx (docker/nginx.conf, hash of the inline theme script); no <meta> CSP so Vite dev/HMR keeps working.
+         X-Frame-Options comes from the gateway: browsers ignore it in a <meta> and log an error. -->
     <title>MyDashboard</title>
     <script>
       // Apply theme and language before first paint (no flash of the wrong theme).

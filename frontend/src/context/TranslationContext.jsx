@@ -13,6 +13,7 @@ import {
   LOCALE_STORAGE_KEY,
   SUPPORTED_LOCALES,
   detectInitialLocale,
+  loadFallbackMessages,
   resolveMessage,
   resolvePlural,
 } from "../i18n/locale";
@@ -57,6 +58,7 @@ export function TranslationProvider({ children }) {
   const [translations, setTranslations] = useState({});
   const [loading, setLoading] = useState(false);
   const loadedLocale = useRef(null);
+  const localeSeq = useRef(0); // the last language chosen wins
   const requestSeq = useRef(0); // a newer load (locale/login change) invalidates older responses
 
   // WCAG 3.1.1: the page language follows the UI language.
@@ -107,7 +109,10 @@ export function TranslationProvider({ children }) {
 
   const changeLocale = useCallback(
     async (newLocale) => {
+      const seq = ++localeSeq.current;
       if (newLocale === locale || !SUPPORTED_LOCALES.includes(newLocale)) return;
+      await loadFallbackMessages(newLocale);
+      if (seq !== localeSeq.current) return;
       try {
         localStorage.setItem(LOCALE_STORAGE_KEY, newLocale);
       } catch {

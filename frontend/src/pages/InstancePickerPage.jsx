@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { SESSION_NOTICE_INSTANCE_ACCESS, useAuth } from "../context/AuthContext";
 import { useToast } from "../components/ui/Toast";
 import { useTranslation } from "../context/TranslationContext";

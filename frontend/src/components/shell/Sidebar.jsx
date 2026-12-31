@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink } from "react-router";
 import { useTranslation } from "../../context/TranslationContext";
 import IconButton from "../ui/IconButton";
 import InstanceSwitcher from "./InstanceSwitcher";

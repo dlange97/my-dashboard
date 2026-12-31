@@ -2,7 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router";
 import App from "../App";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { ToastProvider } from "../components/ui/Toast";
@@ -56,7 +56,8 @@ function renderApp(path, user) {
   return render(
     <QueryWrapper>
     <ThemeProvider>
-      <MemoryRouter initialEntries={[path]}>
+      {/* the same setting as BrowserRouter in main.jsx */}
+      <MemoryRouter initialEntries={[path]} useTransitions={false}>
         <ToastProvider>
           <InboxProvider>
             <App />

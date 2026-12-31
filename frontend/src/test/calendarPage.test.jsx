@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 import CalendarPage from "../pages/CalendarPage";
 import { ToastProvider } from "../components/ui";
 import { QueryWrapper } from "./utils/queryClient";

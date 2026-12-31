@@ -49,6 +49,7 @@ Aplikacja jest przeznaczona dla małej grupy (2–5 osób). Duże wydanie: nowe 
 - Mapa w aplikacji Android używa OpenStreetMap zamiast Google Maps.
 - API: błędy w formacie RFC 7807, opcjonalna paginacja, specyfikacja w `docs/openapi`.
 - Symfony 8.2 we wszystkich serwisach.
+- Web: React 19, React Router 8, Vite 8. Aplikacja pobiera na starcie tylko wybrany język, a edytor notatek i kalendarz dopiero, gdy są potrzebne. Gdy po wydaniu nowej wersji w starej karcie brakuje pliku, pojawia się prośba o odświeżenie. Minimalne przeglądarki: Chrome i Edge 111, Firefox 114, Safari 16.4.
 
 ## Bezpieczeństwo
 

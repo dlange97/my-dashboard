@@ -724,6 +724,8 @@
   "pwa.install.menu": "Install app",
   "pwa.install.ios": "Tap Share, then \"Add to Home Screen\".",
   "pwa.installed": "MyDashboard installed.",
+  "pwa.chunk.title": "Couldn't load this part of the app",
+  "pwa.chunk.body": "A newer version may be available, or you are offline. Refresh to continue.",
   "pwa.update.available": "A new version is available.",
   "pwa.update.reload": "Refresh",
   "pwa.update.unsaved.title": "You have unsaved changes",
