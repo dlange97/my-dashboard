@@ -34,7 +34,7 @@ opener = { version = "0.8.5", default-features = false }
 # D2 offline store (SR-C46): XChaCha20-Poly1305 (RustCrypto, pure Rust), random keys and nonces from the OS,
 # SHA-256 for file and key names. Pinned exactly; no default features (randomness comes from getrandom directly).
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"] }
-getrandom = "=0.3.4"
+getrandom = "=0.4.4"
 sha2 = "=0.10.9"
 hex = "=0.4.3"
 
