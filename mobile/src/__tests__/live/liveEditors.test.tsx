@@ -32,9 +32,9 @@ const refresh = async (events: unknown[]) => {
 };
 
 async function openEditForm() {
-  render(<EventsScreen />);
+  await render(<EventsScreen />);
   await act(async () => {});
-  fireEvent.press(screen.getByText("✏️"));
+  await fireEvent.press(screen.getByText("✏️"));
 }
 
 beforeEach(() => {
@@ -55,22 +55,22 @@ it("an untouched form follows the server without a notice", async () => {
 
 it("an edited form keeps the draft, names the author and loads their version on request", async () => {
   await openEditForm();
-  fireEvent.changeText(screen.getByDisplayValue("Old"), "Mine");
+  await fireEvent.changeText(screen.getByDisplayValue("Old"), "Mine");
   await act(async () => rememberActor("event", "5", "u2"));
   await refresh([{ ...EVENT, title: "Theirs" }]);
   expect(screen.getByDisplayValue("Mine")).toBeTruthy();
   expect(screen.getByText(/Changed by Ola Nowak/)).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Load their version" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Load their version" }));
   expect(screen.getByDisplayValue("Theirs")).toBeTruthy();
   expect(screen.queryByTestId("event-remote-changed")).toBeNull();
 });
 
 it("a removed event: the text stays, saving is blocked", async () => {
   await openEditForm();
-  fireEvent.changeText(screen.getByDisplayValue("Old"), "Mine");
+  await fireEvent.changeText(screen.getByDisplayValue("Old"), "Mine");
   await refresh([]);
   expect(screen.getByTestId("event-removed")).toBeTruthy();
   expect(screen.getByDisplayValue("Mine")).toBeTruthy();
-  fireEvent.press(screen.getByText("Save Changes"));
+  await fireEvent.press(screen.getByText("Save Changes"));
   expect(api.updateEvent).not.toHaveBeenCalled();
 });

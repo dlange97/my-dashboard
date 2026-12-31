@@ -1,7 +1,7 @@
 // C-mobile: encrypted offline store (SR-C39), wipes (SR-C35/C36) and crash safety of a wipe.
-import { ScopeClosedError, type QueuedOperation } from "@mydashboard/sync-core";
+import { ScopeClosedError, type QueuedOperation, type RandomPort } from "@mydashboard/sync-core";
 import { KEY_PREFIX, REGISTRY_KEY, SqliteStorage, StorageUnavailableError, WIPE_KEY, fileOf } from "../../checklists/storage/SqliteStorage";
-import { aadFor, generateKey, openJson, sealJson } from "../../checklists/storage/crypto";
+import { IV_BYTES, aadFor, fromBase64, fromHex, generateKey, openJson, sealJson } from "../../checklists/storage/crypto";
 import { nativeRandom } from "../../checklists/sync/ports";
 import { MemorySecretStore, MemorySqlDriver } from "./memoryDrivers";
 
@@ -33,7 +33,28 @@ function setup() {
   return { driver, secrets, storage };
 }
 
+// Sealed by crypto.ts with @noble/ciphers 1.3.0 (K27): rows and unsent operations already on phones must open
+// with every later version of the library. Never regenerate these values.
+const SEALED_BY_1_3_0 = {
+  key: "03080d12171c21262b30353a3f44494e53585d62676c71767b80858a8f94999e",
+  cases: [
+    { store: "ops", id: "00000000-0000-7000-8000-000000000001", value: {"opId": "00000000-0000-7000-8000-000000000001", "deviceId": "dev", "seq": 1, "instanceId": "inst-1", "type": "item.create", "entityId": "item-1", "payload": {"text": "Paszport, zażółć gęślą jaźń 🧳"}, "clientAt": "2026-12-25T10:00:00.000Z", "userId": "user-a", "attempts": 0, "enqueuedAt": 1}, sealed: "g1:Bw4VHCMqMTg/Rk1UxCik65ZqZaRFaUF4R0+CktAFaXQ7NuhTNfcj0J4ElvEgO31CNsliE8xtJiLv9O6inH82bMTXrlDKkYlKUUqAkcz6BVYHE3/bwpiK+tVFS/jZ1X0tY3R0DuNhenlRQmBSbtM5TDxr+/D5exqqgKqV/qynnGwsaN4kOBf35+T3jDwEWHloWezSuOVIKP+NNFkiMXEoYYyJwLTUb7rviIZgR4LpzwSQ7O3O2X6+xIf9Gi0vLplS/ov5EPJQw0BTciRgfvMkfbBMdxsWFN56BXcKdmqyOU4ulW15odULEGKlM2FYerdlSTSC/2UCIL1s+FBCiMtxvH+XX6Yr11VVJrXwR4fefYyN3a6QmT2YA2ZJnZZQmS6dP3U1zvtvME7u0qdIsKjxMpkj285Qqw==" },
+    { store: "records", id: "run:r1", value: {"title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "items": [1, 2, 3]}, sealed: "g1:W2JpcHd+hYyTmqGogsIFn9ANkD21Lq/YRmIop+3j0+40KqrwEqn1g6xkrWNH6nzr0SWIqnMu6gkNDczgBBJsR3CWrY86cShE4JAsNibH8hxHL9rv24I3zy/16MwvP7xv" },
+    { store: "meta", id: "cursor", value: null, sealed: "g1:r7a9xMvS2eDn7vX8vynnIUyQmxcY2cESu0S1m5Rhezg=" },
+  ],
+} as const;
+
 describe("crypto", () => {
+  it.each(SEALED_BY_1_3_0.cases)("opens and reproduces a $store value sealed by @noble/ciphers 1.3.0", ({ store, id, value, sealed }) => {
+    const key = fromHex(SEALED_BY_1_3_0.key);
+    const aad = aadFor(store, id, A);
+    expect(openJson(key, aad, sealed)).toEqual(value);
+    // the same key, IV and AAD give the same bytes: an older app version can read what this one writes
+    const iv = fromBase64(sealed.slice(3)).slice(0, IV_BYTES);
+    const sameIv = { getRandomValues: (out: Uint8Array) => (out.set(iv), out) } as unknown as RandomPort;
+    expect(sealJson(key, aad, value, sameIv)).toBe(sealed);
+  });
+
   it("round-trips and refuses a wrong key or a moved row (AAD)", () => {
     const key = generateKey(nativeRandom);
     const sealed = sealJson(key, aadFor("records", "r1", A), { text: SENTINEL }, nativeRandom);

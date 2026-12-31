@@ -56,20 +56,20 @@ describe("More menu permissions (K7)", () => {
 
   it("shows Notes with notes.view even without dashboard.view", async () => {
     mockPermissions = ["notes.view"];
-    renderMenu();
+    await renderMenu();
     expect(await screen.findByRole("button", { name: "Notes" }, { timeout: 5000 })).toBeTruthy();
   });
 
   it("hides Notes with dashboard.view alone", async () => {
     mockPermissions = ["dashboard.view", "events.view"];
-    renderMenu();
+    await renderMenu();
     await screen.findByRole("button", { name: "Calendar" }, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Notes" })).toBeNull();
   });
 
   it("offers the instance switch only with several instances", async () => {
     mockPermissions = [];
-    renderMenu();
+    await renderMenu();
     await screen.findByRole("button", { name: "Profile" }, { timeout: 5000 });
     expect(screen.queryByRole("button", { name: "Switch instance" })).toBeNull();
   });
@@ -77,8 +77,8 @@ describe("More menu permissions (K7)", () => {
   it("opens the instance picker from the menu", async () => {
     mockPermissions = [];
     mockInstances = ["inst-1", "inst-2"];
-    renderMenu();
-    fireEvent.press(await screen.findByRole("button", { name: "Switch instance" }, { timeout: 5000 }));
+    await renderMenu();
+    await fireEvent.press(await screen.findByRole("button", { name: "Switch instance" }, { timeout: 5000 }));
     expect(mockSwitchInstance).toHaveBeenCalledTimes(1);
   });
 });

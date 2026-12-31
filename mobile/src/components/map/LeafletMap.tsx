@@ -68,7 +68,7 @@ export default function LeafletMap({
   testID,
   accessibilityLabel,
 }: LeafletMapProps) {
-  const webRef = useRef<WebView>(null);
+  const webRef = useRef<WebView<object>>(null);
   // Bumped on every "ready" from the page (first load and reloads): re-sends the state.
   const [loadCount, setLoadCount] = useState(0);
   const tapToPick = interactive && !!onPress;
@@ -111,7 +111,7 @@ export default function LeafletMap({
   return (
     <View style={[styles.container, style]} testID={testID}>
       <View style={StyleSheet.absoluteFill} pointerEvents={interactive ? "auto" : "none"}>
-        <WebView
+        <WebView<object>
           ref={webRef}
           testID={testID ? `${testID}-webview` : undefined}
           accessibilityLabel={accessibilityLabel}

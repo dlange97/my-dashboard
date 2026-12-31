@@ -92,7 +92,7 @@ Szczegóły i uwagi:
 - Kod `mobile/` jest montowany do kontenera tylko do odczytu, a zależności leżą w wolumenie `mydashboard_mobile_nm` (`mobile/node_modules` na dysku nie jest zmieniany). Po zmianie kodu uruchom komendę ponownie.
 - Tryb telefonu wystawia nieuwierzytelniony serwer Metro w sieci lokalnej: używaj tylko w zaufanej sieci. Tryb emulatora nasłuchuje tylko na `localhost`.
 - Lokalizacja Androida: zmienna `ANDROID_ROOT`, istniejący `<dysk>:\Android` albo (przy instalacji) dysk z największą ilością wolnego miejsca. Licencje Android SDK akceptujesz przełącznikiem `-AcceptLicenses`.
-- Emulator wymaga włączonej funkcji Windows „Platforma hypervisora Windows” (WHPX). Expo Go musi obsługiwać SDK 54 (`react-native-worklets` w `package.json` jest przypięty do wersji zgodnej z Expo Go).
+- Emulator wymaga włączonej funkcji Windows „Platforma hypervisora Windows” (WHPX). Expo Go musi być w wersji 58 (Expo SDK 58, Android 7.0 lub nowszy); `.\dev.cmd emulator` sam ją instaluje albo aktualizuje. Wersje bibliotek natywnych w `mobile/package.json` wyznacza SDK (`npx expo install --check`).
 
 ### Dane przykładowe (na żądanie)
 

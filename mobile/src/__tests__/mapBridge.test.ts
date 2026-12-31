@@ -80,7 +80,7 @@ describe("navigation guard", () => {
   });
 
   it("blocks https://evil.example without opening it elsewhere (whitelist + guard as wired)", async () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const canOpen = jest.spyOn(Linking, "canOpenURL").mockResolvedValue(true);
     const loadRequest = jest.fn();
     const handler = createOnShouldStartLoadWithRequest(loadRequest, MAP_ORIGIN_WHITELIST, shouldStartLoad);
@@ -101,7 +101,7 @@ describe("navigation guard", () => {
 
   it("documents why a narrow originWhitelist is not used: it hands blocked URLs to Linking", async () => {
     const canOpen = jest.spyOn(Linking, "canOpenURL").mockResolvedValue(true);
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const handler = createOnShouldStartLoadWithRequest(jest.fn(), ["about:blank"], shouldStartLoad);
     handler({ nativeEvent: { url: "https://evil.example", lockIdentifier: 1 } });
     await new Promise((resolve) => setImmediate(resolve));

@@ -30,7 +30,7 @@ function AllProviders({ children }: { children: React.ReactNode }) {
  * inside act(), so no state update happens outside act after the test.
  */
 export async function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
-  const utils = render(ui, { wrapper: AllProviders, ...options });
+  const utils = await render(ui, { wrapper: AllProviders, ...options });
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });

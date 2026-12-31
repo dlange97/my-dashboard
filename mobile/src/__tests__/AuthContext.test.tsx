@@ -43,7 +43,7 @@ function Probe() {
 }
 
 async function renderProvider() {
-  const utils = render(
+  const utils = await render(
     <AuthProvider>
       <Probe />
     </AuthProvider>,
@@ -181,7 +181,7 @@ describe('AuthProvider instances (K4)', () => {
   }
 
   async function renderCapture() {
-    const utils = render(
+    const utils = await render(
       <AuthProvider>
         <Capture />
       </AuthProvider>,

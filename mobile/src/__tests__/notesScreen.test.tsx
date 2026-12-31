@@ -87,7 +87,7 @@ function setNote(content: string) {
 }
 
 async function renderScreen() {
-  const utils = render(<NotesScreen />);
+  const utils = await render(<NotesScreen />);
   await act(async () => {
     await Promise.resolve();
   });
@@ -130,7 +130,7 @@ describe("NotesScreen rich text (F4)", () => {
     });
     const save = await screen.findByRole("button", { name: "Save" });
     await act(async () => {
-      fireEvent.press(save);
+      await fireEvent.press(save);
     });
 
     await waitFor(() => expect(api.updateNote).toHaveBeenCalledTimes(1));
@@ -155,7 +155,7 @@ describe("NotesScreen rich text (F4)", () => {
       );
     });
     await act(async () => {
-      fireEvent.press(await screen.findByRole("button", { name: "Save" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Save" }));
     });
     await waitFor(() => expect(api.updateNote).toHaveBeenCalled());
     const sent = (api.updateNote as jest.Mock).mock.calls[0][1].content;
@@ -189,9 +189,9 @@ describe("NotesScreen rich text (F4)", () => {
     ]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
-    fireEvent.press(bold);
-    fireEvent.press(screen.getByRole("button", { name: "Heading 2" }));
-    fireEvent.press(screen.getByRole("button", { name: "Undo" }));
+    await fireEvent.press(bold);
+    await fireEvent.press(screen.getByRole("button", { name: "Heading 2" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
     expect(tentapMock.calls.map((c) => c.name)).toEqual([
       "toggleBold",
       "toggleHeading",
@@ -203,19 +203,19 @@ describe("NotesScreen rich text (F4)", () => {
   it("applies a text colour and validates link addresses", async () => {
     setNote("<p>x</p>");
     await renderScreen();
-    fireEvent.press(await screen.findByRole("button", { name: "Text colour" }));
-    fireEvent.press(screen.getByRole("button", { name: "Text colour #dc2626" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Text colour" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Text colour #dc2626" }));
     expect(tentapMock.calls.at(-1)).toEqual({ name: "setColor", args: ["#dc2626"] });
 
-    fireEvent.press(screen.getByRole("button", { name: "Link" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Link" }));
     const input = screen.getByLabelText("Address (URL)");
-    fireEvent.changeText(input, "javascript:alert(1)");
-    fireEvent.press(screen.getByRole("button", { name: "Insert" }));
+    await fireEvent.changeText(input, "javascript:alert(1)");
+    await fireEvent.press(screen.getByRole("button", { name: "Insert" }));
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(tentapMock.calls.some((c) => c.name === "setLink")).toBe(false);
 
-    fireEvent.changeText(input, "https://example.com");
-    fireEvent.press(screen.getByRole("button", { name: "Insert" }));
+    await fireEvent.changeText(input, "https://example.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Insert" }));
     expect(tentapMock.calls.at(-1)).toEqual({
       name: "setLink",
       args: ["https://example.com"],
@@ -243,9 +243,9 @@ describe("NotesScreen rich text (F4)", () => {
     expect(screen.getByText("x = 1")).toBeTruthy();
 
     // Title edit saves the stored content untouched.
-    fireEvent.changeText(screen.getByDisplayValue("Plan"), "Plan 2");
+    await fireEvent.changeText(screen.getByDisplayValue("Plan"), "Plan 2");
     await act(async () => {
-      fireEvent.press(await screen.findByRole("button", { name: "Save" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Save" }));
     });
     await waitFor(() => expect(api.updateNote).toHaveBeenCalled());
     expect((api.updateNote as jest.Mock).mock.calls[0][1]).toEqual({
@@ -300,13 +300,13 @@ describe("NotesScreen rich text (F4)", () => {
     );
     await renderScreen();
     // Phone layout: the create form sits behind the "New note" toggle.
-    fireEvent.press(await screen.findByText("New note"));
-    fireEvent.changeText(
+    await fireEvent.press(await screen.findByText("New note"));
+    await fireEvent.changeText(
       await screen.findByPlaceholderText("Start writing…"),
       "line 1\nline <2>",
     );
     await act(async () => {
-      fireEvent.press(screen.getByText("Create note"));
+      await fireEvent.press(screen.getByText("Create note"));
     });
     await waitFor(() => expect(api.createNote).toHaveBeenCalled());
     expect((api.createNote as jest.Mock).mock.calls[0][0].content).toBe(
@@ -317,28 +317,28 @@ describe("NotesScreen rich text (F4)", () => {
 
 describe("RichTextView", () => {
   it("renders formatting and opens only http(s)/mailto/tel links", async () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    render(
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(
       <RichTextView
         html={
           '<p><a href="https://example.com">web</a> <a href="javascript:alert(1)">bad</a> <a href="tel:+48123">phone</a> <a href="/rel">rel</a></p><script>alert(1)</script>'
         }
       />,
     );
-    fireEvent.press(screen.getByText("web"));
+    await fireEvent.press(screen.getByText("web"));
     expect(open).toHaveBeenCalledWith("https://example.com");
-    fireEvent.press(screen.getByText("phone"));
+    await fireEvent.press(screen.getByText("phone"));
     expect(open).toHaveBeenCalledWith("tel:+48123");
     open.mockClear();
-    fireEvent.press(screen.getByText("bad"));
-    fireEvent.press(screen.getByText("rel"));
+    await fireEvent.press(screen.getByText("bad"));
+    await fireEvent.press(screen.getByText("rel"));
     expect(open).not.toHaveBeenCalled();
     expect(screen.queryByText(/alert/)).toBeNull();
     open.mockRestore();
   });
 
-  it("renders legacy plain text as paragraphs", () => {
-    render(<RichTextView html={"one\ntwo"} />);
+  it("renders legacy plain text as paragraphs", async () => {
+    await render(<RichTextView html={"one\ntwo"} />);
     expect(screen.getByText("one")).toBeTruthy();
     expect(screen.getByText("two")).toBeTruthy();
   });
@@ -388,8 +388,8 @@ describe("NotesScreen live refresh (L0)", () => {
     await renderScreen();
     await screen.findByTestId("tentap-richtext");
     const title = screen.getByDisplayValue("Plan");
-    fireEvent(title, "focus");
-    fireEvent.changeText(title, "Plan B");
+    await fireEvent(title, "focus");
+    await fireEvent.changeText(title, "Plan B");
     (api.getNotes as jest.Mock).mockResolvedValue([{ ...baseNote, title: "Other title", content: "<p>x</p>", updatedAt: "2026-12-25T10:00:00Z" }]);
     await act(async () => {
       invalidateLive([LIVE.notes]);
@@ -423,7 +423,7 @@ describe("NotesScreen lost access (K31)", () => {
     expect(screen.getByText(/my draft/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(api.updateNote).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText(/my draft/)).toBeNull();
   });
 });

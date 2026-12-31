@@ -87,7 +87,7 @@ function headers() {
 
 async function openDetail(permissions = MANAGE) {
   mockPermissions = permissions;
-  render(<ShoppingDetailScreen />);
+  await render(<ShoppingDetailScreen />);
   await screen.findByRole("checkbox", { name: "Milk" }, { timeout: 5000 });
 }
 
@@ -149,7 +149,7 @@ describe("sections by category", () => {
   it("shows the empty state without sections", async () => {
     load(makeList({ products: [] }));
     mockPermissions = MANAGE;
-    render(<ShoppingDetailScreen />);
+    await render(<ShoppingDetailScreen />);
     expect(await screen.findByText("No products yet", {}, { timeout: 5000 })).toBeTruthy();
   });
 });
@@ -160,7 +160,7 @@ describe("moving categories", () => {
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
     await openDetail();
 
-    fireEvent.press(screen.getByRole("button", { name: "Move category Dairy down" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Move category Dairy down" }));
 
     await waitFor(() => expect(headers()).toEqual(["Meat (1)", "Dairy (2)", "Other (1)"]));
     expect(mocked.updateListCategoryOrder).toHaveBeenCalledTimes(1);
@@ -175,7 +175,7 @@ describe("moving categories", () => {
   it("moves a category up", async () => {
     mocked.updateListCategoryOrder.mockResolvedValue(makeList());
     await openDetail();
-    fireEvent.press(screen.getByRole("button", { name: "Move category Other up" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Move category Other up" }));
     await waitFor(() => expect(headers()).toEqual(["Dairy (2)", "Other (1)", "Meat (1)"]));
     expect(mocked.updateListCategoryOrder.mock.calls[0][1].indexOf("other")).toBeLessThan(
       mocked.updateListCategoryOrder.mock.calls[0][1].indexOf("meat"),
@@ -186,7 +186,7 @@ describe("moving categories", () => {
     await openDetail();
     expect(screen.getByRole("button", { name: "Move category Dairy up" }).props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByRole("button", { name: "Move category Other down" }).props.accessibilityState).toMatchObject({ disabled: true });
-    fireEvent.press(screen.getByRole("button", { name: "Move category Dairy up" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Move category Dairy up" }));
     expect(mocked.updateListCategoryOrder).not.toHaveBeenCalled();
   });
 
@@ -195,7 +195,7 @@ describe("moving categories", () => {
     mocked.updateListCategoryOrder.mockResolvedValue(makeList());
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
     await openDetail();
-    fireEvent.press(screen.getByRole("button", { name: "Przesuń kategorię Nabiał w dół" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Przesuń kategorię Nabiał w dół" }));
     await waitFor(() => expect(announce).toHaveBeenCalledWith("Kategoria Nabiał przesunięta na pozycję 2 z 3"));
     announce.mockRestore();
   });
@@ -205,7 +205,7 @@ describe("moving categories", () => {
     mocked.updateListCategoryOrder.mockRejectedValue(new ApiError({ status: 403, message: "forbidden" }));
     await openDetail();
 
-    fireEvent.press(screen.getByRole("button", { name: "Move category Dairy down" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Move category Dairy down" }));
 
     await waitFor(() => expect(alert).toHaveBeenCalledWith("Error", "You do not have permission to perform this action."));
     expect(headers()).toEqual(["Dairy (2)", "Meat (1)", "Other (1)"]);
@@ -226,8 +226,8 @@ describe("changing the category of a product", () => {
   it("saves the new key through PATCH and moves the product to its section", async () => {
     mocked.updateProduct.mockResolvedValue({});
     await openDetail();
-    fireEvent.press(screen.getByTestId("product-category-4"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
+    await fireEvent.press(screen.getByTestId("product-category-4"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
     await waitFor(() => expect(headers()).toEqual(["Dairy (2)", "Meat (1)", "Hygiene (1)"]));
     expect(mocked.updateProduct).toHaveBeenCalledWith(3, 4, { category: "hygiene" });
   });
@@ -235,8 +235,8 @@ describe("changing the category of a product", () => {
   it("sends null (not an empty string) for Other", async () => {
     mocked.updateProduct.mockResolvedValue({});
     await openDetail();
-    fireEvent.press(screen.getByTestId("product-category-3"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Other" }));
+    await fireEvent.press(screen.getByTestId("product-category-3"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Other" }));
     await waitFor(() => expect(mocked.updateProduct).toHaveBeenCalledWith(3, 3, { category: null }));
   });
 
@@ -244,8 +244,8 @@ describe("changing the category of a product", () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     mocked.updateProduct.mockRejectedValue(new ApiError({ status: 422, message: "bad category" }));
     await openDetail();
-    fireEvent.press(screen.getByTestId("product-category-4"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
+    await fireEvent.press(screen.getByTestId("product-category-4"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
     await waitFor(() => expect(alert).toHaveBeenCalledWith("Error", "bad category"));
     expect(headers()).toEqual(["Dairy (2)", "Meat (1)", "Other (1)"]);
     alert.mockRestore();
@@ -256,13 +256,13 @@ describe("changing the category of a product", () => {
     let fail: (e: unknown) => void = () => {};
     mocked.updateProduct.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
     await openDetail();
-    fireEvent.press(screen.getByTestId("product-category-4"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
+    await fireEvent.press(screen.getByTestId("product-category-4"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
     await waitFor(() => expect(headers()).toEqual(["Dairy (2)", "Meat (1)", "Hygiene (1)"]));
 
     // Second, quick change of the same product while the first PATCH is in flight.
-    fireEvent.press(screen.getByTestId("product-category-4"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Meat" }));
+    await fireEvent.press(screen.getByTestId("product-category-4"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Meat" }));
     expect(mocked.updateProduct).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -273,8 +273,8 @@ describe("changing the category of a product", () => {
 
     // The product is free again: the next change goes through.
     mocked.updateProduct.mockResolvedValue({});
-    fireEvent.press(screen.getByTestId("product-category-4"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Meat" }));
+    await fireEvent.press(screen.getByTestId("product-category-4"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Meat" }));
     await waitFor(() => expect(headers()).toEqual(["Dairy (2)", "Meat (2)"]));
     expect(mocked.updateProduct).toHaveBeenLastCalledWith(3, 4, { category: "meat" });
     alert.mockRestore();
@@ -284,10 +284,10 @@ describe("changing the category of a product", () => {
     mocked.updateProduct.mockReturnValueOnce(new Promise(() => {}));
     mocked.updateProduct.mockResolvedValue({});
     await openDetail();
-    fireEvent.press(screen.getByTestId("product-category-4"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
-    fireEvent.press(screen.getByTestId("product-category-3"));
-    fireEvent.press(await screen.findByRole("radio", { name: "Dairy" }));
+    await fireEvent.press(screen.getByTestId("product-category-4"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Hygiene" }));
+    await fireEvent.press(screen.getByTestId("product-category-3"));
+    await fireEvent.press(await screen.findByRole("radio", { name: "Dairy" }));
     await waitFor(() => expect(mocked.updateProduct).toHaveBeenCalledTimes(2));
     expect(mocked.updateProduct).toHaveBeenLastCalledWith(3, 3, { category: "dairy" });
   });
@@ -298,12 +298,12 @@ describe("adding a product with a category hint", () => {
 
   async function openForm() {
     await openDetail();
-    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     return screen.getByPlaceholderText("Product name");
   }
 
   async function typeAndWait(input: ReturnType<typeof screen.getByPlaceholderText>, text: string, ms = 400) {
-    fireEvent.changeText(input, text);
+    await fireEvent.changeText(input, text);
     await act(async () => {
       await jest.advanceTimersByTimeAsync(ms);
     });
@@ -324,9 +324,9 @@ describe("adding a product with a category hint", () => {
     const input = await openForm();
     jest.useFakeTimers();
 
-    fireEvent.changeText(input, "ml");
+    await fireEvent.changeText(input, "ml");
     await act(async () => { await jest.advanceTimersByTimeAsync(200); });
-    fireEvent.changeText(input, "mleko");
+    await fireEvent.changeText(input, "mleko");
     await act(async () => { await jest.advanceTimersByTimeAsync(399); });
     expect(mocked.suggestCategory).not.toHaveBeenCalled();
     await act(async () => { await jest.advanceTimersByTimeAsync(1); });
@@ -336,7 +336,7 @@ describe("adding a product with a category hint", () => {
     expect(screen.getByTestId("category-suggested").props.children.join("")).toBe("Suggestion: Dairy");
     expect(screen.getByRole("radio", { name: "Dairy" }).props.accessibilityState).toMatchObject({ selected: true });
 
-    fireEvent.press(screen.getByText("Add"));
+    await fireEvent.press(screen.getByText("Add"));
     await waitFor(() => expect(mocked.addProduct).toHaveBeenCalledWith(3, { name: "mleko", category: "dairy" }));
   });
 
@@ -344,9 +344,9 @@ describe("adding a product with a category hint", () => {
     mockLocale = "pl";
     mocked.suggestCategory.mockResolvedValue(SUGGEST);
     mockPermissions = MANAGE;
-    render(<ShoppingDetailScreen />);
+    await render(<ShoppingDetailScreen />);
     await screen.findByRole("checkbox", { name: "Milk" }, { timeout: 5000 });
-    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     const input = screen.getByPlaceholderText("Product name");
     jest.useFakeTimers();
     await typeAndWait(input, "mleko");
@@ -358,14 +358,14 @@ describe("adding a product with a category hint", () => {
     const input = await openForm();
     jest.useFakeTimers();
     await typeAndWait(input, "mleko");
-    fireEvent.press(screen.getByRole("radio", { name: "Meat" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Meat" }));
     expect(screen.queryByTestId("category-suggested")).toBeNull();
 
     mocked.suggestCategory.mockResolvedValue({ ...SUGGEST, category: "bakery" });
     await typeAndWait(input, "chleb");
     expect(screen.getByRole("radio", { name: "Meat" }).props.accessibilityState).toMatchObject({ selected: true });
 
-    fireEvent.press(screen.getByText("Add"));
+    await fireEvent.press(screen.getByText("Add"));
     await waitFor(() => expect(mocked.addProduct).toHaveBeenCalledWith(3, { name: "chleb", category: "meat" }));
   });
 
@@ -374,8 +374,8 @@ describe("adding a product with a category hint", () => {
     const input = await openForm();
     jest.useFakeTimers();
     await typeAndWait(input, "mleko");
-    fireEvent.press(screen.getByRole("radio", { name: "Other" }));
-    fireEvent.press(screen.getByText("Add"));
+    await fireEvent.press(screen.getByRole("radio", { name: "Other" }));
+    await fireEvent.press(screen.getByText("Add"));
     await waitFor(() => expect(mocked.addProduct).toHaveBeenCalledWith(3, { name: "mleko", category: null }));
   });
 
@@ -385,7 +385,7 @@ describe("adding a product with a category hint", () => {
     jest.useFakeTimers();
     await typeAndWait(input, "qwerty");
     expect(screen.queryByTestId("category-suggested")).toBeNull();
-    fireEvent.press(screen.getByText("Add"));
+    await fireEvent.press(screen.getByText("Add"));
     await waitFor(() => expect(mocked.addProduct).toHaveBeenCalledWith(3, { name: "qwerty", category: null }));
   });
 
@@ -402,7 +402,7 @@ describe("adding a product with a category hint", () => {
     jest.useFakeTimers();
     await typeAndWait(input, "mleko");
     expect(screen.getByTestId("category-suggest-problem")).toBeTruthy();
-    fireEvent.press(screen.getByText("Add"));
+    await fireEvent.press(screen.getByText("Add"));
     await waitFor(() => expect(mocked.addProduct).toHaveBeenCalledWith(3, { name: "mleko", category: null }));
   });
 
@@ -413,8 +413,8 @@ describe("adding a product with a category hint", () => {
     await typeAndWait(input, "mleko");
     expect(screen.getByTestId("category-suggest-problem")).toBeTruthy();
     mocked.suggestCategory.mockRejectedValue(new ApiError({ status: 403, message: "no" }));
-    fireEvent.press(screen.getByRole("radio", { name: "Snacks" }));
-    fireEvent.press(screen.getByText("Add"));
+    await fireEvent.press(screen.getByRole("radio", { name: "Snacks" }));
+    await fireEvent.press(screen.getByText("Add"));
     await waitFor(() => expect(mocked.addProduct).toHaveBeenCalledWith(3, { name: "mleko", category: "snacks" }));
   });
 

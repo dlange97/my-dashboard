@@ -70,12 +70,12 @@ describe("ShoppingDetailScreen (K8)", () => {
   it("lets a viewer (shopping.view only) tick a product off", async () => {
     mockPermissions = ["shopping.view"];
     (api.setProductBought as jest.Mock).mockResolvedValue({ ...list.products[0], bought: true });
-    renderDetail();
+    await renderDetail();
 
     const milk = await screen.findByRole("checkbox", { name: "Milk" }, { timeout: 5000 });
     expect(milk.props.accessibilityState).toMatchObject({ checked: false });
 
-    fireEvent.press(milk);
+    await fireEvent.press(milk);
 
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Milk" }).props.accessibilityState).toMatchObject({
       checked: true,
@@ -85,7 +85,7 @@ describe("ShoppingDetailScreen (K8)", () => {
 
   it("hides add and delete for a viewer", async () => {
     mockPermissions = ["shopping.view"];
-    renderDetail();
+    await renderDetail();
     await screen.findByRole("checkbox", { name: "Milk" }, { timeout: 5000 });
 
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
@@ -94,7 +94,7 @@ describe("ShoppingDetailScreen (K8)", () => {
 
   it("shows add and delete with shopping.manage", async () => {
     mockPermissions = ["shopping.view", "shopping.manage"];
-    renderDetail();
+    await renderDetail();
     await screen.findByRole("checkbox", { name: "Milk" }, { timeout: 5000 });
 
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
@@ -107,11 +107,11 @@ describe("ShoppingDetailScreen (K8)", () => {
     (api.setProductBought as jest.Mock).mockRejectedValue(
       new ApiError({ status: 404, message: "Product not found in this list." }),
     );
-    renderDetail();
+    await renderDetail();
 
     const milk = await screen.findByRole("checkbox", { name: "Milk" }, { timeout: 5000 });
     await act(async () => {
-      fireEvent.press(milk);
+      await fireEvent.press(milk);
     });
 
     await waitFor(() => expect(alert).toHaveBeenCalledWith("Error", "Product not found in this list."), { timeout: 5000 });

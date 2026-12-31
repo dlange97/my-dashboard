@@ -55,9 +55,9 @@ async function tick(ms: number) {
 }
 
 async function openNewForm() {
-  render(<EventsScreen />);
+  await render(<EventsScreen />);
   await tick(0);
-  fireEvent.press(screen.getByText("＋ Add Event"));
+  await fireEvent.press(screen.getByText("＋ Add Event"));
   await tick(0);
 }
 
@@ -73,11 +73,11 @@ describe("event location (mobile)", () => {
   });
 
   it("opens the maps app with coordinates only, without the title", async () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    render(<EventsScreen />);
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(<EventsScreen />);
     await tick(0);
-    fireEvent.press(screen.getByText("Spotkanie <x>"));
-    fireEvent.press(screen.getByTestId("event-open-in-maps"));
+    await fireEvent.press(screen.getByText("Spotkanie <x>"));
+    await fireEvent.press(screen.getByTestId("event-open-in-maps"));
     expect(open).toHaveBeenCalledTimes(1);
     const url = open.mock.calls[0][0];
     expect(url).toMatch(/^(geo:|maps:)[-0-9.,?=a-z]+$/);
@@ -93,10 +93,10 @@ describe("event location (mobile)", () => {
       attributionUrl: "https://www.openstreetmap.org/copyright",
     });
     await openNewForm();
-    fireEvent.changeText(screen.getByTestId("location-search-input"), "Gdańsk");
+    await fireEvent.changeText(screen.getByTestId("location-search-input"), "Gdańsk");
     await tick(2000);
     expect(search).not.toHaveBeenCalled();
-    fireEvent(screen.getByTestId("location-search-input"), "submitEditing");
+    await fireEvent(screen.getByTestId("location-search-input"), "submitEditing");
     await tick(0);
     expect(search).toHaveBeenCalledWith({ q: "Gdańsk", lang: "pl" }, expect.any(AbortSignal));
 
@@ -106,7 +106,7 @@ describe("event location (mobile)", () => {
     expect(screen.getByPlaceholderText("52.2297").props.value).toBe("");
     expect(screen.getByPlaceholderText("21.0122").props.value).toBe("");
 
-    fireEvent.press(screen.getByLabelText("<img src=x onerror=alert(1)> Gdańsk"));
+    await fireEvent.press(screen.getByLabelText("<img src=x onerror=alert(1)> Gdańsk"));
     expect(screen.getByPlaceholderText("52.2297").props.value).toBe("54.35");
     expect(screen.getByPlaceholderText("21.0122").props.value).toBe("18.65");
     expect(screen.getByTestId("location-search-input").props.value).toBe("<img src=x onerror=alert(1)> Gdańsk");
@@ -119,19 +119,19 @@ describe("event location (mobile)", () => {
     search.mockRejectedValue(new ApiError({ status: 503, code: "geocoding_disabled", message: "off" }));
     createEvent.mockResolvedValue({ ...EVENT, id: "6" });
     await openNewForm();
-    fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
-    fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
-    fireEvent.changeText(screen.getByTestId("location-search-input"), "Park Skaryszewski");
-    fireEvent.press(screen.getByTestId("location-search-button"));
+    await fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
+    await fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
+    await fireEvent.changeText(screen.getByTestId("location-search-input"), "Park Skaryszewski");
+    await fireEvent.press(screen.getByTestId("location-search-button"));
     await tick(0);
     expect(screen.getByText(/Address suggestions are turned off/)).toBeTruthy();
-    fireEvent.changeText(screen.getByPlaceholderText("52.2297"), "52.2441");
-    fireEvent.changeText(screen.getByPlaceholderText("21.0122"), "21.0567");
-    fireEvent.changeText(screen.getByTestId("location-search-input"), "Park Skaryszewski, wejście");
+    await fireEvent.changeText(screen.getByPlaceholderText("52.2297"), "52.2441");
+    await fireEvent.changeText(screen.getByPlaceholderText("21.0122"), "21.0567");
+    await fireEvent.changeText(screen.getByTestId("location-search-input"), "Park Skaryszewski, wejście");
     await tick(1000);
     expect(search).toHaveBeenCalledTimes(1); // no more requests once disabled
     await act(async () => {
-      fireEvent.press(screen.getByText("Add Event"));
+      await fireEvent.press(screen.getByText("Add Event"));
     });
     expect(createEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -144,13 +144,13 @@ describe("event location (mobile)", () => {
     search.mockRejectedValue(new ApiError({ status: 503, code: "geocoding_disabled", message: "off" }));
     createEvent.mockResolvedValue({ ...EVENT, id: "7" });
     await openNewForm();
-    fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
-    fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
-    fireEvent.changeText(screen.getByPlaceholderText("52.2297"), "52.2441");
-    fireEvent.changeText(screen.getByPlaceholderText("21.0122"), "21.0567");
-    fireEvent.changeText(screen.getByTestId("location-search-input"), "Park\u0000\nSkaryszewski\u202e " + "x".repeat(300));
+    await fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
+    await fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
+    await fireEvent.changeText(screen.getByPlaceholderText("52.2297"), "52.2441");
+    await fireEvent.changeText(screen.getByPlaceholderText("21.0122"), "21.0567");
+    await fireEvent.changeText(screen.getByTestId("location-search-input"), "Park\u0000\nSkaryszewski\u202e " + "x".repeat(300));
     await act(async () => {
-      fireEvent.press(screen.getByText("Add Event"));
+      await fireEvent.press(screen.getByText("Add Event"));
     });
     const saved = createEvent.mock.calls[0][0].location.display_name as string;
     expect(saved.startsWith("Park Skaryszewski xxx")).toBe(true);
@@ -160,9 +160,9 @@ describe("event location (mobile)", () => {
   });
 
   it("does not search when an existing event is opened for editing", async () => {
-    render(<EventsScreen />);
+    await render(<EventsScreen />);
     await tick(0);
-    fireEvent.press(screen.getByText("✏️"));
+    await fireEvent.press(screen.getByText("✏️"));
     await tick(2000);
     expect(screen.getByTestId("location-search-input").props.value).toBe("Pałac Kultury");
     expect(search).not.toHaveBeenCalled();
@@ -182,11 +182,11 @@ describe("event location without coordinates (mobile)", () => {
   it("keeps the typed place name and sends the start with a zone", async () => {
     createEvent.mockResolvedValue({ ...EVENT, id: "8" });
     await openNewForm();
-    fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
-    fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
-    fireEvent.changeText(screen.getByTestId("location-search-input"), "U babci");
+    await fireEvent.changeText(screen.getByPlaceholderText("Event title"), "Piknik");
+    await fireEvent.changeText(screen.getAllByPlaceholderText("YYYY-MM-DD")[0], "2026-12-31");
+    await fireEvent.changeText(screen.getByTestId("location-search-input"), "U babci");
     await act(async () => {
-      fireEvent.press(screen.getByText("Add Event"));
+      await fireEvent.press(screen.getByText("Add Event"));
     });
     expect(createEvent).toHaveBeenCalledWith(
       expect.objectContaining({

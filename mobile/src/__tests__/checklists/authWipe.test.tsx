@@ -48,7 +48,7 @@ async function seedUser(userId: string) {
 }
 
 async function renderProvider() {
-  const utils = render(
+  const utils = await render(
     <AuthProvider>
       <Probe />
     </AuthProvider>,

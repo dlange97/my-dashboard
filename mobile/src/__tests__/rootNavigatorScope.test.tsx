@@ -34,21 +34,21 @@ function tree() {
 }
 
 it("remounts the app screens when the instance or the user changes, not on a profile refresh", async () => {
-  const view = render(tree());
+  const view = await render(tree());
   expect(await screen.findByText("tabs")).toBeTruthy();
   expect(mockMounts).toHaveLength(1);
 
   mockAuth = { ...mockAuth, user: { ...mockAuth.user } }; // same user and instance (e.g. /auth/me)
-  view.rerender(tree());
+  await view.rerender(tree());
   expect(mockMounts).toHaveLength(1);
 
   mockAuth = { ...mockAuth, user: { id: "u1", instanceId: "inst-2" } }; // /auth/me picked another instance
-  view.rerender(tree());
+  await view.rerender(tree());
   await screen.findByText("tabs");
   expect(mockMounts).toHaveLength(2);
 
   mockAuth = { ...mockAuth, user: { id: "u2", instanceId: "inst-2" } };
-  view.rerender(tree());
+  await view.rerender(tree());
   await screen.findByText("tabs");
   expect(mockMounts).toHaveLength(3);
 });

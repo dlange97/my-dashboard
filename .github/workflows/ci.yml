@@ -327,12 +327,7 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
-      # Blocking on critical only: the remaining high come from the Expo 54 toolchain, fixed in SDK 55+ (major).
-      # Restore --audit-level=high after the Expo SDK upgrade (backlog).
-      - name: npm audit (production dependencies, blocking on critical)
-        run: npm audit --omit=dev --audit-level=critical
-      - name: npm audit (production dependencies, high - report only)
-        continue-on-error: true
+      - name: npm audit (production dependencies, blocking on high)
         run: npm audit --omit=dev --audit-level=high
       - name: TypeScript
         run: npx tsc --noEmit

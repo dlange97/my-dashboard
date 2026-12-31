@@ -18,8 +18,8 @@ const markers = [
 ];
 
 describe("LeafletMap", () => {
-  it("renders a hardened WebView with the bundled page", () => {
-    render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} testID="m" />);
+  it("renders a hardened WebView with the bundled page", async () => {
+    await render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} testID="m" />);
     const p = lastWebView().props;
     expect(p.source).toEqual({ html: MAP_HTML }); // no baseUrl, no remote URI
     expect(p.originWhitelist).toEqual(["*"]);
@@ -41,8 +41,8 @@ describe("LeafletMap", () => {
     expect(String(p.applicationNameForUserAgent)).toMatch(/^MyDashboard-mobile\/[0-9A-Za-z.-]+$/);
   });
 
-  it("blocks every navigation except the inline document", () => {
-    render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} />);
+  it("blocks every navigation except the inline document", async () => {
+    await render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} />);
     const guard = lastWebView().props.onShouldStartLoadWithRequest as (r: { url: string }) => boolean;
     expect(guard({ url: "https://evil.example" })).toBe(false);
     expect(guard({ url: "https://www.openstreetmap.org/copyright" })).toBe(false);
@@ -50,7 +50,7 @@ describe("LeafletMap", () => {
   });
 
   it("sends view, options and layers as JSON data after the page is ready", async () => {
-    render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={7} markers={markers} picked={{ lat: 52.1, lon: 21.1 }} />);
+    await render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={7} markers={markers} picked={{ lat: 52.1, lon: 21.1 }} />);
     const web = lastWebView();
     expect(web.posted).toEqual([]);
     await act(async () => web.emit(JSON.stringify({ v: 1, type: "ready" })));
@@ -66,7 +66,7 @@ describe("LeafletMap", () => {
   it("reports taps only when picking, and selections only for markers on the map", async () => {
     const onPress = jest.fn();
     const onSelect = jest.fn();
-    const { rerender } = render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} markers={markers} onSelect={onSelect} />);
+    const { rerender } = await render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} markers={markers} onSelect={onSelect} />);
     const web = lastWebView();
     await act(async () => {
       web.emit(JSON.stringify({ v: 1, type: "press", lat: 1, lon: 2 }));
@@ -80,19 +80,19 @@ describe("LeafletMap", () => {
     await act(async () => web.emit(JSON.stringify({ v: 1, type: "select", kind: "event", id: "1" })));
     expect(onSelect).toHaveBeenCalledWith({ kind: "event", id: "1" });
 
-    rerender(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} markers={markers} onPress={onPress} />);
+    await rerender(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} markers={markers} onPress={onPress} />);
     await act(async () => web.emit(JSON.stringify({ v: 1, type: "press", lat: 52.5, lon: 21.5 })));
     expect(onPress).toHaveBeenCalledWith({ lat: 52.5, lon: 21.5 });
 
-    rerender(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} onPress={onPress} interactive={false} />);
+    await rerender(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} onPress={onPress} interactive={false} />);
     await act(async () => web.emit(JSON.stringify({ v: 1, type: "press", lat: 1, lon: 1 })));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the OSM attribution and opens only the fixed copyright page", () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    const { getByText } = render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} />);
-    fireEvent.press(getByText("© OpenStreetMap contributors"));
+  it("shows the OSM attribution and opens only the fixed copyright page", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const { getByText } = await render(<LeafletMap center={{ lat: 52, lon: 21 }} zoom={6} />);
+    await fireEvent.press(getByText("© OpenStreetMap contributors"));
     expect(open).toHaveBeenCalledWith("https://www.openstreetmap.org/copyright");
     open.mockRestore();
   });
